@@ -1,0 +1,71 @@
+{
+  "$schema": "../../../schema/lexical-entry.schema.json",
+  "id": "bn:000003",
+  "lemma": "কাঁঠাল",
+  "language": "bn",
+  "senses": [
+    {
+      "id": "bn:000003:s1",
+      "part_of_speech": "noun",
+      "definition_bn": "বড় আকারের কণ্টকিত ফলবিশেষ।",
+      "definition_en": null,
+      "glosses_en": [
+        "jackfruit"
+      ],
+      "labels": [
+        "food"
+      ],
+      "examples": [],
+      "relations": [],
+      "images": [
+        {
+          "id": "bn:000003:s1:i1",
+          "file": "000/bn-000003-i1.webp",
+          "caption_bn": null,
+          "author": null,
+          "license": {
+            "name": "Creative Commons Attribution-ShareAlike 4.0 International",
+            "spdx": "CC-BY-SA-4.0",
+            "url": "https://creativecommons.org/licenses/by-sa/4.0/"
+          },
+          "original_url": null,
+          "sources": [
+            {
+              "source": "shobdayon"
+            }
+          ]
+        }
+      ],
+      "sources": []
+    }
+  ],
+  "forms": [],
+  "pronunciations": [
+    {
+      "id": "bn:000003:p1",
+      "ipa": "kãʈʰal",
+      "phonetic_bn": null,
+      "region": null,
+      "audio": {
+        "file": "000/bn-000003-p1.opus",
+        "contributor": null,
+        "sources": [
+          {
+            "source": "shobdayon"
+          }
+        ]
+      },
+      "sources": []
+    }
+  ],
+  "etymologies": [],
+  "sources": [
+    {
+      "source": "shobdayon"
+    }
+  ],
+  "review": {
+    "status": "draft"
+  },
+  "editorial_note": "Test fixture; definitions illustrative and unverified."
+}

@@ -1,0 +1,22 @@
+[
+  {
+    "id": "shobdayon",
+    "name": "Shobdayon",
+    "url": null,
+    "publisher": "The Shobdayon contributors",
+    "license": {
+      "name": "Creative Commons Attribution-ShareAlike 4.0 International",
+      "spdx": "CC-BY-SA-4.0",
+      "url": "https://creativecommons.org/licenses/by-sa/4.0/"
+    },
+    "attribution_required": true,
+    "attribution_text": "Shobdayon, The Shobdayon contributors, CC BY-SA 4.0",
+    "share_alike": true,
+    "commercial_use": "allowed",
+    "redistribution": "allowed",
+    "category": "original",
+    "accessed_at": null,
+    "importer": null,
+    "notes": "Original contributions to Shobdayon."
+  }
+]

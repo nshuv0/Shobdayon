@@ -1,0 +1,50 @@
+{
+  "$schema": "../../../schema/lexical-entry.schema.json",
+  "id": "bn:000001",
+  "lemma": "মাথা",
+  "language": "bn",
+  "senses": [
+    {
+      "id": "bn:000001:s1",
+      "part_of_speech": "noun",
+      "definition_bn": "দেহের যে অংশে মস্তিষ্ক, চোখ, কান, নাক ও মুখ থাকে।",
+      "definition_en": null,
+      "glosses_en": [
+        "head"
+      ],
+      "labels": [
+        "anatomy"
+      ],
+      "examples": [],
+      "relations": [],
+      "images": [],
+      "sources": []
+    },
+    {
+      "id": "bn:000001:s2",
+      "part_of_speech": "noun",
+      "definition_bn": "কোনো কিছুর উপরের বা শীর্ষ অংশ।",
+      "definition_en": null,
+      "glosses_en": [
+        "top"
+      ],
+      "labels": [],
+      "examples": [],
+      "relations": [],
+      "images": [],
+      "sources": []
+    }
+  ],
+  "forms": [],
+  "pronunciations": [],
+  "etymologies": [],
+  "sources": [
+    {
+      "source": "shobdayon"
+    }
+  ],
+  "review": {
+    "status": "draft"
+  },
+  "editorial_note": "Test fixture; definitions illustrative and unverified."
+}

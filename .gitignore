@@ -1,0 +1,10 @@
+node_modules/
+sources/*
+!sources/README.md
+*.log
+.DS_Store
+releases/
+.superpowers/
+
+# Private planning notes, design drafts and scratch files (not published)
+.planning/

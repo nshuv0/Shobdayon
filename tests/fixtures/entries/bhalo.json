@@ -1,0 +1,48 @@
+{
+  "$schema": "../../../schema/lexical-entry.schema.json",
+  "id": "bn:000002",
+  "lemma": "ভালো",
+  "language": "bn",
+  "senses": [
+    {
+      "id": "bn:000002:s1",
+      "part_of_speech": "adjective",
+      "definition_bn": "যা উত্তম বা মঙ্গলজনক।",
+      "definition_en": null,
+      "glosses_en": [
+        "good"
+      ],
+      "labels": [],
+      "examples": [],
+      "relations": [],
+      "images": [],
+      "sources": []
+    },
+    {
+      "id": "bn:000002:s2",
+      "part_of_speech": "adverb",
+      "definition_bn": "সুন্দরভাবে বা সঠিকভাবে।",
+      "definition_en": null,
+      "glosses_en": [
+        "well"
+      ],
+      "labels": [],
+      "examples": [],
+      "relations": [],
+      "images": [],
+      "sources": []
+    }
+  ],
+  "forms": [],
+  "pronunciations": [],
+  "etymologies": [],
+  "sources": [
+    {
+      "source": "shobdayon"
+    }
+  ],
+  "review": {
+    "status": "draft"
+  },
+  "editorial_note": "Test fixture; definitions illustrative and unverified."
+}
