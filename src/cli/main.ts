@@ -1,5 +1,6 @@
 import { join } from "node:path";
 import { parseArgs } from "node:util";
+import { dbPathOf, settings } from "../config/settings";
 import { defaultDbPath } from "../db/open";
 import { runFetch } from "../import/fetch";
 import { SOURCE_IDS, type SourceId } from "../import/types";
@@ -7,6 +8,7 @@ import { runExport } from "./commands/export";
 import { type ImportOptions, runImport } from "./commands/import";
 import { runLoad } from "./commands/load";
 import { runSchema } from "./commands/schema";
+import { runTextExport, runTextImport } from "./commands/text";
 import { runUserCreate, runUserRole } from "./commands/user";
 import { runValidate } from "./commands/validate";
 
@@ -25,6 +27,8 @@ Commands:
   import <source> [--input <file>] [--dry-run]
   export [--output <dir>]   Write the public download (default data/exports/)
   load <file.jsonl>         Fill an empty database from a download
+  text import <dir>         Make interface text match <dir>/bn.json and en.json
+  text export <dir>         Write interface text to <dir>/bn.json and en.json
   user create <username> <email> [--role <role>]   Password from $SHOBDAYON_PASSWORD or a prompt
   user role <username> <role>                      Emergency role change
 
@@ -32,8 +36,8 @@ Sources: wiktionary-en, wikidata-lexemes, wiktionary-bn
 Roles: contributor, trusted, maintainer, admin, superadmin
 
 Options:
-  --data <dir>  Data directory: source registry and media (default data/)
-  --db <file>   Database (default $SHOBDAYON_DB, else <data>/shobdayon.db)
+  --data <dir>  Data directory: source registry and media (default: data.dir in config/)
+  --db <file>   Database (default: data.db in config/, else <data>/shobdayon.db)
   -h, --help    Show this help
 `;
 
@@ -60,6 +64,8 @@ export async function main(argv: string[]): Promise<number> {
                 return await exportCommand(rest);
             case "load":
                 return await loadCommand(rest);
+            case "text":
+                return textCommand(rest);
             case "user":
                 return await userCommand(rest);
             default:
@@ -196,6 +202,25 @@ async function loadCommand(args: string[]): Promise<number> {
     return runLoad(file, dataPaths(values));
 }
 
+function textCommand(args: string[]): number {
+    const { values, positionals } = parseArgs({
+        args,
+        strict: true,
+        allowPositionals: true,
+        options: { ...DATA_OPTIONS, help: { type: "boolean", short: "h" } },
+    });
+    if (values.help) {
+        out(USAGE);
+        return 0;
+    }
+    const [sub, dir, ...extra] = positionals;
+    if (dir === undefined || extra.length > 0 || (sub !== "import" && sub !== "export")) {
+        return usageError("Expected: text import <dir> | text export <dir>.");
+    }
+    const { db } = dataPaths(values);
+    return sub === "import" ? runTextImport({ db, dir }) : runTextExport({ db, dir });
+}
+
 async function userCommand(args: string[]): Promise<number> {
     const { values, positionals } = parseArgs({
         args,
@@ -226,13 +251,16 @@ async function userCommand(args: string[]): Promise<number> {
     );
 }
 
-/** `--data` and `--db`, shared by every command that touches the data. */
+/** `--data` and `--db`, shared by every command that touches the data; defaults from settings. */
 function dataPaths(values: { data?: string | undefined; db?: string | undefined }): {
     data: string;
     db: string;
 } {
-    const data = values.data ?? "data";
-    return { data, db: values.db ?? defaultDbPath(data) };
+    if (values.data !== undefined) {
+        return { data: values.data, db: values.db ?? defaultDbPath(values.data) };
+    }
+    const s = settings();
+    return { data: s.data.dir, db: values.db ?? dbPathOf(s) };
 }
 
 function parseSource(positionals: string[]): SourceId | null {

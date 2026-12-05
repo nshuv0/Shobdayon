@@ -1,10 +1,8 @@
 ---
 import { resetPassword } from "../../../src/auth/flows";
-import T from "../components/T.astro";
 import Base from "../layouts/Base.astro";
 import { clientIp, field } from "../lib/auth";
 import { db } from "../lib/db";
-import { message } from "../lib/messages";
 
 // The link is only used when the form is sent, so mail scanners that open links don't spend it.
 const token = Astro.url.searchParams.get("token") ?? "";
@@ -20,26 +18,26 @@ if (Astro.request.method === "POST") {
     }
 }
 ---
-<Base title="নতুন পাসওয়ার্ড: শব্দায়ন">
+<Base title={`${t("reset.title")}: ${t("site.name")}`}>
     <div class="form-page">
-        <h1 class="title"><T bn="নতুন পাসওয়ার্ড দিন" en="Choose a new password" /></h1>
+        <h1 class="title">{t("reset.heading")}</h1>
         {errors.length > 0 && (
-            <ul class="errors" role="alert">{errors.map((c) => <li><T {...message(c)} /></li>)}</ul>
+            <ul class="errors" role="alert">{errors.map((c) => <li>{t(`errors.${c}`)}</li>)}</ul>
         )}
         {errors.includes("token") ? (
-            <p class="form-links"><a href="/forgot/"><T bn="নতুন লিংক চান" en="Ask for a new link" /></a></p>
+            <p class="form-links"><a href="/forgot/">{t("reset.newLink")}</a></p>
         ) : (
             <form class="form" method="post">
                 <div class="field">
-                    <label for="password"><T bn="নতুন পাসওয়ার্ড" en="New password" /></label>
+                    <label for="password">{t("form.newPassword")}</label>
                     <input class="input" id="password" name="password" type="password" required minlength="10" maxlength="200" autocomplete="new-password" />
-                    <p class="hint"><T bn="অন্তত ১০ অক্ষর। সব ডিভাইস থেকে বের করে দেওয়া হবে।" en="At least 10 characters. You'll be signed out everywhere." /></p>
+                    <p class="hint">{t("reset.hint")}</p>
                 </div>
                 <div class="field">
-                    <label for="password2"><T bn="আবার নতুন পাসওয়ার্ড" en="Repeat new password" /></label>
+                    <label for="password2">{t("form.newPassword2")}</label>
                     <input class="input" id="password2" name="password2" type="password" required autocomplete="new-password" />
                 </div>
-                <button class="btn" type="submit"><T bn="পাসওয়ার্ড বদলান" en="Change password" /></button>
+                <button class="btn" type="submit">{t("form.changePassword")}</button>
             </form>
         )}
     </div>

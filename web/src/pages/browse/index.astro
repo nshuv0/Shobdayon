@@ -1,16 +1,15 @@
 ---
-import T from "../../components/T.astro";
 import Base from "../../layouts/Base.astro";
 import { letters } from "../../lib/db";
-import { bnNumber } from "../../lib/labels";
+import { num } from "../../lib/text";
 
 const all = letters();
 ---
-<Base title="বর্ণমালা: শব্দায়ন" current="browse">
-    <h1 class="title"><T bn="বর্ণ ধরে শব্দ দেখুন" en="Browse by letter" /></h1>
+<Base title={`${t("nav.browse")}: ${t("site.name")}`} current="browse">
+    <h1 class="title">{t("browse.heading")}</h1>
     <ul class="letters" lang="bn">
         {all.map((l) => (
-            <li><a href={`/browse/${l.slug}/`} title={`${bnNumber(l.count)}টি শব্দ`}>{l.letter}</a></li>
+            <li><a href={`/browse/${l.slug}/`} title={t("browse.count", { count: num(l.count) })}>{l.letter}</a></li>
         ))}
     </ul>
 </Base>

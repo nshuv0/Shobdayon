@@ -47,9 +47,25 @@ bun run web:build        # server build in web/dist/
 bun run web:start        # serves http://localhost:4321 from data/shobdayon.db
 bun run web:dev          # local development server
 bun run shobdayon export # refresh the download files the site serves
+bun run shobdayon text import locales   # once, on a new database: the interface text
 ```
 
-Set `SHOBDAYON_DATA=<dir>` or `SHOBDAYON_DB=<file>` to use another data directory or database.
+## Settings
+
+Settings live in `config/`, like `appsettings.json` in .NET: `config/settings.json`, then
+`config/settings.<Environment>.json` on top, where the environment is `SHOBDAYON_ENV` (default
+`Development`; the Docker image uses `Production`). Every settings file is kept out of git, because
+they can hold passwords. Copy `config/settings.example.json` to start; the keys are explained in
+[docs/architecture.md](docs/architecture.md#settings). A typo or a wrong value stops the site and
+the CLI with the file and key named.
+
+## Interface text
+
+The site's text (menus, buttons, messages, emails) lives in the database, in Bangla and English.
+Maintainers and above change it on the website at `/admin/text/`, and the change shows at once.
+`locales/bn.json` and `locales/en.json` are the copy in git: a new database is filled from them, and
+they are updated by exporting from the site (`/admin/text/`, or `shobdayon text export locales`).
+An import makes the database match the files exactly.
 
 ## Accounts
 
@@ -61,9 +77,9 @@ bun run shobdayon user create <username> <email> --role superadmin
 bun run shobdayon user role <username> <role>   # emergency role change
 ```
 
-Email (verification and password reset) is sent over SMTP when `SMTP_URL` is set, for example
-`smtps://user:password@smtp.example.org:465`, from `MAIL_FROM`. Without it, emails are printed to the
-server log, which is how development works.
+Email (verification and password reset) is sent over SMTP when `mail.smtpUrl` is set in the
+settings, for example `smtps://user:password@smtp.example.org:465`, from `mail.from`. Without it,
+emails are printed to the server log, which is how development works.
 
 ## Deploying with Docker
 
@@ -73,18 +89,23 @@ certificates automatically. On a server with Docker, point your domain's DNS at 
 ```sh
 git clone <repository> shobdayon && cd shobdayon
 mkdir -p sources && sudo chown -R 1000:1000 data sources   # the container runs as uid 1000
+# Settings, kept out of git: the domain and email
+cp config/settings.example.json config/settings.Production.json   # then edit site.domain and mail
+docker compose build
 # Put the database in place: copy data/shobdayon.db over, or load a download:
 docker compose run --rm web bun run shobdayon load data/shobdayon-entries.jsonl
+docker compose run --rm web bun run shobdayon text import locales   # the interface text
 docker compose run --rm web bun run shobdayon export      # the files /download/ serves
-# Settings, kept out of git: SHOBDAYON_DOMAIN, SMTP_URL, MAIL_FROM
-printf 'SHOBDAYON_DOMAIN=dict.example.org\nSMTP_URL=smtps://user:pass@smtp.example.org:465\nMAIL_FROM=Shobdayon <no-reply@dict.example.org>\n' > .env
-docker compose up -d --build
+# Caddy can't read the settings files, so it gets the domain too:
+echo 'SHOBDAYON_DOMAIN=dict.example.org' > .env
+docker compose up -d
 docker compose run --rm web bun run shobdayon user create <you> <your-email> --role superadmin
 ```
 
 Everything the site keeps lives in `./data` on the host (database, exports, source registry,
 media), so rebuilding or updating the image never touches it. The domain is built into the image,
-so changing it needs `docker compose up -d --build`. Every `shobdayon` command runs the
+so changing `site.domain` needs `docker compose up -d --build` (and the same domain in `.env` for
+Caddy). Other settings need only `docker compose restart web`. Every `shobdayon` command runs the
 same way, for example `docker compose run --rm web bun run shobdayon validate`. After an import,
 run `export` again to refresh the downloads. To update the code: `git pull`, then
 `docker compose up -d --build`.
@@ -110,8 +131,8 @@ bun run shobdayon schema build
 bun run shobdayon schema check
 ```
 
-Data commands take `--data <dir>` (default `data/`) and `--db <file>` (default
-`$SHOBDAYON_DB`, else `<data>/shobdayon.db`). `validate` reports errors and warnings; warnings on
+Data commands take `--data <dir>` and `--db <file>` (defaults: `data.dir` and `data.db` from the
+settings, else `data/` and `<data>/shobdayon.db`). `validate` reports errors and warnings; warnings on
 imported drafts are work for reviewers.
 
 Exit codes: 0 is OK. 1 means errors (or any warning under `--strict`), a refused or invalid `load`,

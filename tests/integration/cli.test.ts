@@ -412,3 +412,40 @@ describe("user", () => {
         expect((await run(["user", "frobnicate", "--data", dir])).code).toBe(2);
     });
 });
+
+describe("text import and export", () => {
+    test("import then export gives the same files", async () => {
+        const dir = await makeDataset({}, []);
+        const db = dbPath(dir);
+        openDatabase(db).close();
+        const input = join(dir, "locales-in");
+        await mkdir(input);
+        const bn = '{\n    "login": {\n        "title": "প্রবেশ"\n    }\n}\n';
+        const en = '{\n    "login": {\n        "title": "Sign in"\n    }\n}\n';
+        await writeFile(join(input, "bn.json"), bn);
+        await writeFile(join(input, "en.json"), en);
+        const imported = await run(["text", "import", input, "--db", db]);
+        expect(imported.code).toBe(0);
+        expect(imported.out).toContain("Restart the website");
+        const output = join(dir, "locales-out");
+        expect((await run(["text", "export", output, "--db", db])).code).toBe(0);
+        expect(await readFile(join(output, "bn.json"), "utf8")).toBe(bn);
+        expect(await readFile(join(output, "en.json"), "utf8")).toBe(en);
+    });
+
+    test("a bad file exits 1 and changes nothing", async () => {
+        const dir = await makeDataset({}, []);
+        const db = dbPath(dir);
+        openDatabase(db).close();
+        const input = join(dir, "locales-in");
+        await mkdir(input);
+        await writeFile(join(input, "bn.json"), '{"a": "ক"}');
+        await writeFile(join(input, "en.json"), '{"a": 5}');
+        const r = await run(["text", "import", input, "--db", db]);
+        expect(r.code).toBe(1);
+        expect(r.err).toContain("en.json /a: not-text");
+        const check = openDatabase(db);
+        expect(check.query("SELECT count(*) AS n FROM localizations").get()).toEqual({ n: 0 });
+        check.close();
+    });
+});

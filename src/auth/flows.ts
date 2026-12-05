@@ -1,5 +1,6 @@
 import type { Database } from "bun:sqlite";
 import type { Mailer } from "../mail/mail";
+import type { TextFn } from "../text/i18n";
 import { logAudit } from "./audit";
 import type { RateLimiter } from "./rate-limit";
 import { createSession, deleteUserSessions } from "./sessions";
@@ -28,6 +29,7 @@ const DUMMY_HASH = Bun.password.hash("not a real password", { algorithm: "argon2
 export async function startRegistration(
     db: Database,
     mailer: Mailer,
+    text: TextFn,
     input: { username: string; email: string; password: string },
     baseUrl: string,
     ip: string | null,
@@ -40,14 +42,18 @@ export async function startRegistration(
         targetUserId: result.user.id,
         ip,
     });
-    await sendVerification(db, mailer, result.user, baseUrl);
+    await sendVerification(db, mailer, text, result.user, baseUrl);
     return result;
 }
 
-/** Emails a fresh verification link (also used by "send again" on the account page). */
+/**
+ * Emails a fresh verification link (also used by "send again" on the account page). `text` gives
+ * the wording in the language of the page that asked.
+ */
 export async function sendVerification(
     db: Database,
     mailer: Mailer,
+    text: TextFn,
     user: User,
     baseUrl: string,
 ): Promise<void> {
@@ -55,8 +61,8 @@ export async function sendVerification(
     const link = `${baseUrl}/verify/?token=${token}`;
     await mailer({
         to: user.email,
-        subject: "শব্দায়ন: ইমেইল যাচাই করুন / Verify your email",
-        text: `${user.username},\n\nআপনার ইমেইল ঠিকানা যাচাই করতে এই লিংকে যান (২৪ ঘণ্টা কার্যকর):\nTo verify your email address, open this link (valid for 24 hours):\n\n${link}\n\nআপনি শব্দায়নে অ্যাকাউন্ট না খুলে থাকলে এই ইমেইলটি উপেক্ষা করুন।\nIf you did not create a Shobdayon account, ignore this email.\n`,
+        subject: text("mail.verify.subject"),
+        text: text("mail.verify.body", { username: user.username, link }),
     });
 }
 
@@ -121,6 +127,7 @@ export async function login(
 export async function requestReset(
     db: Database,
     mailer: Mailer,
+    text: TextFn,
     email: string,
     baseUrl: string,
     ip: string | null,
@@ -133,8 +140,11 @@ export async function requestReset(
     const token = createEmailToken(db, user.id, "reset");
     await mailer({
         to: user.email,
-        subject: "শব্দায়ন: পাসওয়ার্ড পরিবর্তন / Reset your password",
-        text: `${user.username},\n\nনতুন পাসওয়ার্ড দিতে এই লিংকে যান (১ ঘণ্টা কার্যকর):\nTo choose a new password, open this link (valid for 1 hour):\n\n${baseUrl}/reset/?token=${token}\n\nআপনি অনুরোধ না করে থাকলে এই ইমেইলটি উপেক্ষা করুন; পাসওয়ার্ড বদলাবে না।\nIf you did not ask for this, ignore this email; your password stays the same.\n`,
+        subject: text("mail.reset.subject"),
+        text: text("mail.reset.body", {
+            username: user.username,
+            link: `${baseUrl}/reset/?token=${token}`,
+        }),
     });
 }
 

@@ -1,6 +1,5 @@
 ---
 import { verifyEmail } from "../../../src/auth/flows";
-import T from "../components/T.astro";
 import Base from "../layouts/Base.astro";
 import { db } from "../lib/db";
 
@@ -10,19 +9,19 @@ const ok =
     (token !== "" && verifyEmail(db(), token)) ||
     (Astro.locals.user?.emailVerifiedAt ?? null) !== null;
 ---
-<Base title="ইমেইল যাচাই: শব্দায়ন">
+<Base title={`${t("verify.title")}: ${t("site.name")}`}>
     <div class="form-page">
         {ok ? (
             <>
-                <h1 class="title"><T bn="ইমেইল যাচাই হয়েছে" en="Email verified" /></h1>
-                <p><T bn="ধন্যবাদ! এখন আপনি শব্দ যোগ ও সংশোধন করতে পারবেন।" en="Thank you! You can now add and correct words." /></p>
-                <p><a href={Astro.locals.user === null ? "/login/" : "/"}><T bn="চালিয়ে যান" en="Continue" /></a></p>
+                <h1 class="title">{t("verify.done")}</h1>
+                <p>{t("verify.thanks")}</p>
+                <p><a href={Astro.locals.user === null ? "/login/" : "/"}>{t("verify.continue")}</a></p>
             </>
         ) : (
             <>
-                <h1 class="title"><T bn="লিংকটি কাজ করছে না" en="This link doesn't work" /></h1>
-                <p><T bn="লিংকটি আগেই ব্যবহার হয়েছে বা মেয়াদ শেষ। প্রবেশ করে অ্যাকাউন্ট পাতা থেকে নতুন লিংক পাঠান।" en="It was already used or has expired. Sign in and send a new link from your account page." /></p>
-                <p><a href="/account/"><T bn="অ্যাকাউন্ট পাতা" en="Account page" /></a></p>
+                <h1 class="title">{t("verify.failed")}</h1>
+                <p>{t("verify.failedHint")}</p>
+                <p><a href="/account/">{t("verify.accountPage")}</a></p>
             </>
         )}
     </div>

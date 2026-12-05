@@ -7,6 +7,14 @@ All notable changes to this project are documented here. The format follows
 
 ### Changed
 
+- Settings moved from environment variables (`SHOBDAYON_DATA`, `SHOBDAYON_DB`, `SHOBDAYON_DOMAIN`,
+  `SMTP_URL`, `MAIL_FROM`) to `config/settings.json` and `config/settings.<Environment>.json`,
+  chosen by `SHOBDAYON_ENV`. All settings files are gitignored except an example.
+- Interface text moved out of the code into the database (`localizations`), served from memory, with
+  `locales/bn.json` and `locales/en.json` as the copy in git. The server now renders one language,
+  chosen with the switch (a `lang` cookie).
+- The admin portal opens to maintainers, showing only the sections each role may use.
+
 - The word data moved into a SQLite database (`data/shobdayon.db`, `src/db/`), which is now the
   master copy. Entries are stored as proper tables (senses, examples, forms, citations and so on),
   with migrations tracked by `PRAGMA user_version`. The database and the per-entry JSON files are
@@ -25,7 +33,9 @@ All notable changes to this project are documented here. The format follows
   reset and change, public profiles (`/u/<username>/`), five roles with server-side permission rules,
   suspend and block, an audit log, and an admin portal (dashboard, users, audit log).
   `shobdayon user create` and `user role` for the first super admin and emergencies. Email over SMTP
-  (`SMTP_URL`, `MAIL_FROM`; new dependency `nodemailer`), printed to the log when not configured.
+  (`mail.smtpUrl`, `mail.from`; new dependency `nodemailer`), printed to the log when not configured.
+- Interface text page `/admin/text/` (maintainers and above): edit any text, import with a preview,
+  export. `shobdayon text import <dir>` and `text export <dir>`.
 - `shobdayon export` (writes `shobdayon-entries.jsonl` and `sources.json` to `data/exports/`) and
   `shobdayon load <file.jsonl>` (fills an empty database from a download).
 - A 404 page; the word page shows each pronunciation once.

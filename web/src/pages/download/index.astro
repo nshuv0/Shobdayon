@@ -1,43 +1,30 @@
 ---
 import { EXPORT_ENTRIES, EXPORT_SOURCES } from "../../../../src/store/exports";
-import T from "../../components/T.astro";
 import Base from "../../layouts/Base.astro";
 import { entryTotal, sourcesById } from "../../lib/db";
-import { label, SOURCE_NAMES } from "../../lib/labels";
+import { codeName, num } from "../../lib/text";
 
 const total = entryTotal();
 const sources = sourcesById();
 ---
-<Base title="ডাউনলোড: শব্দায়ন" current="download">
+<Base title={`${t("nav.download")}: ${t("site.name")}`} current="download">
     <div class="prose">
-        <h1 class="title"><T bn="শব্দভান্ডার ডাউনলোড করুন" en="Download the word data" /></h1>
-        <p>
-            <T
-                bn="সব শব্দ একটি ফাইলে, প্রতি লাইনে একটি ভুক্তি (JSONL)। নিজের অ্যাপ, গবেষণা বা অভিধানে ব্যবহার করতে পারেন।"
-                en="Every word in one file, one entry per line (JSONL). Use it in your own app, research or dictionary."
-            />
-        </p>
+        <h1 class="title">{t("download.heading")}</h1>
+        <p>{t("download.intro")}</p>
         <ul>
-            <li><a href={`/download/${EXPORT_ENTRIES}`} download>{EXPORT_ENTRIES}</a> ({total.toLocaleString("en")} <T bn="ভুক্তি" en="entries" />)</li>
-            <li><a href={`/download/${EXPORT_SOURCES}`} download>{EXPORT_SOURCES}</a> (<T bn="উৎস ও লাইসেন্স" en="sources and licences" />)</li>
+            <li><a href={`/download/${EXPORT_ENTRIES}`} download>{EXPORT_ENTRIES}</a> ({t("download.entries", { count: num(total) })})</li>
+            <li><a href={`/download/${EXPORT_SOURCES}`} download>{EXPORT_SOURCES}</a> ({t("download.sourcesFile")})</li>
         </ul>
-        <h2><T bn="লাইসেন্স" en="Licence" /></h2>
-        <p>
-            <T
-                bn="শব্দায়নের তথ্য CC BY-SA 4.0 লাইসেন্সে। বাণিজ্যিক ব্যবহারও করা যায়, তবে উৎস উল্লেখ করতে হবে এবং আপনার পরিবর্তিত সংস্করণও একই লাইসেন্সে সবার জন্য দিতে হবে।"
-                en="Shobdayon's data is licensed CC BY-SA 4.0. Commercial use is allowed, but you must credit the sources and share your changed version under the same licence."
-            />
-        </p>
-        <p><T bn="প্রতিটি অর্থের সাথে তার উৎস দেওয়া আছে। উৎসগুলো:" en="Every meaning records its source. The sources are:" /></p>
+        <h2>{t("download.licenceHeading")}</h2>
+        <p>{t("download.licence")}</p>
+        <p>{t("download.sourcesIntro")}</p>
         <ul>
             {[...sources.values()].map((s) => (
                 <li>
-                    <T {...label(SOURCE_NAMES, s.id)} />: {s.license.url !== null ? <a href={s.license.url}>{s.license.name}</a> : s.license.name}
+                    {codeName("sources", s.id)}: {s.license.url !== null ? <a href={s.license.url}>{s.license.name}</a> : s.license.name}
                 </li>
             ))}
         </ul>
-        <p class="search-hint">
-            <T bn="ফরম্যাটের বিবরণ: GitHub-এ schema/ ফোল্ডারের JSON Schema দেখুন।" en="Format: see the JSON Schema in the repository's schema/ folder." />
-        </p>
+        <p class="search-hint">{t("download.format")}</p>
     </div>
 </Base>

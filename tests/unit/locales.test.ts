@@ -1,0 +1,98 @@
+import { describe, expect, test } from "bun:test";
+import { readFileSync } from "node:fs";
+import { join } from "node:path";
+import { Glob } from "bun";
+import { AUDIT_ACTIONS } from "../../src/auth/audit";
+import { ROLES, STATUSES } from "../../src/auth/permissions";
+import { PARTS_OF_SPEECH } from "../../src/schema/vocab";
+import { placeholders } from "../../src/text/i18n";
+
+// The committed interface text files are the exported copy of the database's text; they must stay
+// complete, because a new database is filled from them.
+const ROOT = join(import.meta.dir, "..", "..");
+const LANGS = ["bn", "en"] as const;
+/** Result and error codes shown as `errors.<code>`. */
+const MESSAGE_CODES = [
+    "username.invalid",
+    "username.taken",
+    "email.invalid",
+    "email.taken",
+    "password.short",
+    "password.long",
+    "password.same",
+    "password.mismatch",
+    "wrong-password",
+    "invalid",
+    "rate",
+    "blocked",
+    "suspended",
+    "token",
+    "self",
+    "rank",
+    "role",
+    "last-superadmin",
+    "not-found",
+    "until.invalid",
+    "reason.missing",
+];
+
+const texts = Object.fromEntries(LANGS.map((l) => [l, flatten(readJson(l))])) as Record<
+    (typeof LANGS)[number],
+    Map<string, string>
+>;
+
+describe("locales/*.json", () => {
+    test("both languages have the same keys", () => {
+        expect([...texts.bn.keys()].sort()).toEqual([...texts.en.keys()].sort());
+    });
+
+    test("no text is blank and placeholders match across languages", () => {
+        for (const [key, bn] of texts.bn) {
+            expect(bn.trim(), key).not.toBe("");
+            expect(texts.en.get(key)?.trim(), key).not.toBe("");
+            expect(placeholders(texts.en.get(key) ?? ""), key).toEqual(placeholders(bn));
+        }
+    });
+
+    test("every key written in code exists", () => {
+        const used = new Set<string>();
+        const call = /\b(?:t|text)\(\s*(?:"([^"]+)"|`([^`$]+)`)/gu;
+        for (const pattern of ["src/**/*.ts", "web/src/**/*.{ts,astro}"]) {
+            for (const file of new Glob(pattern).scanSync(ROOT)) {
+                for (const m of readFileSync(join(ROOT, file), "utf8").matchAll(call)) {
+                    used.add(m[1] ?? m[2] ?? "");
+                }
+            }
+        }
+        expect(used.size).toBeGreaterThan(50);
+        const missing = [...used].filter((k) => !texts.bn.has(k));
+        expect(missing).toEqual([]);
+    });
+
+    test("keys built at run time exist for every value of their closed list", () => {
+        const needed = [
+            ...ROLES.map((r) => `roles.${r}`),
+            ...STATUSES.map((s) => `statuses.${s}`),
+            ...AUDIT_ACTIONS.map((a) => `audit.${a}`),
+            ...PARTS_OF_SPEECH.map((p) => `pos.${p}`),
+            ...MESSAGE_CODES.map((c) => `errors.${c}`),
+            ...["not-object", "not-text", "blank"].map((p) => `admin.text.problem.${p}`),
+            ...["unknown-key", "blank", "placeholders", "stale"].map(
+                (r) => `admin.text.result.${r}`,
+            ),
+        ];
+        expect(needed.filter((k) => !texts.bn.has(k))).toEqual([]);
+    });
+});
+
+function readJson(lang: string): unknown {
+    return JSON.parse(readFileSync(join(ROOT, "locales", `${lang}.json`), "utf8"));
+}
+
+function flatten(node: unknown, path: string[] = [], out = new Map<string, string>()) {
+    if (typeof node === "string") out.set(path.join("."), node);
+    else if (typeof node === "object" && node !== null) {
+        for (const [k, v] of Object.entries(node)) flatten(v, [...path, k], out);
+    }
+    return out;
+}

@@ -16,3 +16,7 @@ data/exports/
 
 # Local settings with secrets (SMTP password)
 .env
+
+# Settings files (config/settings*.json) hold secrets; only the example is in git.
+config/*
+!config/settings.example.json

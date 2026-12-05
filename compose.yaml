@@ -1,9 +1,10 @@
-# Production: Caddy (HTTPS) in front of the Bun server. Settings come from the environment or a
-# .env file next to this one: SHOBDAYON_DOMAIN, SMTP_URL, MAIL_FROM.
+# Production: Caddy (HTTPS) in front of the Bun server. The site reads config/settings.json and
+# config/settings.Production.json (mounted read-only; see config/settings.example.json). Caddy
+# cannot read those, so it gets the domain separately:
 #   SHOBDAYON_DOMAIN=dict.example.org docker compose up -d --build
 # Data lives in ./data on the host (database, exports, source registry, media), so it survives
 # rebuilds. Run the command line tool in the same image, for example:
-#   docker compose run --rm web bun run shobdayon validate
+#   docker compose run --rm web bun run shobdayon text import locales
 
 services:
   web:
@@ -12,6 +13,7 @@ services:
     volumes:
       - ./data:/app/data
       - ./sources:/app/sources
+      - ./config:/app/config:ro
     expose:
       - "4321"
 

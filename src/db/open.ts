@@ -11,9 +11,9 @@ export class DatabaseVersionError extends Error {
     }
 }
 
-/** `$SHOBDAYON_DB`, else `<dataDir>/shobdayon.db`. */
+/** `<dataDir>/shobdayon.db`. */
 export function defaultDbPath(dataDir: string): string {
-    return process.env["SHOBDAYON_DB"] ?? join(dataDir, "shobdayon.db");
+    return join(dataDir, "shobdayon.db");
 }
 
 /**

@@ -32,12 +32,6 @@ html:not([data-theme="dark"]) .to-light {
     display: none;
 }
 
-/* Interface language: both languages are in the HTML; the switch shows one. */
-html[data-ui="bn"] .ui-en,
-html[data-ui="en"] .ui-bn {
-    display: none;
-}
-
 *,
 *::before,
 *::after {
@@ -116,6 +110,11 @@ a:hover {
 .site-nav a:hover,
 .site-nav a[aria-current="page"] {
     color: var(--ink);
+}
+
+.lang-form {
+    display: inline;
+    margin: 0;
 }
 
 .lang-switch {
@@ -724,4 +723,38 @@ details summary {
         position: static;
     }
 }
+/* Interface text page: one small form per cell, so each text saves on its own. */
+.text-tools {
+    margin: 1rem 0;
+}
+
+.text-table td {
+    vertical-align: top;
+}
+
+.text-cell {
+    display: grid;
+    gap: 0.3rem;
+    min-width: 16rem;
+}
+
+.text-cell textarea {
+    font: inherit;
+    resize: vertical;
+}
+
+.text-cell .btn {
+    justify-self: start;
+}
+
+.saved {
+    color: var(--muted);
+    font-size: 0.85rem;
+}
+
+.error-inline {
+    color: var(--draft-ink);
+    font-size: 0.85rem;
+}
+
 /* #endregion */

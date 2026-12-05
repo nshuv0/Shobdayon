@@ -35,6 +35,8 @@ export const AUDIT_ACTIONS = [
     "user.suspend",
     "user.block",
     "user.unblock",
+    "text.change",
+    "text.import",
 ] as const;
 
 export function logAudit(db: Database, entry: AuditInput, now = new Date()): void {

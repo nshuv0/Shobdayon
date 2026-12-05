@@ -1,6 +1,5 @@
 ---
 import { requestReset } from "../../../src/auth/flows";
-import T from "../components/T.astro";
 import Base from "../layouts/Base.astro";
 import { baseUrl, clientIp, field, getMailer, limiter } from "../lib/auth";
 import { db } from "../lib/db";
@@ -11,6 +10,7 @@ if (Astro.request.method === "POST") {
     await requestReset(
         db(),
         getMailer(),
+        t,
         field(form, "email"),
         baseUrl(Astro),
         clientIp(Astro),
@@ -19,20 +19,20 @@ if (Astro.request.method === "POST") {
     sent = true;
 }
 ---
-<Base title="পাসওয়ার্ড ভুলে গেছেন: শব্দায়ন">
+<Base title={`${t("forgot.heading")}: ${t("site.name")}`}>
     <div class="form-page">
-        <h1 class="title"><T bn="পাসওয়ার্ড ভুলে গেছেন" en="Forgot your password" /></h1>
+        <h1 class="title">{t("forgot.heading")}</h1>
         {sent ? (
-            <p class="notice"><T bn="এই ঠিকানায় অ্যাকাউন্ট থাকলে আমরা একটি লিংক পাঠিয়েছি। লিংকটি ১ ঘণ্টা কার্যকর।" en="If there's an account with this address, we've sent it a link. The link works for 1 hour." /></p>
+            <p class="notice">{t("forgot.sent")}</p>
         ) : (
             <form class="form" method="post">
                 <div class="field">
-                    <label for="email"><T bn="অ্যাকাউন্টের ইমেইল" en="Your account's email" /></label>
+                    <label for="email">{t("forgot.email")}</label>
                     <input class="input" id="email" name="email" type="email" required autocomplete="email" />
                 </div>
-                <button class="btn" type="submit"><T bn="লিংক পাঠান" en="Send link" /></button>
+                <button class="btn" type="submit">{t("forgot.submit")}</button>
             </form>
         )}
-        <p class="form-links"><a href="/login/"><T bn="প্রবেশ পাতায় ফিরুন" en="Back to sign in" /></a></p>
+        <p class="form-links"><a href="/login/">{t("forgot.back")}</a></p>
     </div>
 </Base>

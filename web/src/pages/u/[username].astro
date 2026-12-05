@@ -1,9 +1,8 @@
 ---
 import { getUserByUsername } from "../../../../src/auth/users";
-import T from "../../components/T.astro";
 import Base from "../../layouts/Base.astro";
 import { db } from "../../lib/db";
-import { bnNumber, label, ROLE_NAMES } from "../../lib/labels";
+import { bnNumber } from "../../lib/labels";
 
 const person = getUserByUsername(db(), decodeURIComponent(Astro.params["username"] ?? ""));
 if (person === null || person.status === "blocked") return Astro.rewrite("/404/");
@@ -16,13 +15,13 @@ const joinedEn = joined.toLocaleDateString("en-GB", {
     timeZone: "UTC",
 });
 ---
-<Base title={`${person.username}: শব্দায়ন`}>
+<Base title={`${person.username}: ${t("site.name")}`}>
     <h1 class="title">{person.username}</h1>
     <dl class="facts">
-        <dt><T bn="ভূমিকা" en="Role" /></dt>
-        <dd><T {...label(ROLE_NAMES, person.role)} /></dd>
-        <dt><T bn="যোগ দিয়েছেন" en="Joined" /></dt>
-        <dd><T bn={joinedBn} en={joinedEn} /></dd>
+        <dt>{t("profile.role")}</dt>
+        <dd>{t(`roles.${person.role}`)}</dd>
+        <dt>{t("profile.joined")}</dt>
+        <dd>{Astro.locals.lang === "bn" ? joinedBn : joinedEn}</dd>
     </dl>
-    <p class="search-hint"><T bn="এই ব্যক্তির অবদানের তালিকা শিগগিরই এখানে দেখা যাবে।" en="This person's contributions will be listed here soon." /></p>
+    <p class="search-hint">{t("profile.soon")}</p>
 </Base>

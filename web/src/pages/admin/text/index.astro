@@ -1,0 +1,203 @@
+---
+import {
+    applyImport,
+    type ImportError,
+    type ImportPlan,
+    LANGS,
+    type Lang,
+    planImport,
+    setText,
+    type TextResult,
+} from "../../../../../src/text/i18n";
+import Admin from "../../../layouts/Admin.astro";
+import { field, requireUser } from "../../../lib/auth";
+import { db } from "../../../lib/db";
+import { langOf, num, texts } from "../../../lib/text";
+
+const user = requireUser(Astro, "text.edit");
+if (user instanceof Response) return user;
+
+/** Feedback for one saved cell, shown beside it. */
+let saved: { key: string; lang: Lang; result: TextResult } | null = null;
+/** An import: checked files waiting for confirmation, or the result after applying. */
+let importState:
+    | { stage: "errors"; problems: { file: string; text: string }[] }
+    | { stage: "preview"; plans: ImportPlan[]; files: Record<string, string> }
+    | { stage: "done"; plans: ImportPlan[]; warnings: string[] }
+    | null = null;
+
+if (Astro.request.method === "POST") {
+    const form = await Astro.request.formData();
+    const action = field(form, "action");
+    if (action === "save") {
+        const key = field(form, "key");
+        const cellLang = langOf(field(form, "lang"));
+        saved = {
+            key,
+            lang: cellLang,
+            result: setText(db(), texts(), user, {
+                key,
+                lang: cellLang,
+                text: field(form, "text"),
+                baseUpdatedAt: field(form, "base"),
+            }),
+        };
+    } else if (action === "preview" || action === "apply") {
+        // Preview reads the uploaded files; apply re-reads the same JSON from hidden fields.
+        const files: Record<string, string> = {};
+        for (const l of LANGS) {
+            const upload = form.get(`file-${l}`);
+            if (upload instanceof File && upload.size > 0) files[l] = await upload.text();
+            else if (field(form, `json-${l}`) !== "") files[l] = field(form, `json-${l}`);
+        }
+        const problems: { file: string; text: string }[] = [];
+        const plans: ImportPlan[] = [];
+        for (const [l, raw] of Object.entries(files)) {
+            let json: unknown;
+            try {
+                json = JSON.parse(raw);
+            } catch {
+                problems.push({ file: `${l}.json`, text: t("admin.text.badJson") });
+                continue;
+            }
+            const planned = planImport(db(), langOf(l), json);
+            if (planned.ok) plans.push(planned.plan);
+            else
+                problems.push(
+                    ...planned.errors.map((e: ImportError) => ({
+                        file: `${l}.json`,
+                        text: `${e.path || "/"}: ${t(`admin.text.problem.${e.problem}`)}`,
+                    })),
+                );
+        }
+        if (Object.keys(files).length === 0)
+            problems.push({ file: "", text: t("admin.text.noFile") });
+        if (problems.length > 0) importState = { stage: "errors", problems };
+        else if (action === "preview") importState = { stage: "preview", plans, files };
+        else {
+            const warnings = new Set<string>();
+            for (const plan of plans) {
+                for (const k of applyImport(db(), texts(), plan, user).placeholderWarnings)
+                    warnings.add(k);
+            }
+            importState = { stage: "done", plans, warnings: [...warnings].sort() };
+        }
+    }
+}
+
+const params = Astro.url.searchParams;
+const q = (params.get("q") ?? "").trim().toLowerCase();
+const area = params.get("area") ?? "";
+const store = texts();
+const allKeys = store.keys();
+const areas = [...new Set(allKeys.map((k) => k.split(".")[0] ?? k))];
+const shown = allKeys.filter((k) => {
+    if (area !== "" && !k.startsWith(`${area}.`)) return false;
+    if (q === "") return true;
+    return (
+        k.toLowerCase().includes(q) ||
+        LANGS.some((l) => (store.row(k, l)?.text ?? "").toLowerCase().includes(q))
+    );
+});
+const here = Astro.url.pathname + Astro.url.search;
+---
+<Admin title={t("admin.nav.text")} section="text">
+    <h1 class="title">{t("admin.nav.text")}</h1>
+    <p class="search-hint">{t("admin.text.intro")}</p>
+
+    <details class="text-tools" open={importState !== null}>
+        <summary>{t("admin.text.importExport")}</summary>
+        <p>
+            <a href="/admin/text/export/bn.json" download>bn.json</a>
+            {" · "}
+            <a href="/admin/text/export/en.json" download>en.json</a>
+        </p>
+        <p class="hint">{t("admin.text.gitNote")}</p>
+        {importState?.stage === "errors" && (
+            <ul class="errors" role="alert">{importState.problems.map((p) => <li>{p.file} {p.text}</li>)}</ul>
+        )}
+        {importState?.stage === "done" && (
+            <div class="notice">
+                <p>{t("admin.text.imported")}</p>
+                {importState.warnings.length > 0 && <p>{t("admin.text.placeholderWarning")} {importState.warnings.join(", ")}</p>}
+            </div>
+        )}
+        {importState?.stage === "preview" ? (
+            <form class="form" method="post" action={here}>
+                <input type="hidden" name="action" value="apply" />
+                {Object.entries(importState.files).map(([l, raw]) => <input type="hidden" name={`json-${l}`} value={raw} />)}
+                {importState.plans.map((p) => (
+                    <div>
+                        <h3>{p.lang}.json</h3>
+                        <p>{t("admin.text.planCounts", { added: num(p.added.length), changed: num(p.changed.length), removed: num(p.removed.length) })}</p>
+                        {[["admin.text.added", p.added], ["admin.text.changed", p.changed], ["admin.text.removed", p.removed]].map(([label, keys]) =>
+                            (keys as string[]).length > 0 && <p class="hint">{t(label as string)}: {(keys as string[]).join(", ")}</p>,
+                        )}
+                    </div>
+                ))}
+                <p class="hint">{t("admin.text.fileWins")}</p>
+                <button class="btn" type="submit">{t("admin.text.apply")}</button>
+                <a href={here}>{t("admin.text.cancel")}</a>
+            </form>
+        ) : (
+            <form class="form" method="post" enctype="multipart/form-data" action={here}>
+                <input type="hidden" name="action" value="preview" />
+                {LANGS.map((l) => (
+                    <div class="field">
+                        <label for={`file-${l}`}>{l}.json</label>
+                        <input id={`file-${l}`} name={`file-${l}`} type="file" accept="application/json,.json" />
+                    </div>
+                ))}
+                <button class="btn btn-quiet" type="submit">{t("admin.text.preview")}</button>
+            </form>
+        )}
+    </details>
+
+    <form class="filters" method="get">
+        <div class="field">
+            <label for="q">{t("admin.text.search")}</label>
+            <input class="input" id="q" name="q" type="search" value={params.get("q") ?? ""} />
+        </div>
+        <div class="field">
+            <label for="area">{t("admin.text.area")}</label>
+            <select class="select" id="area" name="area">
+                <option value="">–</option>
+                {areas.map((a) => <option value={a} selected={a === area}>{a}</option>)}
+            </select>
+        </div>
+        <button class="btn btn-quiet" type="submit">{t("admin.filter")}</button>
+    </form>
+    <p class="search-hint">{t("admin.total", { count: num(shown.length) })}</p>
+
+    <div class="table-wrap">
+        <table class="table text-table">
+            <thead><tr><th>{t("admin.text.key")}</th>{LANGS.map((l) => <th>{l}</th>)}</tr></thead>
+            <tbody>
+                {shown.map((key) => (
+                    <tr id={`k-${key}`}>
+                        <td><code>{key}</code></td>
+                        {LANGS.map((l) => {
+                            const row = store.row(key, l);
+                            const mine = saved !== null && saved.key === key && saved.lang === l;
+                            return (
+                                <td>
+                                    <form method="post" action={`${here}#k-${key}`} class="text-cell">
+                                        <input type="hidden" name="action" value="save" />
+                                        <input type="hidden" name="key" value={key} />
+                                        <input type="hidden" name="lang" value={l} />
+                                        <input type="hidden" name="base" value={row?.updatedAt ?? ""} />
+                                        <textarea class="input" name="text" lang={l} rows={Math.min(6, Math.max(1, Math.ceil((row?.text.length ?? 0) / 60)))} aria-label={`${key} ${l}`}>{row?.text ?? ""}</textarea>
+                                        <button class="btn btn-quiet" type="submit">{t("admin.text.save")}</button>
+                                        {mine && (saved?.result === null
+                                            ? <span class="saved" role="status">{t("admin.text.saved")}</span>
+                                            : <span class="error-inline" role="alert">{t(`admin.text.result.${saved?.result}`)}</span>)}
+                                    </form>
+                                </td>
+                            );
+                        })}
+                    </tr>
+                ))}
+            </tbody>
+        </table>
+    </div>
+</Admin>

@@ -1,6 +1,5 @@
 ---
 import { changePassword, sendVerification } from "../../../src/auth/flows";
-import T from "../components/T.astro";
 import Base from "../layouts/Base.astro";
 import {
     baseUrl,
@@ -12,20 +11,18 @@ import {
     setSessionCookie,
 } from "../lib/auth";
 import { db } from "../lib/db";
-import { label, ROLE_NAMES } from "../lib/labels";
-import { message } from "../lib/messages";
 
 const user = requireUser(Astro);
 if (user instanceof Response) return user;
 
 let errors: string[] = [];
-let notice: { bn: string; en: string } | null = null;
+let notice: string | null = null;
 if (Astro.request.method === "POST") {
     const form = await Astro.request.formData();
     if (field(form, "action") === "verify") {
         if (limiter.hit(`verify:user:${user.id}`))
-            await sendVerification(db(), getMailer(), user, baseUrl(Astro));
-        notice = { bn: "নতুন যাচাই লিংক পাঠানো হয়েছে।", en: "We've sent a new verification link." };
+            await sendVerification(db(), getMailer(), t, user, baseUrl(Astro));
+        notice = t("account.linkSent");
     } else {
         const next = field(form, "password");
         if (next !== field(form, "password2")) errors = ["password.mismatch"];
@@ -39,58 +36,55 @@ if (Astro.request.method === "POST") {
             );
             if (r.ok) {
                 setSessionCookie(Astro, r.token);
-                notice = {
-                    bn: "পাসওয়ার্ড বদলানো হয়েছে। অন্য সব ডিভাইস থেকে বের করে দেওয়া হয়েছে।",
-                    en: "Password changed. You've been signed out on other devices.",
-                };
+                notice = t("account.passwordChanged");
             } else errors = "errors" in r ? r.errors : [r.code];
         }
     }
 }
 ---
-<Base title="অ্যাকাউন্ট: শব্দায়ন">
+<Base title={`${t("nav.account")}: ${t("site.name")}`}>
     <div class="form-page">
-        <h1 class="title"><T bn="আপনার অ্যাকাউন্ট" en="Your account" /></h1>
-        {notice !== null && <p class="notice"><T {...notice} /></p>}
+        <h1 class="title">{t("account.heading")}</h1>
+        {notice !== null && <p class="notice">{notice}</p>}
         <dl class="facts">
-            <dt><T bn="ব্যবহারকারী নাম" en="Username" /></dt>
+            <dt>{t("form.username")}</dt>
             <dd><a href={`/u/${encodeURIComponent(user.username)}/`}>{user.username}</a></dd>
-            <dt><T bn="ইমেইল" en="Email" /></dt>
+            <dt>{t("form.email")}</dt>
             <dd>
                 {user.email}{" "}
                 {user.emailVerifiedAt === null ? (
-                    <span class="badge-draft"><T bn="যাচাই হয়নি" en="Not verified" /></span>
+                    <span class="badge-draft">{t("account.notVerified")}</span>
                 ) : null}
             </dd>
-            <dt><T bn="ভূমিকা" en="Role" /></dt>
-            <dd><T {...label(ROLE_NAMES, user.role)} /></dd>
+            <dt>{t("profile.role")}</dt>
+            <dd>{t(`roles.${user.role}`)}</dd>
         </dl>
         {user.emailVerifiedAt === null && (
             <form class="form" method="post">
                 <input type="hidden" name="action" value="verify" />
-                <p class="hint"><T bn="শব্দে অবদান রাখতে ইমেইল যাচাই করুন।" en="Verify your email to contribute words." /></p>
-                <button class="btn btn-quiet" type="submit"><T bn="যাচাই লিংক আবার পাঠান" en="Send the link again" /></button>
+                <p class="hint">{t("account.verifyHint")}</p>
+                <button class="btn btn-quiet" type="submit">{t("account.sendAgain")}</button>
             </form>
         )}
-        <h2 class="pos-heading"><T bn="পাসওয়ার্ড বদলান" en="Change password" /></h2>
+        <h2 class="pos-heading">{t("form.changePassword")}</h2>
         {errors.length > 0 && (
-            <ul class="errors" role="alert">{errors.map((c) => <li><T {...message(c)} /></li>)}</ul>
+            <ul class="errors" role="alert">{errors.map((c) => <li>{t(`errors.${c}`)}</li>)}</ul>
         )}
         <form class="form" method="post">
             <input type="hidden" name="action" value="password" />
             <div class="field">
-                <label for="current"><T bn="বর্তমান পাসওয়ার্ড" en="Current password" /></label>
+                <label for="current">{t("account.currentPassword")}</label>
                 <input class="input" id="current" name="current" type="password" required autocomplete="current-password" />
             </div>
             <div class="field">
-                <label for="password"><T bn="নতুন পাসওয়ার্ড" en="New password" /></label>
+                <label for="password">{t("form.newPassword")}</label>
                 <input class="input" id="password" name="password" type="password" required minlength="10" maxlength="200" autocomplete="new-password" />
             </div>
             <div class="field">
-                <label for="password2"><T bn="আবার নতুন পাসওয়ার্ড" en="Repeat new password" /></label>
+                <label for="password2">{t("form.newPassword2")}</label>
                 <input class="input" id="password2" name="password2" type="password" required autocomplete="new-password" />
             </div>
-            <button class="btn" type="submit"><T bn="পাসওয়ার্ড বদলান" en="Change password" /></button>
+            <button class="btn" type="submit">{t("form.changePassword")}</button>
         </form>
     </div>
 </Base>

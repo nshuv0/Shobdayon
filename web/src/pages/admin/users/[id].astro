@@ -2,14 +2,12 @@
 import { listAudit } from "../../../../../src/auth/audit";
 import { canManageUser, isRole, ROLES } from "../../../../../src/auth/permissions";
 import { changeRole, getUser, setStatus } from "../../../../../src/auth/users";
-import T from "../../../components/T.astro";
 import Admin from "../../../layouts/Admin.astro";
 import { clientIp, field, requireUser } from "../../../lib/auth";
 import { db } from "../../../lib/db";
-import { AUDIT_NAMES, label, ROLE_NAMES, STATUS_NAMES, shortTime } from "../../../lib/labels";
-import { message } from "../../../lib/messages";
+import { shortTime } from "../../../lib/labels";
 
-const actor = requireUser(Astro, "admin.portal");
+const actor = requireUser(Astro, "users.manage");
 if (actor instanceof Response) return actor;
 const id = Number.parseInt(Astro.params["id"] ?? "", 10);
 let target = Number.isNaN(id) ? null : getUser(db(), id);
@@ -42,83 +40,83 @@ if (Astro.request.method === "POST") {
         target = getUser(db(), target.id) ?? target;
     }
 }
-const t = target;
-const manageable = canManageUser(actor, t);
-const grantable = ROLES.filter((r) => canManageUser(actor, t, r) === null);
-const history = listAudit(db(), { userId: t.id, limit: 30, offset: 0 }).entries;
+const person = target;
+const manageable = canManageUser(actor, person);
+const grantable = ROLES.filter((r) => canManageUser(actor, person, r) === null);
+const history = listAudit(db(), { userId: person.id, limit: 30, offset: 0 }).entries;
 const tomorrow = new Date(Date.now() + 86_400_000).toISOString().slice(0, 10);
 ---
-<Admin title={t.username} section="users">
-    <p class="search-hint"><a href="/admin/users/"><T bn="সব ব্যবহারকারী" en="All users" /></a></p>
-    <h1 class="title">{t.username}</h1>
+<Admin title={person.username} section="users">
+    <p class="search-hint"><a href="/admin/users/">{t("admin.users.all")}</a></p>
+    <h1 class="title">{person.username}</h1>
     <dl class="facts">
-        <dt><T bn="ইমেইল" en="Email" /></dt>
-        <dd>{t.email} {t.emailVerifiedAt === null ? <span class="badge-draft"><T bn="যাচাই হয়নি" en="Not verified" /></span> : null}</dd>
-        <dt><T bn="ভূমিকা" en="Role" /></dt>
-        <dd><T {...label(ROLE_NAMES, t.role)} /></dd>
-        <dt><T bn="অবস্থা" en="Status" /></dt>
-        <dd><T {...label(STATUS_NAMES, t.status)} />{t.suspendedUntil !== null && ` (${shortTime(t.suspendedUntil)})`}</dd>
-        <dt><T bn="যোগদান" en="Joined" /></dt>
-        <dd>{shortTime(t.createdAt)}</dd>
-        <dt><T bn="শেষ প্রবেশ" en="Last sign-in" /></dt>
-        <dd>{shortTime(t.lastLoginAt)}</dd>
-        <dt><T bn="প্রোফাইল" en="Profile" /></dt>
-        <dd><a href={`/u/${encodeURIComponent(t.username)}/`}>/u/{t.username}/</a></dd>
+        <dt>{t("form.email")}</dt>
+        <dd>{person.email} {person.emailVerifiedAt === null ? <span class="badge-draft">{t("account.notVerified")}</span> : null}</dd>
+        <dt>{t("profile.role")}</dt>
+        <dd>{t(`roles.${person.role}`)}</dd>
+        <dt>{t("admin.users.status")}</dt>
+        <dd>{t(`statuses.${person.status}`)}{person.suspendedUntil !== null && ` (${shortTime(person.suspendedUntil)})`}</dd>
+        <dt>{t("profile.joined")}</dt>
+        <dd>{shortTime(person.createdAt)}</dd>
+        <dt>{t("admin.users.lastLogin")}</dt>
+        <dd>{shortTime(person.lastLoginAt)}</dd>
+        <dt>{t("nav.profile")}</dt>
+        <dd><a href={`/u/${encodeURIComponent(person.username)}/`}>/u/{person.username}/</a></dd>
     </dl>
 
-    {done && <p class="notice"><T bn="পরিবর্তন সংরক্ষিত ও কার্যলগে লেখা হয়েছে।" en="Saved, and written to the audit log." /></p>}
-    {error !== null && <ul class="errors" role="alert"><li><T {...message(error)} /></li></ul>}
+    {done && <p class="notice">{t("admin.users.saved")}</p>}
+    {error !== null && <ul class="errors" role="alert"><li>{t(`errors.${error}`)}</li></ul>}
 
     {manageable === null ? (
         <div class="admin-forms">
             <form class="form" method="post">
-                <h2 class="pos-heading"><T bn="ভূমিকা বদলান" en="Change role" /></h2>
+                <h2 class="pos-heading">{t("admin.users.changeRole")}</h2>
                 <input type="hidden" name="action" value="role" />
                 <div class="field">
-                    <label for="role"><T bn="নতুন ভূমিকা" en="New role" /></label>
+                    <label for="role">{t("admin.users.newRole")}</label>
                     <select class="select" id="role" name="role">
                         {grantable.map((r) => (
-                            <option value={r} selected={r === t.role}>{`${label(ROLE_NAMES, r).bn} / ${label(ROLE_NAMES, r).en}`}</option>
+                            <option value={r} selected={r === person.role}>{t(`roles.${r}`)}</option>
                         ))}
                     </select>
                 </div>
                 <div class="field">
-                    <label for="role-reason"><T bn="কারণ" en="Reason" /></label>
+                    <label for="role-reason">{t("admin.users.reason")}</label>
                     <input class="input" id="role-reason" name="reason" required maxlength="500" />
                 </div>
-                <button class="btn" type="submit"><T bn="ভূমিকা বদলান" en="Change role" /></button>
+                <button class="btn" type="submit">{t("admin.users.changeRole")}</button>
             </form>
             <form class="form" method="post">
-                <h2 class="pos-heading"><T bn="অবস্থা বদলান" en="Change status" /></h2>
+                <h2 class="pos-heading">{t("admin.users.changeStatus")}</h2>
                 <input type="hidden" name="action" value="status" />
                 <div class="field">
-                    <span class="label"><T bn="নতুন অবস্থা" en="New status" /></span>
-                    <label><input type="radio" name="status" value="active" checked={t.status !== "active"} /> <T {...label(STATUS_NAMES, "active")} /></label>
-                    <label><input type="radio" name="status" value="suspended" checked={t.status === "active"} /> <T bn="এই তারিখ পর্যন্ত স্থগিত:" en="Suspended until:" /></label>
-                    <input class="input" type="date" name="until" min={tomorrow} value={tomorrow} aria-label="Suspended until / স্থগিতের শেষ তারিখ" />
-                    <label><input type="radio" name="status" value="blocked" /> <T {...label(STATUS_NAMES, "blocked")} /></label>
+                    <span class="label">{t("admin.users.newStatus")}</span>
+                    <label><input type="radio" name="status" value="active" checked={person.status !== "active"} /> {t("statuses.active")}</label>
+                    <label><input type="radio" name="status" value="suspended" checked={person.status === "active"} /> {t("admin.users.suspendUntil")}</label>
+                    <input class="input" type="date" name="until" min={tomorrow} value={tomorrow} aria-label={t("admin.users.suspendUntil")} />
+                    <label><input type="radio" name="status" value="blocked" /> {t("statuses.blocked")}</label>
                 </div>
                 <div class="field">
-                    <label for="status-reason"><T bn="কারণ" en="Reason" /></label>
+                    <label for="status-reason">{t("admin.users.reason")}</label>
                     <input class="input" id="status-reason" name="reason" required maxlength="500" />
                 </div>
-                <p class="hint"><T bn="স্থগিত বা বন্ধ করলে সব ডিভাইস থেকে বের করে দেওয়া হয়।" en="Suspending or blocking signs the person out everywhere." /></p>
-                <button class="btn" type="submit"><T bn="অবস্থা বদলান" en="Change status" /></button>
+                <p class="hint">{t("admin.users.signOutNote")}</p>
+                <button class="btn" type="submit">{t("admin.users.changeStatus")}</button>
             </form>
         </div>
     ) : (
-        <p class="notice"><T {...message(manageable)} /></p>
+        <p class="notice">{t(`errors.${manageable}`)}</p>
     )}
 
-    <h2 class="pos-heading"><T bn="এই ব্যক্তির কার্যলগ" en="Activity" /></h2>
+    <h2 class="pos-heading">{t("admin.users.activity")}</h2>
     <div class="table-wrap">
         <table class="table">
-            <thead><tr><th><T bn="সময়" en="Time" /></th><th><T bn="কাজ" en="Action" /></th><th><T bn="কে" en="By" /></th><th><T bn="বিবরণ" en="Details" /></th></tr></thead>
+            <thead><tr><th>{t("admin.audit.time")}</th><th>{t("admin.audit.action")}</th><th>{t("admin.audit.by")}</th><th>{t("admin.audit.details")}</th></tr></thead>
             <tbody>
                 {history.map((e) => (
                     <tr>
                         <td>{shortTime(e.at)}</td>
-                        <td><T {...label(AUDIT_NAMES, e.action)} /></td>
+                        <td>{t(`audit.${e.action}`)}</td>
                         <td>{e.actorName ?? (e.details?.["via"] === "cli" ? "CLI" : "–")}</td>
                         <td>{e.details === null ? "" : Object.entries(e.details).filter(([, v]) => v !== null).map(([k, v]) => `${k}: ${String(v)}`).join(", ")}</td>
                     </tr>

@@ -1,18 +1,23 @@
 ---
 /** Search box. Asks the server as you type (Bangla lemmas, or English meanings). */
+
 ---
-<form class="search" role="search" action="/browse/" onsubmit="return false">
-    <label for="q" class="ui-bn" lang="bn" style="position:absolute;left:-9999px">শব্দ খুঁজুন</label>
-    <label for="q" class="ui-en" lang="en" style="position:absolute;left:-9999px">Search for a word</label>
+<form
+    class="search"
+    role="search"
+    action="/browse/"
+    onsubmit="return false"
+    data-none={t("search.none")}
+    data-unreviewed={t("search.unreviewed")}
+>
+    <label for="q" style="position:absolute;left:-9999px">{t("search.label")}</label>
     <input
         id="q"
         name="q"
         type="search"
         autocomplete="off"
         spellcheck="false"
-        data-placeholder-bn="শব্দ লিখুন, বাংলায় বা ইংরেজিতে"
-        data-placeholder-en="Type a word, in Bangla or English"
-        placeholder="শব্দ লিখুন, বাংলায় বা ইংরেজিতে"
+        placeholder={t("search.placeholder")}
     />
     <p class="search-hint" id="search-status" aria-live="polite"></p>
     <ul class="results" id="results"></ul>
@@ -24,6 +29,8 @@
     const input = document.getElementById("q") as HTMLInputElement | null;
     const list = document.getElementById("results");
     const status = document.getElementById("search-status");
+    // Texts in the page's language, put on the form by the server.
+    const words = input?.form?.dataset ?? {};
     const DELAY_MS = 120;
 
     function render(rows: Row[], query: string) {
@@ -41,14 +48,12 @@
                 g.className = "gloss";
                 g.textContent = meaning;
                 a.append(l, g);
-                if (draft === 1) a.title = "যাচাই হয়নি / unreviewed";
+                if (draft === 1) a.title = words["unreviewed"] ?? "";
                 li.append(a);
                 return li;
             }),
         );
-        const en = document.documentElement.dataset["ui"] === "en";
-        status.textContent =
-            query === "" ? "" : rows.length === 0 ? (en ? "No matching word yet." : "এমন কোনো শব্দ এখনো নেই।") : "";
+        status.textContent = query !== "" && rows.length === 0 ? (words["none"] ?? "") : "";
     }
 
     let latest = 0;

@@ -1,0 +1,379 @@
+{
+    "about": {
+        "contribute": "Adding and correcting words on this site is coming soon. For now, to report a mistake or suggest a word, open an issue on GitHub and give your source. Code contributions are welcome as pull requests.",
+        "contributeHeading": "Contribute",
+        "heading": "About Shobdayon",
+        "intro": "Shobdayon is an open, community-built Bangla dictionary: meanings, English meanings, pronunciation, origins, synonyms and antonyms. Sections for regional dialects and old manuscripts are planned.",
+        "sources": "The first words come from open sources: the English and Bengali Wiktionary (CC BY-SA 4.0) and Wikidata Lexemes (CC0). Every meaning links to its source.",
+        "sourcesHeading": "Where the words come from",
+        "unreviewed": "Imported words have not been checked by an editor yet, so they may contain mistakes. Reviewed words don't carry this mark.",
+        "unreviewedHeading": "What “Unreviewed” means"
+    },
+    "account": {
+        "currentPassword": "Current password",
+        "heading": "Your account",
+        "linkSent": "We've sent a new verification link.",
+        "notVerified": "Not verified",
+        "passwordChanged": "Password changed. You've been signed out on other devices.",
+        "sendAgain": "Send the link again",
+        "verifyHint": "Verify your email to contribute words."
+    },
+    "admin": {
+        "audit": {
+            "action": "Action",
+            "by": "By",
+            "details": "Details",
+            "on": "On",
+            "time": "Time",
+            "user": "User"
+        },
+        "dashboard": {
+            "byRole": "Users by role",
+            "byStatus": "By status",
+            "fullLog": "Full audit log",
+            "recent": "Recent activity"
+        },
+        "filter": "Filter",
+        "nav": {
+            "audit": "Audit log",
+            "dashboard": "Dashboard",
+            "text": "Interface text",
+            "users": "Users"
+        },
+        "next": "Next",
+        "previous": "Previous",
+        "text": {
+            "added": "New",
+            "apply": "Import",
+            "area": "Area",
+            "badJson": "The file is not valid JSON.",
+            "cancel": "Cancel",
+            "changed": "Changed",
+            "fileWins": "Importing makes the database's text match the file exactly.",
+            "gitNote": "Put exported files in the repository's locales/ folder and commit them, so new databases get this text too.",
+            "importExport": "Import and export",
+            "imported": "Import done. The site shows the new text.",
+            "intro": "Every text on the site can be changed here. Saved changes show on the site at once. Keep names in curly brackets, such as {count}, as they are.",
+            "key": "Key",
+            "noFile": "Choose at least one file.",
+            "placeholderWarning": "These keys have different bracketed names in the two languages:",
+            "planCounts": "{added} new, {changed} changed, {removed} removed",
+            "preview": "Preview changes",
+            "problem": {
+                "blank": "the text is blank",
+                "not-object": "the file must hold an object",
+                "not-text": "this must be text"
+            },
+            "removed": "Removed",
+            "result": {
+                "blank": "The text can't be blank.",
+                "placeholders": "Keep the bracketed names, such as {count}, as they were.",
+                "stale": "Someone else changed this text meanwhile. Reload the page.",
+                "unknown-key": "This key no longer exists."
+            },
+            "save": "Save",
+            "saved": "Saved",
+            "search": "Key or text"
+        },
+        "title": "Admin",
+        "total": "{count} total",
+        "users": {
+            "activity": "Activity",
+            "all": "All users",
+            "changeRole": "Change role",
+            "changeStatus": "Change status",
+            "lastLogin": "Last sign-in",
+            "newRole": "New role",
+            "newStatus": "New status",
+            "query": "Name or email",
+            "reason": "Reason",
+            "saved": "Saved, and written to the audit log.",
+            "signOutNote": "Suspending or blocking signs the person out everywhere.",
+            "status": "Status",
+            "suspendUntil": "Suspended until:"
+        }
+    },
+    "audit": {
+        "text": {
+            "change": "Changed text",
+            "import": "Imported text"
+        },
+        "user": {
+            "block": "Blocked",
+            "login": "Signed in",
+            "login_failed": "Failed sign-in",
+            "logout": "Signed out",
+            "password_change": "Changed password",
+            "password_reset": "Reset password",
+            "register": "Registered",
+            "role_change": "Role changed",
+            "suspend": "Suspended",
+            "unblock": "Reactivated",
+            "verify": "Verified email"
+        }
+    },
+    "browse": {
+        "count": "{count} words",
+        "heading": "Browse by letter"
+    },
+    "download": {
+        "entries": "{count} entries",
+        "format": "Format: see the JSON Schema in the repository's schema/ folder.",
+        "heading": "Download the word data",
+        "intro": "Every word in one file, one entry per line (JSONL). Use it in your own app, research or dictionary.",
+        "licence": "Shobdayon's data is licensed CC BY-SA 4.0. Commercial use is allowed, but you must credit the sources and share your changed version under the same licence.",
+        "licenceHeading": "Licence",
+        "sourcesFile": "sources and licences",
+        "sourcesIntro": "Every meaning records its source. The sources are:"
+    },
+    "errors": {
+        "blocked": "This account is blocked.",
+        "email": {
+            "invalid": "Enter a valid email address.",
+            "taken": "There's already an account with this email. Reset the password if you forgot it."
+        },
+        "invalid": "Wrong username or password.",
+        "last-superadmin": "The last super admin can't be removed or disabled.",
+        "not-found": "Account not found.",
+        "password": {
+            "long": "Passwords can have at most 200 characters.",
+            "mismatch": "The two passwords don't match.",
+            "same": "The password can't be your username or email.",
+            "short": "Passwords need at least 10 characters."
+        },
+        "rank": "You don't have permission to manage this account.",
+        "rate": "Too many attempts. Try again in 15 minutes.",
+        "reason": {
+            "missing": "Give a reason."
+        },
+        "role": "You don't have permission to give this role.",
+        "self": "You can't do this to your own account.",
+        "suspended": "This account is suspended for now.",
+        "token": "This link no longer works. Ask for a new one.",
+        "until": {
+            "invalid": "The suspension must end in the future."
+        },
+        "username": {
+            "invalid": "Usernames are 3–30 characters: Bangla or Latin letters, digits, _ or -.",
+            "taken": "That username is taken."
+        },
+        "wrong-password": "The current password is wrong."
+    },
+    "features": {
+        "ablative": "ablative",
+        "accusative": "accusative",
+        "chalit": "colloquial style",
+        "conditional": "conditional",
+        "dative": "dative",
+        "definite": "definite",
+        "first-person": "first person",
+        "future-imperative": "future imperative",
+        "genitive": "genitive",
+        "habitual-past": "habitual past",
+        "indefinite": "indefinite",
+        "instrumental": "instrumental",
+        "locative": "locative",
+        "nominative": "nominative",
+        "non-finite": "non-finite",
+        "objective": "objective",
+        "past-continuous": "past continuous",
+        "pluperfect": "past perfect",
+        "plural": "plural",
+        "polite": "polite",
+        "present-continuous": "present continuous",
+        "present-imperative": "present imperative",
+        "present-perfect": "present perfect",
+        "sadhu": "literary style",
+        "second-person": "second person",
+        "second-person-familiar": "second person, familiar",
+        "second-person-informal": "second person, intimate",
+        "simple-future": "simple future",
+        "simple-past": "simple past",
+        "simple-present": "simple present",
+        "singular": "singular",
+        "third-person": "third person",
+        "verbal-noun": "verbal noun",
+        "vocative": "vocative"
+    },
+    "footer": {
+        "text": "Shobdayon is an open, community-built Bangla dictionary. Word data is CC BY-SA 4.0; code is MIT."
+    },
+    "forgot": {
+        "back": "Back to sign in",
+        "email": "Your account's email",
+        "heading": "Forgot your password",
+        "sent": "If there's an account with this address, we've sent it a link. The link works for 1 hour.",
+        "submit": "Send link"
+    },
+    "form": {
+        "changePassword": "Change password",
+        "email": "Email",
+        "newPassword": "New password",
+        "newPassword2": "Repeat new password",
+        "password": "Password",
+        "password2": "Repeat password",
+        "passwordHint": "At least 10 characters",
+        "username": "Username"
+    },
+    "home": {
+        "description": "Open, community-built Bangla dictionary.",
+        "intro": "Meanings, pronunciation, origins and examples for {count} Bangla words. Open to everyone.",
+        "title": "Shobdayon: Bangla dictionary",
+        "wordOfTheDay": "Word of the day"
+    },
+    "labels": {
+        "anatomy": "anatomy",
+        "archaic": "archaic",
+        "botany": "botany",
+        "chalit": "chalit",
+        "colloquial": "colloquial",
+        "dhakaiya-kutti": "Old Dhaka (Kutti)",
+        "emotion": "emotion",
+        "figurative": "figurative",
+        "food": "food",
+        "formal": "formal",
+        "honorific": "honorific",
+        "informal": "informal",
+        "law": "law",
+        "literary": "literary",
+        "medicine": "medicine",
+        "music": "music",
+        "obsolete": "obsolete",
+        "offensive": "offensive",
+        "religion": "religion",
+        "sadhu": "sadhu",
+        "science": "science",
+        "slang": "slang",
+        "vulgar": "vulgar",
+        "zoology": "zoology"
+    },
+    "login": {
+        "forgot": "Forgot your password?",
+        "heading": "Sign in",
+        "login": "Username or email",
+        "passwordReset": "Password changed. Sign in with the new one.",
+        "register": "Create an account",
+        "registered": "Account created. Open the link we emailed you to verify your address, then sign in."
+    },
+    "mail": {
+        "reset": {
+            "body": "{username},\n\nTo choose a new password, open this link (valid for 1 hour):\n\n{link}\n\nIf you did not ask for this, ignore this email; your password stays the same.\n",
+            "subject": "Shobdayon: reset your password"
+        },
+        "verify": {
+            "body": "{username},\n\nTo verify your email address, open this link (valid for 24 hours):\n\n{link}\n\nIf you did not create a Shobdayon account, ignore this email.\n",
+            "subject": "Shobdayon: verify your email"
+        }
+    },
+    "nav": {
+        "about": "About",
+        "account": "Account",
+        "admin": "Admin",
+        "browse": "Browse",
+        "download": "Download",
+        "language": "Interface language",
+        "main": "Main",
+        "otherLanguage": "বাংলা",
+        "profile": "Profile",
+        "search": "Search",
+        "signIn": "Sign in",
+        "signOut": "Sign out",
+        "theme": "Light or dark"
+    },
+    "notFound": {
+        "check": "Check the address, or ",
+        "heading": "This page doesn't exist",
+        "searchLink": "search for the word",
+        "title": "Not found"
+    },
+    "pos": {
+        "abbreviation": "abbreviation",
+        "adjective": "adjective",
+        "adverb": "adverb",
+        "classifier": "classifier",
+        "conjunction": "conjunction",
+        "indeclinable": "indeclinable",
+        "interjection": "interjection",
+        "noun": "noun",
+        "numeral": "numeral",
+        "particle": "particle",
+        "phrase": "phrase",
+        "postposition": "postposition",
+        "prefix": "prefix",
+        "pronoun": "pronoun",
+        "proper_noun": "proper noun",
+        "suffix": "suffix",
+        "verb": "verb"
+    },
+    "profile": {
+        "joined": "Joined",
+        "role": "Role",
+        "soon": "This person's contributions will be listed here soon."
+    },
+    "regions": {
+        "dhaka": "Dhaka",
+        "rarh": "Rarh"
+    },
+    "register": {
+        "heading": "Create an account",
+        "intro": "You need an account to add or correct words. Everyone sees your username; nobody sees your email.",
+        "signIn": "Already have an account? Sign in",
+        "submit": "Create account",
+        "title": "Register",
+        "usernameHint": "Bangla or Latin letters, digits, _ or -"
+    },
+    "reset": {
+        "heading": "Choose a new password",
+        "hint": "At least 10 characters. You'll be signed out everywhere.",
+        "newLink": "Ask for a new link",
+        "title": "New password"
+    },
+    "roles": {
+        "admin": "Admin",
+        "contributor": "Contributor",
+        "maintainer": "Maintainer",
+        "superadmin": "Super admin",
+        "trusted": "Trusted contributor"
+    },
+    "search": {
+        "label": "Search for a word",
+        "none": "No matching word yet.",
+        "placeholder": "Type a word, in Bangla or English",
+        "unreviewed": "unreviewed"
+    },
+    "site": {
+        "name": "Shobdayon",
+        "wordmark": "শব্দায়ন"
+    },
+    "sources": {
+        "shobdayon": "Shobdayon",
+        "wikidata-lexemes": "Wikidata Lexemes",
+        "wiktionary-bn": "Bengali Wiktionary",
+        "wiktionary-en": "English Wiktionary"
+    },
+    "statuses": {
+        "active": "Active",
+        "blocked": "Blocked",
+        "suspended": "Suspended"
+    },
+    "verify": {
+        "accountPage": "Account page",
+        "continue": "Continue",
+        "done": "Email verified",
+        "failed": "This link doesn't work",
+        "failedHint": "It was already used or has expired. Sign in and send a new link from your account page.",
+        "thanks": "Thank you! You can now add and correct words.",
+        "title": "Verify email"
+    },
+    "word": {
+        "antonyms": "Antonyms",
+        "description": "{lemma}: meaning, pronunciation and origin",
+        "forms": "Forms",
+        "origin": "Origin",
+        "showForms": "Show all {count} forms",
+        "sources": "Sources",
+        "synonyms": "Synonyms",
+        "unreviewed": "Unreviewed",
+        "unreviewedTitle": "Not yet checked by an editor."
+    }
+}

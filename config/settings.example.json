@@ -1,0 +1,5 @@
+{
+  "data": { "dir": "data", "db": null },
+  "site": { "domain": null },
+  "mail": { "smtpUrl": null, "from": "Shobdayon <no-reply@localhost>" }
+}

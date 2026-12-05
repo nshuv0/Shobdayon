@@ -7,6 +7,8 @@ export type Permission =
     | "changes.publish"
     | "changes.review"
     | "admin.portal"
+    | "text.edit"
+    | "audit.view"
     | "users.manage";
 
 /** Why an account change is refused. */
@@ -21,7 +23,9 @@ const MIN_ROLE: Readonly<Record<Permission, Role>> = {
     "changes.suggest": "contributor",
     "changes.publish": "trusted",
     "changes.review": "maintainer",
-    "admin.portal": "admin",
+    "admin.portal": "maintainer",
+    "text.edit": "maintainer",
+    "audit.view": "admin",
     "users.manage": "admin",
 };
 /** Admins manage people up to maintainer and grant roles up to maintainer. */

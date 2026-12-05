@@ -243,4 +243,18 @@ CREATE TABLE audit_log (
 CREATE INDEX audit_log_at ON audit_log (at);
 CREATE INDEX audit_log_target ON audit_log (target_user_id);
 `,
+    // 3: interface text. The database is the master copy; JSON files move it in and out.
+    // Keyed by (lang, key): one language is read or replaced at a time, and lookups use both.
+    `
+CREATE TABLE localizations (
+    lang       TEXT NOT NULL CHECK (lang IN ('bn', 'en')),
+    key        TEXT NOT NULL,
+    text       TEXT NOT NULL,
+    updated_at TEXT NOT NULL,
+    updated_by INTEGER REFERENCES users (id),
+    PRIMARY KEY (lang, key)
+) STRICT, WITHOUT ROWID;
+-- Finds a person's edits, and keeps deleting or checking a user from scanning the table.
+CREATE INDEX localizations_updated_by ON localizations (updated_by) WHERE updated_by IS NOT NULL;
+`,
 ];

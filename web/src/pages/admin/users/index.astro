@@ -7,13 +7,13 @@ import {
     type Status,
 } from "../../../../../src/auth/permissions";
 import { listUsers } from "../../../../../src/auth/users";
-import T from "../../../components/T.astro";
 import Admin from "../../../layouts/Admin.astro";
 import { requireUser } from "../../../lib/auth";
 import { db } from "../../../lib/db";
-import { bnNumber, label, ROLE_NAMES, STATUS_NAMES, shortTime } from "../../../lib/labels";
+import { shortTime } from "../../../lib/labels";
+import { num } from "../../../lib/text";
 
-const user = requireUser(Astro, "admin.portal");
+const user = requireUser(Astro, "users.manage");
 if (user instanceof Response) return user;
 
 const PAGE = 50;
@@ -36,49 +36,49 @@ const pageUrl = (p: number) => {
     return `?${u}`;
 };
 ---
-<Admin title="ব্যবহারকারী" section="users">
-    <h1 class="title"><T bn="ব্যবহারকারী" en="Users" /></h1>
+<Admin title={t("admin.nav.users")} section="users">
+    <h1 class="title">{t("admin.nav.users")}</h1>
     <form class="filters" method="get">
         <div class="field">
-            <label for="q"><T bn="নাম বা ইমেইল" en="Name or email" /></label>
+            <label for="q">{t("admin.users.query")}</label>
             <input class="input" id="q" name="q" type="search" value={q} />
         </div>
         <div class="field">
-            <label for="role"><T bn="ভূমিকা" en="Role" /></label>
+            <label for="role">{t("profile.role")}</label>
             <select class="select" id="role" name="role">
                 <option value="">–</option>
-                {ROLES.map((r) => <option value={r} selected={r === role}>{`${label(ROLE_NAMES, r).bn} / ${label(ROLE_NAMES, r).en}`}</option>)}
+                {ROLES.map((r) => <option value={r} selected={r === role}>{t(`roles.${r}`)}</option>)}
             </select>
         </div>
         <div class="field">
-            <label for="status"><T bn="অবস্থা" en="Status" /></label>
+            <label for="status">{t("admin.users.status")}</label>
             <select class="select" id="status" name="status">
                 <option value="">–</option>
-                {STATUSES.map((s) => <option value={s} selected={s === status}>{`${label(STATUS_NAMES, s).bn} / ${label(STATUS_NAMES, s).en}`}</option>)}
+                {STATUSES.map((s) => <option value={s} selected={s === status}>{t(`statuses.${s}`)}</option>)}
             </select>
         </div>
-        <button class="btn btn-quiet" type="submit"><T bn="খুঁজুন" en="Filter" /></button>
+        <button class="btn btn-quiet" type="submit">{t("admin.filter")}</button>
     </form>
-    <p class="search-hint"><T bn={`মোট ${bnNumber(total)}`} en={`${total} total`} /></p>
+    <p class="search-hint">{t("admin.total", { count: num(total) })}</p>
     <div class="table-wrap">
         <table class="table">
             <thead>
                 <tr>
-                    <th><T bn="নাম" en="Username" /></th>
-                    <th><T bn="ইমেইল" en="Email" /></th>
-                    <th><T bn="ভূমিকা" en="Role" /></th>
-                    <th><T bn="অবস্থা" en="Status" /></th>
-                    <th><T bn="যোগদান" en="Joined" /></th>
-                    <th><T bn="শেষ প্রবেশ" en="Last sign-in" /></th>
+                    <th>{t("form.username")}</th>
+                    <th>{t("form.email")}</th>
+                    <th>{t("profile.role")}</th>
+                    <th>{t("admin.users.status")}</th>
+                    <th>{t("profile.joined")}</th>
+                    <th>{t("admin.users.lastLogin")}</th>
                 </tr>
             </thead>
             <tbody>
                 {users.map((u) => (
                     <tr>
                         <td><a href={`/admin/users/${u.id}/`}>{u.username}</a></td>
-                        <td>{u.email}{u.emailVerifiedAt === null && <span class="search-hint"> (<T bn="যাচাই হয়নি" en="unverified" />)</span>}</td>
-                        <td><T {...label(ROLE_NAMES, u.role)} /></td>
-                        <td><T {...label(STATUS_NAMES, u.status)} /></td>
+                        <td>{u.email}{u.emailVerifiedAt === null && <span class="search-hint"> ({t("account.notVerified")})</span>}</td>
+                        <td>{t(`roles.${u.role}`)}</td>
+                        <td>{t(`statuses.${u.status}`)}</td>
                         <td>{shortTime(u.createdAt).slice(0, 10)}</td>
                         <td>{shortTime(u.lastLoginAt)}</td>
                     </tr>
@@ -87,7 +87,7 @@ const pageUrl = (p: number) => {
         </table>
     </div>
     <p class="pager">
-        {page > 1 && <a href={pageUrl(page - 1)}><T bn="আগের পাতা" en="Previous" /></a>}
-        {page * PAGE < total && <a href={pageUrl(page + 1)}><T bn="পরের পাতা" en="Next" /></a>}
+        {page > 1 && <a href={pageUrl(page - 1)}>{t("admin.previous")}</a>}
+        {page * PAGE < total && <a href={pageUrl(page + 1)}>{t("admin.next")}</a>}
     </p>
 </Admin>

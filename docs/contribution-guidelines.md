@@ -44,7 +44,7 @@ bun run shobdayon schema check
 ```
 
 `--data` is the directory with the source registry and media files (default `data/`). `--db` is the
-database (default `$SHOBDAYON_DB`, else `<data>/shobdayon.db`).
+database (default: `data.db` in the settings, else `<data>/shobdayon.db`).
 
 Exit codes: 0 is OK. 1 means errors (or any warning under `--strict`), a refused or invalid `load`,
 or out-of-date schema files (`schema check`). Warnings alone exit 0. 2 means a usage or IO failure

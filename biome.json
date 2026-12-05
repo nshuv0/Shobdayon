@@ -6,6 +6,7 @@
       "**",
       "!schema/*.schema.json",
       "!data",
+      "!locales",
       "!tests/fixtures",
       "!node_modules",
       "!.superpowers",

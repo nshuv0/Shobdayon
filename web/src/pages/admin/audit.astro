@@ -1,13 +1,13 @@
 ---
 import { AUDIT_ACTIONS, listAudit } from "../../../../src/auth/audit";
 import { getUserByUsername } from "../../../../src/auth/users";
-import T from "../../components/T.astro";
 import Admin from "../../layouts/Admin.astro";
 import { requireUser } from "../../lib/auth";
 import { db } from "../../lib/db";
-import { AUDIT_NAMES, bnNumber, label, shortTime } from "../../lib/labels";
+import { shortTime } from "../../lib/labels";
+import { num } from "../../lib/text";
 
-const user = requireUser(Astro, "admin.portal");
+const user = requireUser(Astro, "audit.view");
 if (user instanceof Response) return user;
 
 const PAGE = 100;
@@ -27,40 +27,40 @@ const pageUrl = (p: number) => {
     return `?${u}`;
 };
 ---
-<Admin title="কার্যলগ" section="audit">
-    <h1 class="title"><T bn="কার্যলগ" en="Audit log" /></h1>
+<Admin title={t("admin.nav.audit")} section="audit">
+    <h1 class="title">{t("admin.nav.audit")}</h1>
     <form class="filters" method="get">
         <div class="field">
-            <label for="action"><T bn="কাজ" en="Action" /></label>
+            <label for="action">{t("admin.audit.action")}</label>
             <select class="select" id="action" name="action">
                 <option value="">–</option>
-                {AUDIT_ACTIONS.map((a) => <option value={a} selected={a === action}>{`${label(AUDIT_NAMES, a).bn} / ${label(AUDIT_NAMES, a).en}`}</option>)}
+                {AUDIT_ACTIONS.map((a) => <option value={a} selected={a === action}>{t(`audit.${a}`)}</option>)}
             </select>
         </div>
         <div class="field">
-            <label for="user"><T bn="ব্যবহারকারী" en="User" /></label>
+            <label for="user">{t("admin.audit.user")}</label>
             <input class="input" id="user" name="user" value={who} />
         </div>
-        <button class="btn btn-quiet" type="submit"><T bn="খুঁজুন" en="Filter" /></button>
+        <button class="btn btn-quiet" type="submit">{t("admin.filter")}</button>
     </form>
-    <p class="search-hint"><T bn={`মোট ${bnNumber(total)}`} en={`${total} total`} /></p>
+    <p class="search-hint">{t("admin.total", { count: num(total) })}</p>
     <div class="table-wrap">
         <table class="table">
             <thead>
                 <tr>
-                    <th><T bn="সময়" en="Time" /></th>
-                    <th><T bn="কাজ" en="Action" /></th>
-                    <th><T bn="কে" en="By" /></th>
-                    <th><T bn="কার" en="On" /></th>
+                    <th>{t("admin.audit.time")}</th>
+                    <th>{t("admin.audit.action")}</th>
+                    <th>{t("admin.audit.by")}</th>
+                    <th>{t("admin.audit.on")}</th>
                     <th>IP</th>
-                    <th><T bn="বিবরণ" en="Details" /></th>
+                    <th>{t("admin.audit.details")}</th>
                 </tr>
             </thead>
             <tbody>
                 {entries.map((e) => (
                     <tr>
                         <td>{shortTime(e.at)}</td>
-                        <td><T {...label(AUDIT_NAMES, e.action)} /></td>
+                        <td>{t(`audit.${e.action}`)}</td>
                         <td>{e.actorName ?? (e.details?.["via"] === "cli" ? "CLI" : "–")}</td>
                         <td>{e.targetUserId === null ? "–" : <a href={`/admin/users/${e.targetUserId}/`}>{e.targetName}</a>}</td>
                         <td>{e.ip ?? "–"}</td>
@@ -71,7 +71,7 @@ const pageUrl = (p: number) => {
         </table>
     </div>
     <p class="pager">
-        {page > 1 && <a href={pageUrl(page - 1)}><T bn="আগের পাতা" en="Previous" /></a>}
-        {page * PAGE < total && <a href={pageUrl(page + 1)}><T bn="পরের পাতা" en="Next" /></a>}
+        {page > 1 && <a href={pageUrl(page - 1)}>{t("admin.previous")}</a>}
+        {page * PAGE < total && <a href={pageUrl(page + 1)}>{t("admin.next")}</a>}
     </p>
 </Admin>

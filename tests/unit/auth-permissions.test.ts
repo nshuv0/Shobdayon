@@ -6,12 +6,20 @@ describe("can", () => {
     const matrix: Record<Role, Permission[]> = {
         contributor: ["changes.suggest"],
         trusted: ["changes.suggest", "changes.publish"],
-        maintainer: ["changes.suggest", "changes.publish", "changes.review"],
+        maintainer: [
+            "changes.suggest",
+            "changes.publish",
+            "changes.review",
+            "admin.portal",
+            "text.edit",
+        ],
         admin: [
             "changes.suggest",
             "changes.publish",
             "changes.review",
             "admin.portal",
+            "text.edit",
+            "audit.view",
             "users.manage",
         ],
         superadmin: [
@@ -19,6 +27,8 @@ describe("can", () => {
             "changes.publish",
             "changes.review",
             "admin.portal",
+            "text.edit",
+            "audit.view",
             "users.manage",
         ],
     };
@@ -27,6 +37,8 @@ describe("can", () => {
         "changes.publish",
         "changes.review",
         "admin.portal",
+        "text.edit",
+        "audit.view",
         "users.manage",
     ];
     for (const role of ROLES) {

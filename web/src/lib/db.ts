@@ -1,5 +1,6 @@
 import type { Database } from "bun:sqlite";
-import { join, resolve } from "node:path";
+import { join } from "node:path";
+import { dbPathOf, settings } from "../../../src/config/settings";
 import { readEntry } from "../../../src/db/entries";
 import { openDatabase } from "../../../src/db/open";
 import { readSources } from "../../../src/db/sources";
@@ -13,9 +14,9 @@ export type SearchRow = [lemma: string, slug: string, meaning: string, draft: 0 
 
 export type LetterCount = { letter: string; slug: string; count: number };
 
-/** The data directory: `$SHOBDAYON_DATA`, else the repository's `data/` (the site runs from web/). */
-export const DATA_DIR = resolve(process.env["SHOBDAYON_DATA"] ?? join(process.cwd(), "..", "data"));
-export const DB_PATH = process.env["SHOBDAYON_DB"] ?? join(DATA_DIR, "shobdayon.db");
+/** The data directory and database, from the settings files. */
+export const DATA_DIR = settings().data.dir;
+export const DB_PATH = dbPathOf(settings());
 export const EXPORTS_DIR = join(DATA_DIR, "exports");
 
 const SEARCH_LIMIT = 20;

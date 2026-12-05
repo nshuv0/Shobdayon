@@ -1,7 +1,6 @@
 ---
 /** Inflected forms, each with its grammatical features in the interface language. */
-import { FEATURES, label } from "../lib/labels";
-import T from "./T.astro";
+import { codeName } from "../lib/text";
 
 type Props = { forms: { text: string; features: string[] }[] };
 const { forms } = Astro.props;
@@ -13,12 +12,7 @@ const { forms } = Astro.props;
             {f.features.length > 0 && (
                 <span class="labels">
                     {" ("}
-                    {f.features.map((x, i) => (
-                        <>
-                            {i > 0 && ", "}
-                            <T {...label(FEATURES, x)} />
-                        </>
-                    ))}
+                    {f.features.map((x) => codeName("features", x)).join(", ")}
                     {")"}
                 </span>
             )}

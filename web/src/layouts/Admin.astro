@@ -1,24 +1,29 @@
 ---
-import T from "../components/T.astro";
+import { can, type Permission } from "../../../src/auth/permissions";
+
 import Base from "./Base.astro";
 
-type Props = { title: string; section: "dashboard" | "users" | "audit" };
+type Props = { title: string; section: "dashboard" | "text" | "users" | "audit" };
 const { title, section } = Astro.props;
-// Site text, vocabularies, sources and design join this list in phase 3.
-const sections = [
-    { key: "dashboard", href: "/admin/", bn: "ড্যাশবোর্ড", en: "Dashboard" },
-    { key: "users", href: "/admin/users/", bn: "ব্যবহারকারী", en: "Users" },
-    { key: "audit", href: "/admin/audit/", bn: "কার্যলগ", en: "Audit log" },
-] as const;
+const role = Astro.locals.user?.role;
+// Each section shows only to roles that may open it. Vocabularies, sources and design join later.
+const sections = (
+    [
+        { key: "dashboard", href: "/admin/", permission: "admin.portal" },
+        { key: "text", href: "/admin/text/", permission: "text.edit" },
+        { key: "users", href: "/admin/users/", permission: "users.manage" },
+        { key: "audit", href: "/admin/audit/", permission: "audit.view" },
+    ] as const satisfies readonly { key: string; href: string; permission: Permission }[]
+).filter((s) => role !== undefined && can(role, s.permission));
 ---
-<Base title={`${title}: অ্যাডমিন: শব্দায়ন`} wide>
+<Base title={`${title}: ${t("admin.title")}: ${t("site.name")}`} wide>
     <div class="admin">
-        <nav class="admin-nav" aria-label="Admin">
-            <p class="admin-nav-title"><T bn="অ্যাডমিন" en="Admin" /></p>
+        <nav class="admin-nav" aria-label={t("admin.title")}>
+            <p class="admin-nav-title">{t("admin.title")}</p>
             <ul>
                 {sections.map((s) => (
                     <li>
-                        <a href={s.href} aria-current={s.key === section ? "page" : undefined}><T bn={s.bn} en={s.en} /></a>
+                        <a href={s.href} aria-current={s.key === section ? "page" : undefined}>{t(`admin.nav.${s.key}`)}</a>
                     </li>
                 ))}
             </ul>

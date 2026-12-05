@@ -59,7 +59,8 @@ mode, run with Bun because of `bun:sqlite`). `src/lib/db.ts` holds the queries.
 - Word pages `/word/<id>/`, browse pages `/browse/<letter>/`, about and download pages, and a 404.
 - Search: `/api/search.json?q=` returns up to 20 matches, Bangla lemmas by prefix or English glosses
   when the query has Latin letters.
-- Interface text is rendered in Bangla and English; a switch (remembered in the browser) shows one.
+- Interface text comes from the database by key (`t("area.key")`), in the language chosen with the
+  switch (a `lang` cookie, Bangla by default). See [Interface text](#interface-text).
 - Unreviewed entries carry a badge; every page names its sources and their licences.
 - Downloads `/download/shobdayon-entries.jsonl` and `/download/sources.json` stream the files the
   last `shobdayon export` wrote to `data/exports/`.
@@ -150,17 +151,60 @@ every commit for a `Signed-off-by` line.
 
 - Phase 2: the word editor, change requests checked by the validator, a review queue with comments,
   every word version stored with author and reviewer, comparison and revert.
-- Phase 3: site text and settings, vocabularies and sources, and design settings in the admin portal.
+- Phase 3: vocabularies and sources, and design settings in the admin portal.
 - A public API, and backups of the database.
+
+## Settings
+
+`src/config/settings.ts` reads built-in defaults, then `config/settings.json`, then
+`config/settings.<Environment>.json` (`SHOBDAYON_ENV`, default `Development`), key by key. Each file is
+checked against a schema: an unknown key or a wrong type stops start-up with the file and key named.
+All settings files are gitignored except `config/settings.example.json`, which holds the defaults.
+
+| Key | Default | Meaning |
+|---|---|---|
+| `data.dir` | `data` | Data directory: source registry, media, exports. Relative to the repository root. |
+| `data.db` | `null` | Database file; `null` means `<data.dir>/shobdayon.db`. |
+| `site.domain` | `null` | Public domain, such as `dict.example.org`. Read when the site is built (Astro trusts forwarded headers only for it). |
+| `mail.smtpUrl` | `null` | SMTP server, such as `smtps://user:password@smtp.example.org:465`; `null` prints emails to the log. |
+| `mail.from` | `Shobdayon <no-reply@localhost>` | Sender of account emails. |
+
+The CLI's `--data` and `--db` override the data settings. `SHOBDAYON_PASSWORD` (for `user create`)
+is the only other environment variable.
+
+## Interface text
+
+The database is the master copy of the interface text (table `localizations`, one row per key and
+language; migration 3). `src/text/i18n.ts` loads it into memory once; pages read only from memory.
+
+- Pages call the global `t("area.key", { name: value })` with no import; `{name}` placeholders are
+  filled by the caller. The middleware runs each request inside its language (an `AsyncLocalStorage`),
+  so `t` needs no request argument. A
+  missing key shows the key itself and logs a warning once.
+- Maintainers and above edit texts at `/admin/text/`. A save must keep the text non-blank and keep
+  its placeholders, and is refused if someone else saved the same text meanwhile. Every edit and
+  import is in the audit log.
+- Import (on the page with a preview, or `shobdayon text import <dir>`) makes the database match the
+  files exactly: new keys are added, changed texts updated, missing keys removed. A CLI import while
+  the site runs needs a site restart. Export writes nested JSON with sorted keys.
+- `locales/bn.json` and `locales/en.json` are the copy in git. `bun run check` makes sure both have
+  the same keys and placeholders and contain every key the code uses.
+
+Adding a key without losing texts edited on the live site:
+
+1. Export from the live site and copy the files into `locales/`.
+2. Add the key to the code and to both files; `bun run check`.
+3. Commit and deploy, then import `locales` on the server.
 
 ## Deployment
 
-Behind Caddy the server sees `http://web:4321`; the site's domain (`SHOBDAYON_DOMAIN`, a build
-argument) is put in Astro's `security.allowedDomains`, so the forwarded host, protocol and client IP
-are trusted for it and nothing else.
+Behind Caddy the server sees `http://web:4321`; the site's domain (`site.domain`, read at build time)
+is put in Astro's `security.allowedDomains`, so the forwarded host, protocol and client IP are
+trusted for it and nothing else.
 
 `compose.yaml` runs two containers: Caddy (ports 80 and 443, automatic HTTPS for
-`$SHOBDAYON_DOMAIN`) and the Bun server built from the `Dockerfile`. The image holds only code;
+`$SHOBDAYON_DOMAIN`, which Caddy needs separately because it cannot read the settings files) and the
+Bun server built from the `Dockerfile`, with `./config` mounted read-only. The image holds only code;
 the host's `./data` (database, exports, registry, media) and `./sources` (raw downloads) are mounted,
 so data survives rebuilds and the `shobdayon` command can run in the same image with
 `docker compose run --rm web bun run shobdayon <command>`.

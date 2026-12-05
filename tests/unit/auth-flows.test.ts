@@ -18,6 +18,10 @@ import type { MailMessage } from "../../src/mail/mail";
 const BASE = "https://dict.example.org";
 const PASSWORD = "correct horse battery";
 
+/** Stands in for interface text: the key, then the parameter values (so links can be found). */
+const TEXT = (key: string, params: Readonly<Record<string, string>> = {}) =>
+    [key, ...Object.values(params)].join(" ");
+
 function fakeMailer(): { sent: MailMessage[]; mailer: (m: MailMessage) => Promise<void> } {
     const sent: MailMessage[] = [];
     return { sent, mailer: async (m) => void sent.push(m) };
@@ -36,6 +40,7 @@ async function registered(): Promise<{ db: Database; userId: number; sent: MailM
     const r = await startRegistration(
         db,
         mailer,
+        TEXT,
         { username: "nayef", email: "n@example.org", password: PASSWORD },
         BASE,
         "1.1.1.1",
@@ -65,6 +70,7 @@ describe("registration", () => {
         const r = await startRegistration(
             db,
             mailer,
+            TEXT,
             { username: "x", email: "y", password: "z" },
             BASE,
             null,
@@ -132,11 +138,11 @@ describe("password reset", () => {
         const { sent, mailer } = fakeMailer();
         const limiter = new RateLimiter(10, 900_000);
         expect(
-            await requestReset(db, mailer, "nobody@example.org", BASE, null, limiter),
+            await requestReset(db, mailer, TEXT, "nobody@example.org", BASE, null, limiter),
         ).toBeUndefined();
         expect(sent).toHaveLength(0);
         expect(
-            await requestReset(db, mailer, "N@Example.org", BASE, null, limiter),
+            await requestReset(db, mailer, TEXT, "N@Example.org", BASE, null, limiter),
         ).toBeUndefined();
         expect(sent).toHaveLength(1);
     });
@@ -145,7 +151,15 @@ describe("password reset", () => {
         const { db, userId } = await registered();
         const { sent, mailer } = fakeMailer();
         const old = createSession(db, userId);
-        await requestReset(db, mailer, "n@example.org", BASE, null, new RateLimiter(10, 900_000));
+        await requestReset(
+            db,
+            mailer,
+            TEXT,
+            "n@example.org",
+            BASE,
+            null,
+            new RateLimiter(10, 900_000),
+        );
         const token = tokenFrom(sent[0], "/reset/");
         expect(await resetPassword(db, token, "short", null)).toEqual({
             ok: false,

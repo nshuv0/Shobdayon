@@ -3,6 +3,7 @@ import { can, type Permission } from "../../../src/auth/permissions";
 import { RateLimiter } from "../../../src/auth/rate-limit";
 import { SESSION_DAYS } from "../../../src/auth/sessions";
 import type { User } from "../../../src/auth/users";
+import { settings } from "../../../src/config/settings";
 import { createMailer, type Mailer } from "../../../src/mail/mail";
 
 export const SESSION_COOKIE = "sid";
@@ -15,7 +16,7 @@ export const registerLimiter = new RateLimiter(10, 60 * 60_000);
 let mailer: Mailer | undefined;
 
 export function getMailer(): Mailer {
-    mailer ??= createMailer();
+    mailer ??= createMailer(settings().mail);
     return mailer;
 }
 
@@ -57,7 +58,10 @@ export function safeNext(value: string | null | undefined): string {
  * The signed-in user, or a response: a redirect to sign in when signed out, 403 when the role
  * lacks the permission. Pages return the response as is.
  */
-export function requireUser(astro: AstroGlobal, permission?: Permission): User | Response {
+export function requireUser(
+    astro: Pick<AstroGlobal, "locals" | "url" | "redirect">,
+    permission?: Permission,
+): User | Response {
     const user = astro.locals.user;
     if (user === null) {
         const next = encodeURIComponent(astro.url.pathname + astro.url.search);
