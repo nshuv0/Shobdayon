@@ -18,6 +18,8 @@ export const PARTS_OF_SPEECH = [
     "abbreviation",
 ] as const;
 
+export type PartOfSpeech = (typeof PARTS_OF_SPEECH)[number];
+
 export const USAGE_LABELS: ReadonlySet<string> = new Set([
     // register
     "formal",
@@ -35,6 +37,8 @@ export const USAGE_LABELS: ReadonlySet<string> = new Set([
     "chalit",
     // figurative
     "figurative",
+    // dialect
+    "dhakaiya-kutti",
     // domain
     "anatomy",
     "law",

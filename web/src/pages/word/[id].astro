@@ -1,0 +1,199 @@
+---
+import type { Citation, Relation, Sense } from "../../../../src/schema/entry";
+import FormList from "../../components/FormList.astro";
+import T from "../../components/T.astro";
+import Base from "../../layouts/Base.astro";
+import { idOfSlug, slugOf } from "../../lib/data";
+import { getEntry, lemmasOf, sourcesById } from "../../lib/db";
+import { bnNumber, FEATURES, LABELS, label, POS, REGIONS, SOURCE_NAMES } from "../../lib/labels";
+
+const id = idOfSlug(Astro.params["id"] ?? "");
+const found = id === null ? null : getEntry(id);
+if (found === null) return Astro.rewrite("/404/");
+const entry = found;
+const sources = sourcesById();
+// Each source record carries its own copy of a pronunciation; show each one once.
+const pronunciations = [
+    ...new Map(
+        entry.pronunciations.map((p) => [`${p.ipa ?? p.phonetic_bn}|${p.region}`, p]),
+    ).values(),
+];
+// Lemmas of the entries that relations point to, for their links.
+const targetLemmas = lemmasOf(
+    entry.senses.flatMap((s) =>
+        s.relations.flatMap((r) => ("entry" in r.target ? [r.target.entry] : [])),
+    ),
+);
+
+// Senses grouped by part of speech, in order of first appearance; numbering restarts per group.
+const groups = new Map<string, Sense[]>();
+for (const s of entry.senses)
+    groups.set(s.part_of_speech, [...(groups.get(s.part_of_speech) ?? []), s]);
+
+const relationsOf = (type: Relation["type"]) =>
+    entry.senses.flatMap((s) => s.relations.filter((r) => r.type === type));
+const synonyms = relationsOf("synonym");
+const antonyms = relationsOf("antonym");
+const contributing = [...new Set(entry.sources.map((c) => c.source))];
+const isDraft = entry.review.status !== "approved";
+// One item per spelling, with all its grammatical features.
+const FORMS_SHOWN = 12;
+const featuresBySpelling = new Map<string, Set<string>>();
+for (const f of entry.forms) {
+    const set = featuresBySpelling.get(f.text) ?? new Set<string>();
+    for (const x of f.features) set.add(x);
+    featuresBySpelling.set(f.text, set);
+}
+const forms = [...featuresBySpelling].map(([text, features]) => ({
+    text,
+    features: [...features],
+}));
+const citeName = (c: Citation) => label(SOURCE_NAMES, c.source);
+// Per-sense source links only matter when senses come from different sources.
+// The page each source cites for this word, for the "Sources" line.
+const pageUrl = new Map<string, string>();
+for (const c of [
+    ...entry.senses,
+    ...entry.forms,
+    ...entry.pronunciations,
+    ...entry.etymologies,
+].flatMap((x) => x.sources)) {
+    if (c.url !== undefined && !pageUrl.has(c.source)) pageUrl.set(c.source, c.url);
+}
+const mixedSources = new Set(entry.senses.flatMap((s) => s.sources.map((c) => c.source))).size > 1;
+---
+<Base title={`${entry.lemma}: শব্দায়ন`} description={`${entry.lemma}: অর্থ, উচ্চারণ ও ব্যুৎপত্তি`}>
+    <article lang="bn">
+        <div class="word-head">
+            <h1 class="headword">{entry.lemma}</h1>
+            {isDraft && (
+                <span class="badge-draft" title="এই ভুক্তি এখনো কোনো সম্পাদক যাচাই করেননি। / Not yet checked by an editor.">
+                    <T bn="যাচাই হয়নি" en="Unreviewed" />
+                </span>
+            )}
+        </div>
+
+        {pronunciations.length > 0 && (
+            <p class="pron">
+                {pronunciations.map((p, i) => (
+                    <span>
+                        {i > 0 && "; "}
+                        {p.ipa ?? p.phonetic_bn}
+                        {p.region !== null && <span> (<T {...label(REGIONS, p.region)} />)</span>}
+                    </span>
+                ))}
+            </p>
+        )}
+
+        {[...groups].map(([pos, senses]) => (
+            <section>
+                <h2 class="pos-heading"><T {...label(POS, pos)} /></h2>
+                <ol class="senses">
+                    {senses.map((s, i) => (
+                        <li class="sense" id={s.id.split(":").pop()}>
+                            <span class="sense-no" aria-hidden="true">{bnNumber(i + 1)}</span>
+                            <div>
+                                {s.definition_bn !== null && (
+                                    <p class="definition">
+                                        {s.labels.map((l) => <span class="labels">(<T {...label(LABELS, l)} />)</span>)}
+                                        {s.definition_bn}
+                                    </p>
+                                )}
+                                {(s.definition_en !== null || s.glosses_en.length > 0) && (
+                                    <p class="gloss-en" lang="en">
+                                        {s.definition_bn === null && s.labels.map((l) => <span class="labels">({label(LABELS, l).en})</span>)}
+                                        {[s.definition_en, ...s.glosses_en].filter((g) => g !== null).join("; ")}
+                                    </p>
+                                )}
+                                {s.examples.map((ex) => (
+                                    <div class="example">
+                                        <p class="bn">{ex.text_bn}</p>
+                                        {ex.translation_en !== null && <p class="meta" lang="en">{ex.translation_en}</p>}
+                                        {ex.sources[0]?.note !== undefined && <p class="meta">{ex.sources[0].note}</p>}
+                                    </div>
+                                ))}
+                                {mixedSources && <p class="cite">
+                                    {s.sources.map((c) =>
+                                        c.url !== undefined ? <a href={c.url} rel="external"><T {...citeName(c)} /></a> : <T {...citeName(c)} />,
+                                    )}
+                                </p>}
+                            </div>
+                        </li>
+                    ))}
+                </ol>
+            </section>
+        ))}
+
+        <dl class="facts">
+            {[["synonym", synonyms, { bn: "সমার্থক", en: "Synonyms" }], ["antonym", antonyms, { bn: "বিপরীতার্থক", en: "Antonyms" }]].map(
+                ([, list, name]) =>
+                    (list as Relation[]).length > 0 && (
+                        <>
+                            <dt><T {...(name as { bn: string; en: string })} /></dt>
+                            <dd>
+                                {(list as Relation[]).map((r, i) => {
+                                    const targetId = "entry" in r.target && targetLemmas.has(r.target.entry) ? r.target.entry : undefined;
+                                    const text = "lemma" in r.target ? r.target.lemma : (targetId !== undefined ? (targetLemmas.get(targetId) ?? "") : "");
+                                    return (
+                                        <>
+                                            {i > 0 && ", "}
+                                            {targetId !== undefined ? <a href={`/word/${slugOf(targetId)}/`}>{text}</a> : text}
+                                        </>
+                                    );
+                                })}
+                            </dd>
+                        </>
+                    ),
+            )}
+            {forms.length > 0 && (
+                <>
+                    <dt><T bn="রূপ" en="Forms" /></dt>
+                    <dd>
+                        {forms.length <= FORMS_SHOWN ? (
+                            <FormList forms={forms} />
+                        ) : (
+                            <details>
+                                <summary>
+                                    <T bn={`${bnNumber(forms.length)}টি রূপ দেখুন`} en={`Show all ${forms.length} forms`} />
+                                </summary>
+                                <FormList forms={forms} />
+                            </details>
+                        )}
+                    </dd>
+                </>
+            )}
+            {entry.etymologies.length > 0 && (
+                <>
+                    <dt><T bn="ব্যুৎপত্তি" en="Origin" /></dt>
+                    <dd>
+                        {entry.etymologies.map((y) => (
+                            <p style="margin:0">
+                                {y.text_bn !== null && <span>{y.text_bn} </span>}
+                                {y.text_en !== null && <span lang="en">{y.text_en}</span>}
+                            </p>
+                        ))}
+                    </dd>
+                </>
+            )}
+            <dt><T bn="উৎস" en="Sources" /></dt>
+            <dd class="cite">
+                {contributing.map((id, i) => {
+                    const src = sources.get(id);
+                    return (
+                        <>
+                            {i > 0 && "; "}
+                            {pageUrl.has(id) ? <a href={pageUrl.get(id)} rel="external"><T {...label(SOURCE_NAMES, id)} /></a> : <T {...label(SOURCE_NAMES, id)} />}
+                            {src !== undefined && (
+                                <>
+                                    {" ("}
+                                    {src.license.url !== null ? <a href={src.license.url}>{src.license.spdx ?? src.license.name}</a> : src.license.name}
+                                    {")"}
+                                </>
+                            )}
+                        </>
+                    );
+                })}
+            </dd>
+        </dl>
+    </article>
+</Base>

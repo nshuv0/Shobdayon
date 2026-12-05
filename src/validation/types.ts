@@ -5,7 +5,7 @@ export type FindingCode = (typeof FINDING_CODES)[number];
 export type Finding = {
     code: FindingCode;
     severity: Severity;
-    /** Path relative to the data dir. */
+    /** What the finding is in: an entry ID, or a file relative to the data dir (the registry). */
     file: string;
     entry_id?: string;
     /** JSON pointer to the offending item. */
@@ -21,7 +21,6 @@ export const FINDING_CODES = [
     // errors
     "json-parse",
     "schema",
-    "file-path-mismatch",
     "duplicate-id",
     "child-id-scope",
     "unknown-source",
@@ -47,14 +46,12 @@ export const FINDING_CODES = [
     "image-license",
     "review-incomplete",
     "unknown-label",
-    "not-canonical-format",
 ] as const;
 
 /** Severity of each code. The Record type forces every code to be listed. */
 export const FINDING_SEVERITY: Record<FindingCode, Severity> = {
     "json-parse": "error",
     schema: "error",
-    "file-path-mismatch": "error",
     "duplicate-id": "error",
     "child-id-scope": "error",
     "unknown-source": "error",
@@ -79,5 +76,4 @@ export const FINDING_SEVERITY: Record<FindingCode, Severity> = {
     "image-license": "warning",
     "review-incomplete": "warning",
     "unknown-label": "warning",
-    "not-canonical-format": "warning",
 };

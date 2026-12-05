@@ -16,7 +16,10 @@
     "format:code": "biome check --write .",
     "test": "bun test",
     "shobdayon": "bun src/cli/main.ts",
-    "check": "bun run typecheck && bun run lint && bun test && bun run shobdayon schema check && bun run shobdayon validate --strict"
+    "check": "bun run typecheck && bun run lint && bun test && bun run shobdayon schema check",
+    "web:dev": "bun run --cwd web dev",
+    "web:build": "bun run --cwd web build",
+    "web:start": "bun run --cwd web start"
   },
   "dependencies": {
     "ajv": "8.20.0",

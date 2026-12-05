@@ -1,18 +1,36 @@
+import { join } from "node:path";
 import { parseArgs } from "node:util";
-import { runFormat } from "./commands/format";
+import { defaultDbPath } from "../db/open";
+import { runFetch } from "../import/fetch";
+import { SOURCE_IDS, type SourceId } from "../import/types";
+import { runExport } from "./commands/export";
+import { type ImportOptions, runImport } from "./commands/import";
+import { runLoad } from "./commands/load";
 import { runSchema } from "./commands/schema";
 import { runValidate } from "./commands/validate";
+
+const DATA_OPTIONS = {
+    data: { type: "string" },
+    db: { type: "string" },
+} as const;
 
 const USAGE = `Usage: shobdayon <command> [options]
 
 Commands:
-  validate [--strict] [--format text|json] [--data <dir>]
+  validate [--strict] [--format text|json]
   schema build
   schema check
-  format [--check] [--data <dir>]
+  fetch <source>        Download and filter one source into sources/ (network)
+  import <source> [--input <file>] [--dry-run]
+  export [--output <dir>]   Write the public download (default data/exports/)
+  load <file.jsonl>         Fill an empty database from a download
+
+Sources: wiktionary-en, wikidata-lexemes, wiktionary-bn
 
 Options:
-  -h, --help  Show this help
+  --data <dir>  Data directory: source registry and media (default data/)
+  --db <file>   Database (default $SHOBDAYON_DB, else <data>/shobdayon.db)
+  -h, --help    Show this help
 `;
 
 /** Runs one CLI command and returns its exit code: 0 ok, 1 findings, 2 usage or IO failure. */
@@ -30,8 +48,14 @@ export async function main(argv: string[]): Promise<number> {
                 return await validateCommand(rest);
             case "schema":
                 return schemaCommand(rest);
-            case "format":
-                return await formatCommand(rest);
+            case "fetch":
+                return await fetchCommand(rest);
+            case "import":
+                return await importCommand(rest);
+            case "export":
+                return await exportCommand(rest);
+            case "load":
+                return await loadCommand(rest);
             default:
                 return usageError(`Unknown command: ${command}`);
         }
@@ -55,7 +79,7 @@ async function validateCommand(args: string[]): Promise<number> {
         options: {
             strict: { type: "boolean" },
             format: { type: "string" },
-            data: { type: "string" },
+            ...DATA_OPTIONS,
             help: { type: "boolean", short: "h" },
         },
     });
@@ -67,7 +91,7 @@ async function validateCommand(args: string[]): Promise<number> {
     if (format !== "text" && format !== "json") {
         return usageError(`Invalid --format: ${format} (expected text or json).`);
     }
-    return runValidate({ strict: values.strict ?? false, format, data: values.data ?? "data" });
+    return runValidate({ strict: values.strict ?? false, format, ...dataPaths(values) });
 }
 
 function schemaCommand(args: string[]): number {
@@ -88,14 +112,31 @@ function schemaCommand(args: string[]): number {
     return runSchema(sub);
 }
 
-async function formatCommand(args: string[]): Promise<number> {
-    const { values } = parseArgs({
+async function fetchCommand(args: string[]): Promise<number> {
+    const { values, positionals } = parseArgs({
         args,
         strict: true,
-        allowPositionals: false,
+        allowPositionals: true,
+        options: { help: { type: "boolean", short: "h" } },
+    });
+    if (values.help) {
+        out(USAGE);
+        return 0;
+    }
+    const source = parseSource(positionals);
+    if (source === null) return usageError(`Expected: fetch <${SOURCE_IDS.join(" | ")}>.`);
+    return runFetch(source, { root: process.cwd() });
+}
+
+async function importCommand(args: string[]): Promise<number> {
+    const { values, positionals } = parseArgs({
+        args,
+        strict: true,
+        allowPositionals: true,
         options: {
-            check: { type: "boolean" },
-            data: { type: "string" },
+            input: { type: "string" },
+            ...DATA_OPTIONS,
+            "dry-run": { type: "boolean" },
             help: { type: "boolean", short: "h" },
         },
     });
@@ -103,7 +144,65 @@ async function formatCommand(args: string[]): Promise<number> {
         out(USAGE);
         return 0;
     }
-    return runFormat({ check: values.check ?? false, data: values.data ?? "data" });
+    const source = parseSource(positionals);
+    if (source === null) return usageError(`Expected: import <${SOURCE_IDS.join(" | ")}>.`);
+    const opts: ImportOptions = {
+        ...dataPaths(values),
+        dryRun: values["dry-run"] ?? false,
+        root: process.cwd(),
+    };
+    if (values.input !== undefined) opts.input = values.input;
+    return runImport(source, opts);
+}
+
+async function exportCommand(args: string[]): Promise<number> {
+    const { values } = parseArgs({
+        args,
+        strict: true,
+        allowPositionals: false,
+        options: {
+            output: { type: "string" },
+            ...DATA_OPTIONS,
+            help: { type: "boolean", short: "h" },
+        },
+    });
+    if (values.help) {
+        out(USAGE);
+        return 0;
+    }
+    const paths = dataPaths(values);
+    return runExport({ db: paths.db, out: values.output ?? join(paths.data, "exports") });
+}
+
+async function loadCommand(args: string[]): Promise<number> {
+    const { values, positionals } = parseArgs({
+        args,
+        strict: true,
+        allowPositionals: true,
+        options: { ...DATA_OPTIONS, help: { type: "boolean", short: "h" } },
+    });
+    if (values.help) {
+        out(USAGE);
+        return 0;
+    }
+    const [file, ...extra] = positionals;
+    if (file === undefined || extra.length > 0) return usageError("Expected: load <file.jsonl>.");
+    return runLoad(file, dataPaths(values));
+}
+
+/** `--data` and `--db`, shared by every command that touches the data. */
+function dataPaths(values: { data?: string | undefined; db?: string | undefined }): {
+    data: string;
+    db: string;
+} {
+    const data = values.data ?? "data";
+    return { data, db: values.db ?? defaultDbPath(data) };
+}
+
+function parseSource(positionals: string[]): SourceId | null {
+    const [name, ...extra] = positionals;
+    if (extra.length > 0) return null;
+    return SOURCE_IDS.find((s) => s === name) ?? null;
 }
 
 // #endregion
@@ -125,4 +224,5 @@ function usageError(message: string): number {
 
 // #endregion
 
-if (import.meta.main) process.exit(await main(Bun.argv.slice(2)));
+// exitCode (not exit()) so large piped output is flushed before the process ends.
+if (import.meta.main) process.exitCode = await main(Bun.argv.slice(2));

@@ -1,0 +1,80 @@
+---
+/** Search box. Asks the server as you type (Bangla lemmas, or English meanings). */
+---
+<form class="search" role="search" action="/browse/" onsubmit="return false">
+    <label for="q" class="ui-bn" lang="bn" style="position:absolute;left:-9999px">শব্দ খুঁজুন</label>
+    <label for="q" class="ui-en" lang="en" style="position:absolute;left:-9999px">Search for a word</label>
+    <input
+        id="q"
+        name="q"
+        type="search"
+        autocomplete="off"
+        spellcheck="false"
+        data-placeholder-bn="শব্দ লিখুন, বাংলায় বা ইংরেজিতে"
+        data-placeholder-en="Type a word, in Bangla or English"
+        placeholder="শব্দ লিখুন, বাংলায় বা ইংরেজিতে"
+    />
+    <p class="search-hint" id="search-status" aria-live="polite"></p>
+    <ul class="results" id="results"></ul>
+</form>
+
+<script>
+    type Row = [lemma: string, slug: string, meaning: string, draft: 0 | 1];
+
+    const input = document.getElementById("q") as HTMLInputElement | null;
+    const list = document.getElementById("results");
+    const status = document.getElementById("search-status");
+    const DELAY_MS = 120;
+
+    function render(rows: Row[], query: string) {
+        if (list === null || status === null) return;
+        list.replaceChildren(
+            ...rows.map(([lemma, slug, meaning, draft]) => {
+                const li = document.createElement("li");
+                const a = document.createElement("a");
+                a.href = `/word/${slug}/`;
+                const l = document.createElement("span");
+                l.className = "lemma";
+                l.lang = "bn";
+                l.textContent = lemma;
+                const g = document.createElement("span");
+                g.className = "gloss";
+                g.textContent = meaning;
+                a.append(l, g);
+                if (draft === 1) a.title = "যাচাই হয়নি / unreviewed";
+                li.append(a);
+                return li;
+            }),
+        );
+        const en = document.documentElement.dataset["ui"] === "en";
+        status.textContent =
+            query === "" ? "" : rows.length === 0 ? (en ? "No matching word yet." : "এমন কোনো শব্দ এখনো নেই।") : "";
+    }
+
+    let latest = 0;
+    let timer: ReturnType<typeof setTimeout> | undefined;
+    async function search() {
+        const query = (input?.value ?? "").trim();
+        const ticket = ++latest;
+        if (query === "") return render([], "");
+        let rows: Row[] = [];
+        try {
+            const r = await fetch(`/api/search.json?q=${encodeURIComponent(query)}`);
+            if (r.ok) rows = (await r.json()) as Row[];
+        } catch {
+            // Offline or server error: show no results rather than stale ones.
+        }
+        if (ticket === latest) render(rows, query);
+    }
+
+    input?.addEventListener("input", () => {
+        clearTimeout(timer);
+        timer = setTimeout(search, DELAY_MS);
+    });
+    input?.form?.addEventListener("submit", () => {
+        const first = list?.querySelector("a");
+        if (first instanceof HTMLAnchorElement) location.href = first.href;
+    });
+    // Restore results if the browser kept the typed text (back navigation).
+    if (input !== null && input.value !== "") search();
+</script>

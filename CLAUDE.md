@@ -20,30 +20,45 @@ data is open (CC BY-SA 4.0) and downloadable. Code is MIT.
 
 ```sh
 bun install
-bun run check                     # typecheck, lint, tests, schema check, validate --strict
+bun run check                     # typecheck, lint, tests, schema check
 bun test                          # tests only
-bun run shobdayon validate [--strict] [--format text|json] [--data <dir>]
+bun run shobdayon validate [--strict] [--format text|json]   # the database (errors fail; warnings are review work)
 bun run shobdayon schema build    # regenerate schema/*.json after editing src/schema/
-bun run shobdayon format [--check]
+bun run shobdayon fetch <source>  # download + filter one source into sources/ (network)
+bun run shobdayon import <source> [--dry-run]  # sources: wiktionary-en, wikidata-lexemes, wiktionary-bn
+bun run shobdayon export          # public download (JSONL + sources.json) into data/exports/
+bun run shobdayon load <file.jsonl>  # fill an empty database from a download
+bun run web:build                 # server build in web/dist/ (cd web && bun install first)
+bun run web:start                 # run it (reads data/shobdayon.db)
+bun run web:dev
+SHOBDAYON_DOMAIN=<domain> docker compose up -d --build   # deploy: Caddy + the Bun server; ./data mounted
 ```
 
-Exit codes: 0 ok, 1 findings / files to format / out-of-date schema, 2 usage or IO failure.
+Every data command takes `--data <dir>` (registry and media, default `data/`) and `--db <file>`
+(default `$SHOBDAYON_DB`, else `<data>/shobdayon.db`).
+
+Exit codes: 0 ok, 1 findings / refused load / out-of-date schema, 2 usage or IO failure.
 
 ## Repository map
 
 - `src/schema/`: TypeBox definitions (the data model), vocabularies, schema generation.
 - `src/text/`: Unicode and Bengali text helpers, JSON pointer helper.
-- `src/store/`: entry paths, file reading and decoding, canonical JSON form.
+- `src/db/`: the SQLite database, the master copy of the word data. `migrations.ts` (schema; append, never edit a shipped one), `entries.ts` (entry ↔ tables), `sources.ts`, `id-maps.ts`.
+- `src/store/`: JSON decoding (duplicate keys, inexact numbers), canonical JSON form, export file names.
 - `src/validation/`: schema validator, per-entry rules, cross-entry rules, report.
+- `src/import/`: importers. `fetch.ts` downloads, `sources/*.ts` adapt one source each into `Contribution`s, `apply.ts` merges them into entries (IDs via the database's import tables, never overwriting human edits).
 - `src/cli/`: the `shobdayon` command (thin layer: arguments, output, exit codes).
 - `schema/`: generated JSON Schema files. Never edit them by hand.
-- `data/`: entry files (`entries/<bucket>/bn-NNNNNN.json`), source registry, audio, images.
+- `data/`: source registry (`sources/sources.json`, in git), audio, images; and, gitignored, `shobdayon.db` and `exports/`. Word data is not in git.
+- `sources/`: raw downloads and import reports (gitignored).
+- `web/`: the Astro website (own package.json). server-rendered under Bun; `src/lib/db.ts` queries the database read-only; pages in `src/pages/`, search at `/api/search.json`; interface text in both languages via `components/T.astro`.
+- `Dockerfile`, `compose.yaml`, `Caddyfile`: deployment. The image holds code only; `./data` and `./sources` are mounted.
 - `docs/`: public docs for contributors. `tests/`: unit, integration, fixtures.
 
 ## Coding style
 
 - **Language:** TypeScript on Bun, strict mode. No `any`, no non-null assertions (`!`), no `@ts-ignore`. Data from outside enters as `unknown` and is narrowed by validation.
-- **Formatting:** Biome. 4-space indent for code and config, line width 100. Run `bun run lint`. To fix formatting use `biome format --write src tests`. Entry JSON files are always 2-space (the canonical format) and are never formatted by Biome.
+- **Formatting:** Biome. 4-space indent for code and config, line width 100. Run `bun run lint`. To fix formatting use `biome format --write src tests`. The canonical entry JSON (exports) is produced by `canonicalizeEntry`, never by Biome.
 - **File layout,** top to bottom:
   1. imports
   2. exported types, then private types
@@ -53,11 +68,11 @@ Exit codes: 0 ok, 1 findings / files to format / out-of-date schema, 2 usage or 
   Similar functions sit next to each other.
 - **Exception: schema definitions** (`src/schema/entry.ts`, `source.ts`) are ordered by dependency, because each definition uses those above it.
 - **Regions:** `// #region Name` / `// #endregion` are fine for grouping in longer files (roughly 150+ lines). Use two or three at most per file; don't wrap a whole short file in regions.
-- **Purity:** the validation core (`checkEntry`, `checkDataset`, `checkEntryFile`) is pure. No printing, no `process.exit`, and no filesystem access except through injected callbacks. Only `src/cli/` prints and picks exit codes.
+- **Purity:** the validation core (`checkEntry`, `checkDataset`, `checkEntryValue`) is pure. No printing, no `process.exit`, and no filesystem access except through injected callbacks. Only `src/cli/` prints and picks exit codes.
 - **Comments:** short and concise. Explain why, not what. Exported functions get a one- or two-line doc comment when the name alone isn't enough.
-- **Unicode in source:** write invisible or combining characters as `\uXXXX` escapes, never literally. Tests build Bengali edge cases from escapes.
+- **Unicode in source:** write invisible or encoding-sensitive characters (ZWJ/ZWNJ/ZWSP, BOM, precomposed য় ড় ঢ়) as `\uXXXX` escapes, never literally, and keep `.ts` files NFC. `tests/unit/style.test.ts` enforces this. Note for Claude: escapes typed into tool parameters arrive as literal characters; write them through a script with a doubled backslash, then run the style test.
 - **Errors:** IO and unexpected failures become `DatasetIOError` (CLI exit 2). Data problems are findings, and the finding codes in `src/validation/types.ts` are a closed list. Each code has its severity in `FINDING_SEVERITY` and is documented in `docs/contribution-guidelines.md`.
-- **Tests:** `bun test`. Assert the code, the JSON pointer path and the severity, not just "some error". Tests never write to the real `schema/` or `data/`; use temp dirs (`tests/helpers/dataset.ts`).
+- **Tests:** `bun test`. Assert the code, the JSON pointer path and the severity, not just "some error". Tests never write to the real `schema/` or `data/`; use temp dirs and databases (`tests/helpers/dataset.ts`).
 
 ## Data rules (short version; details in `docs/data-model.md`)
 

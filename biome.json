@@ -9,13 +9,23 @@
       "!tests/fixtures",
       "!node_modules",
       "!.superpowers",
+      "!.planning",
+      "!sources",
       "!**/*.md"
     ]
   },
   "formatter": { "enabled": true, "indentStyle": "space", "indentWidth": 4, "lineWidth": 100 },
   "overrides": [
     {
-      "includes": ["**/*.json", "bun.lock", "**/*.yml"],
+      "includes": ["**/*.astro"],
+      "linter": {
+        "rules": {
+          "correctness": { "noUnusedVariables": "off", "noUnusedImports": "off" }
+        }
+      }
+    },
+    {
+      "includes": ["**/*.json", "bun.lock", "**/*.yaml", "**/*.yml"],
       "formatter": {
         "indentWidth": 2
       }
@@ -26,7 +36,8 @@
     "rules": {
       "preset": "recommended",
       "suspicious": { "noExplicitAny": "error" },
-      "style": { "noNonNullAssertion": "error" }
+      "style": { "noNonNullAssertion": "error" },
+      "complexity": { "useLiteralKeys": "off" }
     }
   }
 }

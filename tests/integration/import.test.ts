@@ -1,0 +1,174 @@
+import { afterEach, describe, expect, test } from "bun:test";
+import { readFileSync } from "node:fs";
+import { join } from "node:path";
+import { runImport } from "../../src/cli/commands/import";
+import { entryCount } from "../../src/db/entries";
+import { loadIdMap } from "../../src/db/id-maps";
+import { openDatabase } from "../../src/db/open";
+import type { ValidationReport } from "../../src/validation/types";
+import { validateDatabase } from "../../src/validation/validate";
+import { cleanupDatasets, dbPath, makeDataset } from "../helpers/dataset";
+
+const ROOT = join(import.meta.dir, "..", "..");
+const FIXTURES = join(import.meta.dir, "..", "fixtures", "import");
+const REGISTRY = readFileSync(join(ROOT, "data", "sources", "sources.json"), "utf8");
+
+afterEach(cleanupDatasets);
+
+function withDb<T>(data: string, fn: (db: ReturnType<typeof openDatabase>) => T): T {
+    const db = openDatabase(dbPath(data));
+    try {
+        return fn(db);
+    } finally {
+        db.close();
+    }
+}
+
+function validate(data: string): ValidationReport {
+    return withDb(data, (db) => validateDatabase(db, { strict: false, dataDir: data }));
+}
+
+/** A data dir with the real registry and an empty database. */
+function registered(): Promise<string> {
+    return makeDataset({ "sources/sources.json": REGISTRY });
+}
+
+/** Runs an import quietly; returns the exit code. */
+async function quietImport(...args: Parameters<typeof runImport>): Promise<number> {
+    const write = process.stdout.write;
+    process.stdout.write = () => true;
+    try {
+        return await runImport(...args);
+    } finally {
+        process.stdout.write = write;
+    }
+}
+
+describe("shobdayon import (end to end)", () => {
+    test("imports all three fixtures into valid data, and a re-run changes nothing", async () => {
+        const data = await registered();
+        const db = dbPath(data);
+        const root = await makeDataset();
+        const inputs = {
+            "wiktionary-en": "wiktionary-en.jsonl",
+            "wikidata-lexemes": "wikidata-lexemes.jsonl",
+            "wiktionary-bn": "wiktionary-bn.xml",
+        } as const;
+        for (const [source, file] of Object.entries(inputs) as [keyof typeof inputs, string][]) {
+            expect(
+                await quietImport(source, {
+                    data,
+                    db,
+                    root,
+                    dryRun: false,
+                    input: join(FIXTURES, file),
+                }),
+            ).toBe(0);
+        }
+        const report = validate(data);
+        expect(report.findings.filter((f) => f.severity === "error")).toEqual([]);
+        // মাথা, পরীক্ষা (English Wiktionary), অংশ (Wikidata), কাঁঠাল and অইচিল (Bengali Wiktionary).
+        expect(report.entryCount).toBe(5);
+
+        const before = withDb(data, (d) => loadIdMap(d, "wiktionary-en"));
+        expect(Object.keys(before.records).length).toBeGreaterThan(0);
+        expect(
+            await quietImport("wiktionary-en", {
+                data,
+                db,
+                root,
+                dryRun: false,
+                input: join(FIXTURES, inputs["wiktionary-en"]),
+            }),
+        ).toBe(0);
+        const json = JSON.parse(
+            readFileSync(join(root, "sources", "wiktionary-en", "import-report.json"), "utf8"),
+        );
+        expect(json.counts).toMatchObject({
+            newEntries: 0,
+            created: 0,
+            updated: 0,
+            changedEntries: 0,
+        });
+        expect(withDb(data, (d) => loadIdMap(d, "wiktionary-en"))).toEqual(before);
+    });
+
+    test("dry run writes no entries", async () => {
+        const data = await registered();
+        const root = await makeDataset();
+        const input = join(FIXTURES, "wiktionary-en.jsonl");
+        expect(
+            await quietImport("wiktionary-en", {
+                data,
+                db: dbPath(data),
+                root,
+                dryRun: true,
+                input,
+            }),
+        ).toBe(0);
+        expect(withDb(data, entryCount)).toBe(0);
+    });
+
+    test("an import that produces an invalid entry writes nothing", async () => {
+        const data = await registered();
+        const db = dbPath(data);
+        const root = await makeDataset();
+        const good = join(FIXTURES, "wiktionary-en.jsonl");
+        expect(
+            await quietImport("wiktionary-en", { data, db, root, dryRun: false, input: good }),
+        ).toBe(0);
+        const count = withDb(data, entryCount);
+        const map = withDb(data, (d) => loadIdMap(d, "wiktionary-en"));
+
+        // A control character in a gloss is a `unicode-invalid` error.
+        const bad = join(root, "bad.jsonl");
+        const record = {
+            word: "নতুন",
+            pos: "noun",
+            lang_code: "bn",
+            senses: [{ glosses: ["bad \u0001 gloss"] }],
+        };
+        await Bun.write(bad, `${JSON.stringify(record)}\n`);
+        const quiet = process.stderr.write;
+        process.stderr.write = () => true;
+        try {
+            expect(
+                await quietImport("wiktionary-en", { data, db, root, dryRun: false, input: bad }),
+            ).toBe(1);
+        } finally {
+            process.stderr.write = quiet;
+        }
+        expect(withDb(data, entryCount)).toBe(count);
+        expect(withDb(data, (d) => loadIdMap(d, "wiktionary-en"))).toEqual(map);
+    });
+
+    test("refuses an unregistered source and a missing input", async () => {
+        const data = await makeDataset();
+        const root = await makeDataset();
+        const quiet = process.stderr.write;
+        process.stderr.write = () => true;
+        try {
+            expect(
+                await runImport("wiktionary-en", {
+                    data,
+                    db: dbPath(data),
+                    root,
+                    dryRun: false,
+                    input: "x",
+                }),
+            ).toBe(1);
+            const reg = await registered();
+            expect(
+                await runImport("wiktionary-en", {
+                    data: reg,
+                    db: dbPath(reg),
+                    root,
+                    dryRun: false,
+                    input: join(root, "missing.jsonl"),
+                }),
+            ).toBe(2);
+        } finally {
+            process.stderr.write = quiet;
+        }
+    });
+});

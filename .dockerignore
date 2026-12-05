@@ -1,0 +1,14 @@
+.git
+.planning
+.superpowers
+.claude
+node_modules
+web/node_modules
+web/dist
+web/.astro
+data/shobdayon.db*
+data/exports
+data/audio
+data/images
+sources
+*.log

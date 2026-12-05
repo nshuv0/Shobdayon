@@ -1,7 +1,9 @@
 # Data model
 
-This describes the canonical format of an entry file. The authoritative definition is the JSON
-Schema in `schema/lexical-entry.schema.json`, generated from `src/schema/`.
+This describes one entry: the shape the database's tables are read into, the shape the validator
+checks, and one line of the download (`shobdayon-entries.jsonl`). The authoritative definition is
+the JSON Schema in `schema/lexical-entry.schema.json`, generated from `src/schema/`. How entries are
+stored in SQLite is described in [architecture.md](architecture.md#database).
 
 Conventions:
 
@@ -13,12 +15,12 @@ Conventions:
 - Non-null strings must not be blank or whitespace-only.
 - Every object rejects unknown fields, except the values inside `extensions`.
 
-## IDs and file paths
+## IDs
 
 - Entry ID: `bn:` plus a number written as exactly six digits (`bn:000001` to `bn:999999`), or as
   seven or more digits with no leading zero (`bn:1000000`). So `bn:0000001` is invalid: every number
-  has one spelling. The same rule applies to the entry part of every child ID and file name. IDs
-  never encode spelling and are never reused or renumbered.
+  has one spelling. The same rule applies to the entry part of every child ID. IDs never encode
+  spelling and are never reused or renumbered.
 - Child IDs are scoped under their parent and never reused once published:
   - sense `bn:000001:s1`
   - form `bn:000001:f1`
@@ -26,13 +28,9 @@ Conventions:
   - etymology `bn:000001:y1`
   - example `bn:000001:s1:e1`
   - image `bn:000001:s1:i1`
-- The file path comes from the ID. The bucket is the number divided by 1000, rounded down, padded to
-  three digits. The file name is `bn-<digits>.json` (`:` is illegal on Windows).
-  - `bn:000001` is `data/entries/000/bn-000001.json`
-  - `bn:123456` is `data/entries/123/bn-123456.json`
-  - `bn:1234567` is `data/entries/1234/bn-1234567.json`
-- A new entry takes the next number after the highest existing one. If two pull requests collide,
-  the `duplicate-id` rule catches it and it is resolved in review.
+- On the website an entry's address uses `-` for `:`: `bn:000001` is `/word/bn-000001/`.
+- A new entry takes the next number after the highest existing one; the database's primary keys
+  make a collision impossible.
 - If a sense is deleted, its number is not reused. The validator cannot check this across history;
   it is a policy.
 
@@ -40,7 +38,7 @@ Conventions:
 
 | Field | Type | Notes |
 |---|---|---|
-| `$schema` | string, optional | Relative path to the schema, for editor autocompletion. Ignored by validation. |
+| `$schema` | string, optional | Path to the schema, for editor autocompletion. Ignored by validation and not stored. |
 | `id` | string | See above |
 | `lemma` | string | Bengali headword, NFC |
 | `language` | `"bn"` | |
@@ -59,8 +57,8 @@ Conventions:
 Source-specific data that does not fit the model, kept for review. Keys must be registered source
 IDs. Text inside the values is exempt from the Unicode rules.
 
-`format` preserves the values as JSON values, not as raw bytes (a `JSON.parse` then
-`JSON.stringify` round-trip):
+The database stores them as JSON text and keeps them as JSON values, not as raw bytes (a
+`JSON.parse` then `JSON.stringify` round-trip):
 
 - It never applies NFC inside `extensions` and keeps the original key order, except that
   JavaScript puts integer-like keys (such as `"10"` and `"2"`) first, in ascending numeric order.
@@ -68,8 +66,7 @@ IDs. Text inside the values is exempt from the Unicode rules.
   does not change.
 - Spacing and string escapes may change.
 - A number that cannot be represented exactly (for example `12345678901234567890` or `1e400`) is
-  rejected by validation as a `json-parse` error, and `format` leaves the file alone. Store such
-  numbers as strings.
+  rejected as a `json-parse` error when a download is loaded. Store such numbers as strings.
 
 ## Sense
 

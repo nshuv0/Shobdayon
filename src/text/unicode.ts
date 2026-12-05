@@ -98,6 +98,11 @@ export function comparisonKey(s: string): string {
         .trim();
 }
 
+/** Search key: the comparison key, lowercased (for Latin text). */
+export function searchKey(s: string): string {
+    return comparisonKey(s).toLowerCase();
+}
+
 function isBengaliCodePoint(cp: number | undefined): boolean {
     return cp !== undefined && cp >= BENGALI_START && cp <= BENGALI_END;
 }

@@ -1,13 +1,14 @@
 # Data licence
 
-The data in `data/` is licensed under the Creative Commons Attribution-ShareAlike 4.0
-International licence (CC BY-SA 4.0) by The Shobdayon contributors.
+The Shobdayon word data (the database and its downloads) and the files in this repository's
+`data/` folder are licensed under the Creative Commons Attribution-ShareAlike 4.0 International
+licence (CC BY-SA 4.0) by The Shobdayon contributors.
 
 Legal code: <https://creativecommons.org/licenses/by-sa/4.0/legalcode>
 
 ## What this covers
 
-- Everything under `data/` that Shobdayon contributors wrote: entries, definitions, examples and
+- Everything in the word data that Shobdayon contributors wrote: entries, definitions, examples and
   the source registry's own record.
 - You may use the data for any purpose, including commercial use, if you give credit and share
   anything derived from it under the same licence.

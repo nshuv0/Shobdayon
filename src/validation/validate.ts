@@ -1,12 +1,13 @@
+import type { Database } from "bun:sqlite";
 import { existsSync, readFileSync } from "node:fs";
 import { join } from "node:path";
+import { readAllEntries } from "../db/entries";
+import { syncSources } from "../db/sources";
 import type { LexicalEntry } from "../schema/entry";
 import type { Source } from "../schema/source";
 import { SHOBDAYON_SOURCE_ID } from "../schema/vocab";
-import { canonicalizeEntry } from "../store/canonical";
 import { isDirectory, isFile } from "../store/fs";
-import { pathToEntryId } from "../store/paths";
-import { decodeEntry, type EntryFile, listEntryFiles } from "../store/read";
+import { decodeEntry } from "../store/read";
 import { checkDataset, type IndexedEntry, toIndexEntry } from "./dataset-rules";
 import { checkEntry, type EntryContext } from "./entry-rules";
 import { applyStrict } from "./report";
@@ -19,12 +20,12 @@ import { FINDING_SEVERITY, type Finding, type FindingCode, type ValidationReport
 
 export type { ValidationReport } from "./types";
 
-/** What {@link checkEntryFile} needs besides the file itself; no filesystem access. */
-export type EntryFileDeps = Omit<EntryContext, "file"> & {
+/** What {@link checkEntryValue} needs besides the entry itself; no filesystem access. */
+export type EntryDeps = Omit<EntryContext, "file"> & {
     validators: Pick<SchemaValidators, "entry">;
 };
 
-/** The data dir, registry or schema files are missing or unreadable (CLI exit code 2). */
+/** The data dir, registry, database or schema files are missing or unreadable (CLI exit 2). */
 export class DatasetIOError extends Error {
     constructor(message: string, options?: { cause?: unknown }) {
         super(message, options);
@@ -34,16 +35,16 @@ export class DatasetIOError extends Error {
 
 const REGISTRY_FILE = "sources/sources.json";
 
-/** Validates the registry and every entry file under `dataDir`. */
-export async function validateDataset(
-    dataDir: string,
-    opts: { strict: boolean; schemaDir?: string },
-): Promise<ValidationReport> {
+/**
+ * Validates the registry file and every entry in the database. A valid registry is synced into
+ * the database first. `dataDir` holds the registry and the media files.
+ */
+export function validateDatabase(
+    db: Database,
+    opts: { strict: boolean; dataDir: string; schemaDir?: string },
+): ValidationReport {
+    const dataDir = opts.dataDir;
     if (!isDirectory(dataDir)) throw new DatasetIOError(`Data directory not found: ${dataDir}`);
-    const entriesDir = join(dataDir, "entries");
-    if (!isDirectory(entriesDir)) {
-        throw new DatasetIOError(`Entries directory not found: ${entriesDir}`);
-    }
     const registryPath = join(dataDir, REGISTRY_FILE);
     if (!isFile(registryPath)) {
         throw new DatasetIOError(`Source registry not found: ${registryPath}`);
@@ -62,118 +63,71 @@ export async function validateDataset(
     };
 
     const sources = loadRegistry(registryPath, validators.registry, addAt);
-    const deps: EntryFileDeps = {
+    if (findings.length === 0) syncSources(db, [...sources.values()]);
+    const deps: EntryDeps = {
         validators,
         sources,
         mediaExists: (kind, rel) =>
             existsSync(join(dataDir, kind === "audio" ? "audio" : "images", rel)),
     };
 
-    const index: IndexedEntry[] = [];
-    let files: EntryFile[];
+    let entries: LexicalEntry[];
     try {
-        files = await listEntryFiles(dataDir);
+        entries = readAllEntries(db);
     } catch (err) {
-        throw new DatasetIOError(`Cannot list ${entriesDir}: ${describe(err)}`, { cause: err });
+        throw new DatasetIOError(`Cannot read entries from the database: ${describe(err)}`, {
+            cause: err,
+        });
     }
-    for (const { file, regular } of files) {
-        if (!regular) {
-            addAt(
-                "file-path-mismatch",
-                file,
-                "",
-                "Not a regular file (symlink or special file); entry files must be regular files.",
-            );
-            continue;
-        }
-        try {
-            const bytes = new Uint8Array(await Bun.file(join(dataDir, file)).arrayBuffer());
-            const checked = checkEntryFile(file, bytes, deps);
-            findings.push(...checked.findings);
-            if (checked.index !== null) index.push(checked.index);
-        } catch (err) {
-            throw new DatasetIOError(`Failed while processing ${file}: ${describe(err)}`, {
-                cause: err,
-            });
-        }
+    const index: IndexedEntry[] = [];
+    for (const entry of entries) {
+        const checked = checkEntryValue(entry.id, entry, deps);
+        findings.push(...checked.findings);
+        if (checked.index !== null) index.push(checked.index);
     }
 
     findings.push(...checkDataset(index));
     return {
         findings: opts.strict ? applyStrict(findings) : findings,
-        entryCount: index.length,
+        entryCount: entries.length,
         strict: opts.strict,
     };
 }
 
 /**
- * Validates one entry file without filesystem access (media checks go through
- * `deps.mediaExists`): path shape, decoding, schema, per-entry rules and canonical format.
- * Returns its findings and, for a schema-valid entry, its index entry.
+ * Validates one entry value without filesystem access (media checks go through
+ * `deps.mediaExists`): schema, then the per-entry rules. Returns its findings and, for a
+ * schema-valid entry, its index entry. `label` names the entry in findings (its ID, or a line).
  *
  * A backend validates a submission the same way, then runs
  * `checkDataset([...existingIndex, submission.index])` with the submission last, so
- * cross-entry findings such as `duplicate-id` land on the submission. `file` is only a label;
- * pass `entryIdToPath(id)` to also get the path check.
+ * cross-entry findings such as `duplicate-id` land on the submission.
  */
-export function checkEntryFile(
-    file: string,
-    bytes: Uint8Array,
-    deps: EntryFileDeps,
+export function checkEntryValue(
+    label: string,
+    value: unknown,
+    deps: EntryDeps,
 ): { findings: Finding[]; index: IndexedEntry | null } {
     const findings: Finding[] = [];
-    const add = (code: FindingCode, path: string, message: string, entryId?: string): void => {
-        const finding: Finding = { code, severity: FINDING_SEVERITY[code], file, path, message };
-        if (entryId !== undefined) finding.entry_id = entryId;
-        findings.push(finding);
-    };
-
-    if (!file.endsWith(".json")) {
-        add(
-            "file-path-mismatch",
-            "",
-            "Stray file under entries/; only bn-<digits>.json entry files are allowed.",
-        );
-        return { findings, index: null };
-    }
-    const decoded = decodeEntry(bytes);
-    if (!decoded.ok) {
-        for (const issue of decoded.issues) add("json-parse", issue.path, issue.message);
-        return { findings, index: null };
-    }
-    const issues = deps.validators.entry(decoded.value);
+    const issues = deps.validators.entry(value);
     if (issues.length > 0) {
-        for (const issue of issues) add("schema", issue.path, issue.message);
+        for (const issue of issues) {
+            findings.push({
+                code: "schema",
+                severity: FINDING_SEVERITY.schema,
+                file: label,
+                path: issue.path,
+                message: issue.message,
+            });
+        }
         return { findings, index: null };
     }
-
     // Schema-valid, so the cast is safe.
-    const entry = decoded.value as LexicalEntry;
-    const expectedId = pathToEntryId(file);
-    if (expectedId !== entry.id) {
-        add(
-            "file-path-mismatch",
-            "/id",
-            expectedId === null
-                ? `File path is not a canonical entry path (entry ID is ${entry.id}).`
-                : `File path implies ID ${expectedId}, but the entry's ID is ${entry.id}.`,
-            entry.id,
-        );
-    }
+    const entry = value as LexicalEntry;
     findings.push(
-        ...checkEntry(entry, { file, sources: deps.sources, mediaExists: deps.mediaExists }),
+        ...checkEntry(entry, { file: label, sources: deps.sources, mediaExists: deps.mediaExists }),
     );
-    if (decoded.hadBom || new TextDecoder("utf-8").decode(bytes) !== canonicalizeEntry(entry)) {
-        add(
-            "not-canonical-format",
-            "",
-            decoded.hadBom
-                ? "File starts with a byte order mark and differs from canonical format."
-                : "File differs from canonical format (run `shobdayon format`).",
-            entry.id,
-        );
-    }
-    return { findings, index: toIndexEntry(file, entry) };
+    return { findings, index: toIndexEntry(label, entry) };
 }
 
 function loadRegistry(

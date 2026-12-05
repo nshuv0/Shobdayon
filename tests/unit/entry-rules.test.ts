@@ -129,7 +129,13 @@ describe("checkEntry: provenance", () => {
                 s.sources = [shobdayon];
             });
             e.forms = [
-                { id: "bn:000001:f1", text: "মাথায়", type: "inflection", features: [], sources: [] },
+                {
+                    id: "bn:000001:f1",
+                    text: "মাথা\u09DF",
+                    type: "inflection",
+                    features: [],
+                    sources: [],
+                },
             ];
             e.etymologies = [{ id: "bn:000001:y1", text_bn: "x", text_en: null, sources: [] }];
         });
@@ -379,16 +385,16 @@ describe("checkEntry: sources and review", () => {
 });
 
 describe("checkEntry: Unicode", () => {
-    test("precomposed য় is not NFC", () => {
+    test("precomposed \u09DF is not NFC", () => {
         const e = makeEntry((e) => {
-            e.lemma = "ময়";
+            e.lemma = "ম\u09DF";
         });
         expect(find(checkEntry(e, makeCtx()), "not-nfc")?.path).toBe("/lemma");
     });
     test("decomposed ো is not NFC", () => {
         const e = makeEntry((e) => {
             withSense(e, (s) => {
-                s.definition_bn = "কো";
+                s.definition_bn = "\u0995\u09C7\u09BE";
             });
         });
         expect(codes(checkEntry(e, makeCtx()))).toContain("not-nfc");
@@ -457,7 +463,7 @@ describe("checkEntry: Unicode", () => {
     });
     test("extensions content exempt", () => {
         const e = makeEntry((e) => {
-            e.extensions = { shobdayon: { raw: "য়\u200B" } };
+            e.extensions = { shobdayon: { raw: "\u09DF\u200B" } };
         });
         const c = codes(checkEntry(e, makeCtx()));
         expect(c).not.toContain("unicode-suspicious");
@@ -482,8 +488,8 @@ describe("walkTextFields", () => {
 
 describe("FINDING_CODES", () => {
     test("covers every finding code once", () => {
-        expect(FINDING_CODES.length).toBe(28);
-        expect(new Set(FINDING_CODES).size).toBe(28);
+        expect(FINDING_CODES.length).toBe(26);
+        expect(new Set(FINDING_CODES).size).toBe(26);
     });
 });
 
@@ -678,7 +684,6 @@ describe("FINDING_SEVERITY", () => {
         const errors = [
             "json-parse",
             "schema",
-            "file-path-mismatch",
             "duplicate-id",
             "child-id-scope",
             "unknown-source",
@@ -705,10 +710,9 @@ describe("FINDING_SEVERITY", () => {
             "image-license",
             "review-incomplete",
             "unknown-label",
-            "not-canonical-format",
         ];
-        expect(errors.length).toBe(18);
-        expect(warnings.length).toBe(10);
+        expect(errors.length).toBe(17);
+        expect(warnings.length).toBe(9);
         for (const c of errors) expect(Reflect.get(FINDING_SEVERITY, c)).toBe("error");
         for (const c of warnings) expect(Reflect.get(FINDING_SEVERITY, c)).toBe("warning");
         expect(Object.keys(FINDING_SEVERITY).sort()).toEqual([...errors, ...warnings].sort());

@@ -18,5 +18,65 @@
     "accessed_at": null,
     "importer": null,
     "notes": "Original contributions to Shobdayon."
+  },
+  {
+    "id": "wiktionary-en",
+    "name": "English Wiktionary (Bengali entries, via wiktextract / kaikki.org)",
+    "url": "https://en.wiktionary.org/",
+    "publisher": "Wiktionary contributors",
+    "license": {
+      "name": "Creative Commons Attribution-ShareAlike 4.0 International",
+      "spdx": "CC-BY-SA-4.0",
+      "url": "https://creativecommons.org/licenses/by-sa/4.0/"
+    },
+    "attribution_required": true,
+    "attribution_text": "From English Wiktionary (en.wiktionary.org), CC BY-SA 4.0; see each entry's page and history for authors.",
+    "share_alike": true,
+    "commercial_use": "allowed",
+    "redistribution": "allowed",
+    "category": "wiktionary",
+    "accessed_at": "2026-12-05",
+    "importer": { "name": "shobdayon import wiktionary-en", "version": "1" },
+    "notes": "Extracted with wiktextract; raw data from https://kaikki.org/dictionary/rawdata.html. Text also available under GFDL."
+  },
+  {
+    "id": "wikidata-lexemes",
+    "name": "Wikidata Lexemes (Bengali)",
+    "url": "https://www.wikidata.org/",
+    "publisher": "Wikidata contributors",
+    "license": {
+      "name": "Creative Commons CC0 1.0 Universal",
+      "spdx": "CC0-1.0",
+      "url": "https://creativecommons.org/publicdomain/zero/1.0/"
+    },
+    "attribution_required": false,
+    "attribution_text": "Wikidata Lexemes (wikidata.org), CC0.",
+    "share_alike": false,
+    "commercial_use": "allowed",
+    "redistribution": "allowed",
+    "category": "external",
+    "accessed_at": "2026-12-05",
+    "importer": { "name": "shobdayon import wikidata-lexemes", "version": "1" },
+    "notes": "Lexemes in language Q9610 from the dump at https://dumps.wikimedia.org/wikidatawiki/entities/. Linked audio files have their own licences."
+  },
+  {
+    "id": "wiktionary-bn",
+    "name": "Bengali Wiktionary (উইকিঅভিধান)",
+    "url": "https://bn.wiktionary.org/",
+    "publisher": "Wiktionary contributors",
+    "license": {
+      "name": "Creative Commons Attribution-ShareAlike 4.0 International",
+      "spdx": "CC-BY-SA-4.0",
+      "url": "https://creativecommons.org/licenses/by-sa/4.0/"
+    },
+    "attribution_required": true,
+    "attribution_text": "From Bengali Wiktionary (bn.wiktionary.org), CC BY-SA 4.0; see each entry's page and history for authors.",
+    "share_alike": true,
+    "commercial_use": "allowed",
+    "redistribution": "allowed",
+    "category": "wiktionary",
+    "accessed_at": "2026-12-05",
+    "importer": { "name": "shobdayon import wiktionary-bn", "version": "1" },
+    "notes": "Hand-written pages only; pages that only point to Wikidata Lexemes are imported from Wikidata instead."
   }
 ]

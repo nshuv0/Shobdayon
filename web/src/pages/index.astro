@@ -1,0 +1,34 @@
+---
+import Search from "../components/Search.astro";
+import T from "../components/T.astro";
+import Base from "../layouts/Base.astro";
+import { entryTotal, wordOfTheDay } from "../lib/db";
+import { bnNumber } from "../lib/labels";
+
+const total = entryTotal();
+const featured = wordOfTheDay();
+---
+<Base title="শব্দায়ন: বাংলা অভিধান" description="উন্মুক্ত, সবার তৈরি বাংলা অভিধান। Open, community-built Bangla dictionary." current="search">
+    <p class="home-intro">
+        <T
+            bn={`${bnNumber(total)}টি বাংলা শব্দের অর্থ, উচ্চারণ, ব্যুৎপত্তি ও উদাহরণ। সবার জন্য উন্মুক্ত।`}
+            en={`Meanings, pronunciation, origins and examples for ${total.toLocaleString("en")} Bangla words. Open to everyone.`}
+        />
+    </p>
+    <Search />
+    {
+        featured !== null && (
+            <section class="prose" aria-labelledby="featured">
+                <h2 id="featured">
+                    <T bn="আজকের শব্দ" en="Word of the day" />
+                </h2>
+                <p>
+                    <a class="definition" href={`/word/${featured.slug}/`} lang="bn">
+                        <strong>{featured.lemma}</strong>
+                    </a>
+                    <span class="gloss-en"> {featured.meaning}</span>
+                </p>
+            </section>
+        )
+    }
+</Base>

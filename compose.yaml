@@ -1,0 +1,35 @@
+# Production: Caddy (HTTPS) in front of the Bun server.
+#   SHOBDAYON_DOMAIN=dict.example.org docker compose up -d --build
+# Data lives in ./data on the host (database, exports, source registry, media), so it survives
+# rebuilds. Run the command line tool in the same image, for example:
+#   docker compose run --rm web bun run shobdayon validate
+
+services:
+  web:
+    build: .
+    restart: unless-stopped
+    volumes:
+      - ./data:/app/data
+      - ./sources:/app/sources
+    expose:
+      - "4321"
+
+  caddy:
+    image: caddy:2.11.9-alpine
+    restart: unless-stopped
+    depends_on:
+      - web
+    ports:
+      - "80:80"
+      - "443:443"
+      - "443:443/udp"
+    environment:
+      SHOBDAYON_DOMAIN: ${SHOBDAYON_DOMAIN:-localhost}
+    volumes:
+      - ./Caddyfile:/etc/caddy/Caddyfile:ro
+      - caddy_data:/data
+      - caddy_config:/config
+
+volumes:
+  caddy_data:
+  caddy_config:

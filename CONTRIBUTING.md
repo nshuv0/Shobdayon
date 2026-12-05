@@ -25,7 +25,8 @@ fails if any commit lacks it.
 
 ## Licences for your contribution
 
-- Data contributions (files in `data/`) are licensed CC BY-SA 4.0.
+- Data contributions (word data, including suggestions made through issues or the website, and
+  files in `data/`) are licensed CC BY-SA 4.0.
 - Code contributions are licensed MIT.
 
 By signing off, you agree your work may be distributed under those licences.

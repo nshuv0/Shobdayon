@@ -1,11 +1,8 @@
 import { describe, expect, test } from "bun:test";
-import { mkdir, mkdtemp, rm, symlink, writeFile } from "node:fs/promises";
-import { tmpdir } from "node:os";
 import { join } from "node:path";
 import type { LexicalEntry } from "../../src/schema/entry";
 import { canonicalizeEntry } from "../../src/store/canonical";
-import { entryIdToPath, pathToEntryId } from "../../src/store/paths";
-import { decodeEntry, listEntryFiles, readEntryFiles } from "../../src/store/read";
+import { decodeEntry } from "../../src/store/read";
 
 const FIXTURE = join(import.meta.dir, "../fixtures/entries/matha.json");
 
@@ -13,98 +10,6 @@ async function loadMatha(): Promise<{ text: string; entry: LexicalEntry }> {
     const text = await Bun.file(FIXTURE).text();
     return { text, entry: JSON.parse(text) as LexicalEntry };
 }
-
-describe("entryIdToPath", () => {
-    test("maps ids to bucketed paths", () => {
-        expect(entryIdToPath("bn:000001")).toBe("entries/000/bn-000001.json");
-        expect(entryIdToPath("bn:123456")).toBe("entries/123/bn-123456.json");
-        expect(entryIdToPath("bn:1234567")).toBe("entries/1234/bn-1234567.json");
-    });
-    test("throws on invalid id", () => {
-        expect(() => entryIdToPath("bn:1")).toThrow();
-        expect(() => entryIdToPath("xx:000001")).toThrow();
-    });
-    test("no extra leading zeros beyond six digits", () => {
-        expect(() => entryIdToPath("bn:0000001")).toThrow();
-        expect(() => entryIdToPath("bn:0123456")).toThrow();
-        expect(entryIdToPath("bn:1000000")).toBe("entries/1000/bn-1000000.json");
-        expect(entryIdToPath("bn:999999")).toBe("entries/999/bn-999999.json");
-    });
-});
-
-describe("pathToEntryId", () => {
-    test("round-trips", () => {
-        for (const id of ["bn:000001", "bn:123456", "bn:999999", "bn:1000000", "bn:1234567"]) {
-            expect(pathToEntryId(entryIdToPath(id))).toBe(id);
-        }
-    });
-    test("rejects wrong bucket, wrong name, wrong case", () => {
-        expect(pathToEntryId("entries/001/bn-000001.json")).toBeNull();
-        expect(pathToEntryId("entries/000/README.md")).toBeNull();
-        expect(pathToEntryId("entries/000/bn-000001.JSON")).toBeNull();
-        expect(pathToEntryId("entries/000/bn-0000001.json")).toBeNull();
-    });
-});
-
-describe("listEntryFiles / readEntryFiles", () => {
-    test("lists everything except .gitkeep, sorted", async () => {
-        const dir = await mkdtemp(join(tmpdir(), "shobdayon-store-"));
-        try {
-            await mkdir(join(dir, "entries/000"), { recursive: true });
-            await writeFile(join(dir, "entries/.gitkeep"), "");
-            await writeFile(join(dir, "entries/000/bn-000001.json"), "{}");
-            await writeFile(join(dir, "entries/000/.DS_Store"), "x");
-            expect(await listEntryFiles(dir)).toEqual([
-                { file: "entries/000/.DS_Store", regular: true },
-                { file: "entries/000/bn-000001.json", regular: true },
-            ]);
-            const seen: string[] = [];
-            for await (const raw of readEntryFiles(dir)) {
-                seen.push(`${raw.file}:${raw.bytes.length}`);
-            }
-            expect(seen).toEqual(["entries/000/.DS_Store:1", "entries/000/bn-000001.json:2"]);
-        } finally {
-            await rm(dir, { recursive: true, force: true });
-        }
-    });
-    test("surfaces symlinks, broken symlinks and FIFOs as non-regular files", async () => {
-        const dir = await mkdtemp(join(tmpdir(), "shobdayon-store-"));
-        try {
-            await mkdir(join(dir, "entries/000"), { recursive: true });
-            await mkdir(join(dir, "elsewhere"), { recursive: true });
-            await writeFile(join(dir, "elsewhere/real.json"), "{}");
-            await symlink(
-                join(dir, "elsewhere/real.json"),
-                join(dir, "entries/000/bn-000001.json"),
-            );
-            await symlink(join(dir, "nowhere.json"), join(dir, "entries/000/bn-000002.json"));
-            await symlink(join(dir, "elsewhere"), join(dir, "entries/001"));
-            await symlink(join(dir, "elsewhere/real.json"), join(dir, "entries/.gitkeep"));
-            const fifo = Bun.spawnSync(["mkfifo", join(dir, "entries/000/bn-000003.json")]);
-            const expected = [
-                { file: "entries/.gitkeep", regular: false },
-                { file: "entries/000/bn-000001.json", regular: false },
-                { file: "entries/000/bn-000002.json", regular: false },
-                ...(fifo.success ? [{ file: "entries/000/bn-000003.json", regular: false }] : []),
-                { file: "entries/001", regular: false },
-            ];
-            expect(await listEntryFiles(dir)).toEqual(expected);
-            const seen: string[] = [];
-            for await (const raw of readEntryFiles(dir)) seen.push(raw.file);
-            expect(seen).toEqual([]);
-        } finally {
-            await rm(dir, { recursive: true, force: true });
-        }
-    });
-    test("missing entries dir yields empty list", async () => {
-        const dir = await mkdtemp(join(tmpdir(), "shobdayon-store-"));
-        try {
-            expect(await listEntryFiles(dir)).toEqual([]);
-        } finally {
-            await rm(dir, { recursive: true, force: true });
-        }
-    });
-});
 
 describe("decodeEntry", () => {
     const enc = new TextEncoder();
@@ -270,18 +175,18 @@ describe("canonicalizeEntry", () => {
     });
     test("NFC applied outside extensions", async () => {
         const { entry } = await loadMatha();
-        const out = canonicalizeEntry({ ...entry, lemma: "ময়" });
+        const out = canonicalizeEntry({ ...entry, lemma: "ম\u09DF" });
         expect(JSON.parse(out).lemma).toBe("ময়");
     });
     test("extensions untouched", async () => {
         const { entry } = await loadMatha();
         const out = canonicalizeEntry({
             ...entry,
-            extensions: { shobdayon: { z: "য়", a: 1 } },
+            extensions: { shobdayon: { z: "\u09DF", a: 1 } },
         });
         expect(out.indexOf('"z"')).toBeLessThan(out.indexOf('"a"'));
-        expect(out).toContain("য়");
-        expect(JSON.parse(out).extensions.shobdayon.z).toBe("য়");
+        expect(out).toContain("\u09DF");
+        expect(JSON.parse(out).extensions.shobdayon.z).toBe("\u09DF");
     });
     test("text preserved (ZWJ)", async () => {
         const { entry } = await loadMatha();

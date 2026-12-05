@@ -6,8 +6,8 @@ one stored form and checks for it, so the same word is always the same string.
 ## Storage form: NFC
 
 - Canonical stored text is Unicode NFC.
-- The validator reports text that is not NFC as an error (`not-nfc`). Tooling never rewrites text
-  implicitly. Only the `format` command applies NFC, and only when you run it.
+- The validator reports text that is not NFC as an error (`not-nfc`). Importers normalise the text
+  they write to NFC; nothing else rewrites stored text.
 - The rules apply to every string in an entry **except** the values inside `extensions` (original
   source text, kept as it came) and the `$schema` path. IDs, enum values and source IDs are
   covered by their schema patterns instead.
@@ -50,7 +50,7 @@ NFC with ZWJ, ZWNJ and ZWSP removed and whitespace collapsed. Entries whose lemm
 but are not identical get a `possible-duplicate` warning (identical lemmas are covered by
 `duplicate-lemma`). The key is never used for storage.
 
-## Files
+## Download files
 
-Entry files are UTF-8 with no byte order mark, LF line endings and a trailing newline. The `format`
-command writes this form.
+The download (`shobdayon-entries.jsonl`) is UTF-8 with no byte order mark: one entry per line, LF
+line endings and a trailing newline. `shobdayon export` writes this form.

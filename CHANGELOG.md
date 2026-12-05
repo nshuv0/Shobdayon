@@ -5,18 +5,58 @@ All notable changes to this project are documented here. The format follows
 
 ## [Unreleased]
 
+### Changed
+
+- The word data moved into a SQLite database (`data/shobdayon.db`, `src/db/`), which is now the
+  master copy. Entries are stored as proper tables (senses, examples, forms, citations and so on),
+  with migrations tracked by `PRAGMA user_version`. The database and the per-entry JSON files are
+  no longer in git; the data is published as a download instead.
+- `validate` and `import` work on the database; every data command takes `--db <file>`.
+  The import ID maps moved from `data/id-maps/` into the database.
+- The website is rendered by a Bun server on each request, reading the database; search is a
+  server endpoint (`/api/search.json`) instead of prebuilt index files.
+- `bun run check` no longer runs `validate`, because the repository has no data.
+- New website theme, পুঁথি: sage paper, ink green and alta red; Tiro Bangla for words and
+  definitions, Anek Bangla for the interface (both self-hosted).
+
 ### Added
 
+- `shobdayon export` (writes `shobdayon-entries.jsonl` and `sources.json` to `data/exports/`) and
+  `shobdayon load <file.jsonl>` (fills an empty database from a download).
+- A 404 page; the word page shows each pronunciation once.
+- A light/dark theme switch (sun and moon icon); without a saved choice the site follows the
+  system setting.
+- Docker deployment: `Dockerfile`, `compose.yaml` and a `Caddyfile` (Caddy with automatic HTTPS in
+  front of the Bun server; the data directory is mounted from the host).
+
+### Removed
+
+- `shobdayon format`, the entry-file layout and the finding codes `file-path-mismatch` and
+  `not-canonical-format`.
+
+### Added (earlier in this release)
+
+- Read-only website (`web/`, Astro): search in Bangla or English, word pages
+  with senses, examples, forms, origins and per-sense sources, browse by letter, dataset download,
+  Bangla interface with an English switch, "unreviewed" badge on drafts.
+- First import: 69,583 draft entries from the English Wiktionary, Wikidata Lexemes and the Bengali
+  Wiktionary.
+- Importers for the English Wiktionary (`wiktionary-en`), Wikidata Lexemes (`wikidata-lexemes`) and
+  the Bengali Wiktionary (`wiktionary-bn`): `shobdayon fetch <source>` and
+  `shobdayon import <source> [--dry-run]`. Imported words are drafts with per-item citations;
+  re-imports are idempotent and never overwrite human edits.
+- Source records for the three sources, a dialect label (`dhakaiya-kutti`) and a style test that
+  keeps invisible characters out of source files.
 - Canonical data model for lexical entries (senses, forms, pronunciations, examples, relations,
   etymologies, images, citations, review metadata), defined in TypeBox and published as JSON Schema
   in `schema/`.
 - Source registry format (`data/sources/sources.json`) with licence and redistribution metadata, and
   the first record, `shobdayon`.
 - `shobdayon` command line tool: `validate` (normal and `--strict`, text or JSON report),
-  `schema build`, `schema check` and `format [--check]`.
+  `schema build` and `schema check`.
 - Validation rules with stable finding codes, including Bengali Unicode checks (NFC, joiners,
   suspicious characters).
-- One-file-per-entry storage layout with ID-to-path mapping and canonical serialisation.
+- Canonical serialisation of an entry.
 - Test suite with Bengali fixtures.
 - Documentation: README, architecture, data model, Unicode policy, data sources, licensing,
   contribution guidelines and release process outline.

@@ -1,0 +1,85 @@
+import { entryCount, writeEntry } from "../../db/entries";
+import { syncSources } from "../../db/sources";
+import { fileLines } from "../../import/util";
+import type { LexicalEntry } from "../../schema/entry";
+import { isFile } from "../../store/fs";
+import { decodeEntry } from "../../store/read";
+import { createSchemaValidators, defaultSchemaSource } from "../../validation/schema-validator";
+import { checkEntryValue, DatasetIOError, type EntryDeps } from "../../validation/validate";
+import { loadRegistry, openOrCreate } from "./db";
+
+const MAX_REPORTED = 30;
+
+/**
+ * Loads a JSONL dump (as written by `export`) into an empty database, all or nothing. Only
+ * errors stop it; run `validate` afterwards for warnings. Media files are not part of a dump,
+ * so their presence is not checked here. Exit: 0 ok, 1 refused or invalid lines, 2 IO.
+ */
+export async function runLoad(file: string, opts: { db: string; data: string }): Promise<number> {
+    try {
+        if (!isFile(file)) throw new DatasetIOError(`Dump not found: ${file}`);
+        const validators = createSchemaValidators(defaultSchemaSource());
+        const sources = loadRegistry(opts.data, validators);
+        const deps: EntryDeps = { validators, sources, mediaExists: () => true };
+
+        const db = openOrCreate(opts.db);
+        try {
+            if (entryCount(db) > 0) {
+                process.stderr.write(
+                    `${opts.db} already has entries; load only fills an empty database.\n`,
+                );
+                return 1;
+            }
+            const entries: LexicalEntry[] = [];
+            const seen = new Set<string>();
+            const errors: string[] = [];
+            let n = 0;
+            for await (const line of fileLines(file)) {
+                n++;
+                if (line.trim() === "") continue;
+                const label = `line ${n}`;
+                const decoded = decodeEntry(new TextEncoder().encode(line));
+                if (!decoded.ok) {
+                    for (const i of decoded.issues) {
+                        errors.push(`${label}: json-parse ${i.path} ${i.message}`);
+                    }
+                    continue;
+                }
+                const checked = checkEntryValue(label, decoded.value, deps);
+                for (const f of checked.findings) {
+                    if (f.severity === "error") {
+                        errors.push(`${label}: ${f.code} ${f.path} ${f.message}`);
+                    }
+                }
+                if (checked.index === null) continue;
+                // Schema-valid, so the cast is safe.
+                const entry = decoded.value as LexicalEntry;
+                if (seen.has(entry.id)) errors.push(`${label}: duplicate-id ${entry.id}`);
+                seen.add(entry.id);
+                entries.push(entry);
+            }
+            if (errors.length > 0) {
+                const more =
+                    errors.length > MAX_REPORTED ? `\n… ${errors.length - MAX_REPORTED} more` : "";
+                process.stderr.write(
+                    `Nothing was loaded:\n${errors.slice(0, MAX_REPORTED).join("\n")}${more}\n`,
+                );
+                return 1;
+            }
+            db.transaction(() => {
+                syncSources(db, [...sources.values()]);
+                for (const entry of entries) writeEntry(db, entry);
+            })();
+            process.stdout.write(`Loaded ${entries.length} entries into ${opts.db}\n`);
+            return 0;
+        } finally {
+            db.close();
+        }
+    } catch (e) {
+        if (e instanceof DatasetIOError || (e instanceof Error && "code" in e)) {
+            process.stderr.write(`${e.message}\n`);
+            return 2;
+        }
+        throw e;
+    }
+}

@@ -46,9 +46,9 @@ describe("documentation", () => {
         }
     });
 
-    test("data-sources marks all sources unverified", () => {
+    test("data-sources marks every candidate (not imported) source unverified", () => {
         const matches = read("docs/data-sources.md").match(/Unverified/g) ?? [];
-        expect(matches.length).toBe(5);
+        expect(matches.length).toBe(4);
     });
 
     test("data licence is CC BY-SA 4.0", () => {

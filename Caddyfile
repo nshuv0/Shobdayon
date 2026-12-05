@@ -1,0 +1,5 @@
+# Serves the site on $SHOBDAYON_DOMAIN with automatic HTTPS (Let's Encrypt).
+{$SHOBDAYON_DOMAIN:localhost} {
+	encode zstd gzip
+	reverse_proxy web:4321
+}

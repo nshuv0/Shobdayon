@@ -1,0 +1,25 @@
+---
+import T from "../../components/T.astro";
+import Base from "../../layouts/Base.astro";
+import { letterOfSlug, letters, wordsStartingWith } from "../../lib/db";
+import { bnNumber } from "../../lib/labels";
+
+const letter = letterOfSlug(Astro.params["letter"] ?? "");
+if (letter === null) return Astro.rewrite("/404/");
+const all = letters();
+const words = wordsStartingWith(letter);
+---
+<Base title={`${letter}: শব্দায়ন`} current="browse">
+    <ul class="letters" lang="bn">
+        {all.map((l) => (
+            <li><a href={`/browse/${l.slug}/`} aria-current={l.letter === letter ? "page" : undefined}>{l.letter}</a></li>
+        ))}
+    </ul>
+    <h1 class="title" lang="bn">{letter}</h1>
+    <p class="search-hint">
+        <T bn={`${bnNumber(words.length)}টি শব্দ`} en={`${words.length.toLocaleString("en")} words`} />
+    </p>
+    <ul class="word-list" lang="bn">
+        {words.map((w) => <li><a href={`/word/${w.slug}/`}>{w.lemma}</a></li>)}
+    </ul>
+</Base>

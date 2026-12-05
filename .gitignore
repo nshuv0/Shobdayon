@@ -6,5 +6,10 @@ sources/*
 releases/
 .superpowers/
 
+# The word database (the master copy lives on the server) and generated downloads
+data/shobdayon.db
+data/shobdayon.db-*
+data/exports/
+
 # Private planning notes, design drafts and scratch files (not published)
 .planning/

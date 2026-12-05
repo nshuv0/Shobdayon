@@ -7,8 +7,8 @@ All code is MIT licensed, with the copyright held by The Shobdayon contributors 
 
 ## Data: CC BY-SA 4.0
 
-The data in `data/` is licensed CC BY-SA 4.0 (see [`LICENSE-DATA.md`](../LICENSE-DATA.md)). In
-plain terms:
+The Shobdayon word data (the database and its downloads) is licensed CC BY-SA 4.0 (see
+[`LICENSE-DATA.md`](../LICENSE-DATA.md)). In plain terms:
 
 - Anyone may use the data, including for commercial purposes.
 - You must credit Shobdayon.

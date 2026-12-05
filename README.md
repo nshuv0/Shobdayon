@@ -9,15 +9,63 @@ Anyone can contribute: content through the website, and features through this re
 word data is free to download. Nobody owns the data; it is shared under CC BY-SA 4.0, so anyone who
 builds on it must share their version back under the same licence.
 
-This repository holds everything: the data format, the data itself, the tools that check it and,
-later, the website and its backend.
+This repository holds the code: the data format, the tools that import and check the words, and
+the website. The words themselves live in a SQLite database on the server and are published as a
+download, because they are far too large for git.
 
 ## Status
 
-Milestone 1 (foundation) is built: the data format, the source registry, a validator, the
-documentation and tests. There is no importer, website or backend yet, and `data/entries/` is
-empty on purpose. Sample entries live only in `tests/fixtures/`. No real dictionary content has
-been added.
+- **Milestone 1 (foundation):** the data format, source registry, validator, documentation and tests.
+- **Milestone 2 (importers):** words imported from the English Wiktionary, Wikidata Lexemes and the
+  Bengali Wiktionary as reviewable drafts, each item citing its source page. See
+  [docs/data-sources.md](docs/data-sources.md).
+- **Website v1 (read-only):** search in Bangla or English, word pages, browse by letter, dataset
+  download. Astro in `web/`, rendered by a Bun server on each request; Bangla interface with an
+  English switch.
+- **SQLite:** the database (`data/shobdayon.db`) is the master copy of the words.
+- **Next:** accounts, contributions and moderation.
+
+## Getting the data
+
+Build a local database in one of two ways:
+
+```sh
+bun run shobdayon load shobdayon-entries.jsonl   # from the site's download (fast)
+```
+
+or fetch the sources and run the three importers (see [docs/data-sources.md](docs/data-sources.md)).
+
+## Website
+
+```sh
+cd web && bun install && cd ..
+bun run web:build        # server build in web/dist/
+bun run web:start        # serves http://localhost:4321 from data/shobdayon.db
+bun run web:dev          # local development server
+bun run shobdayon export # refresh the download files the site serves
+```
+
+Set `SHOBDAYON_DATA=<dir>` or `SHOBDAYON_DB=<file>` to use another data directory or database.
+
+## Deploying with Docker
+
+`compose.yaml` runs the site behind [Caddy](https://caddyserver.com/), which gets HTTPS
+certificates automatically. On a server with Docker, point your domain's DNS at it, then:
+
+```sh
+git clone <repository> shobdayon && cd shobdayon
+mkdir -p sources && sudo chown -R 1000:1000 data sources   # the container runs as uid 1000
+# Put the database in place: copy data/shobdayon.db over, or load a download:
+docker compose run --rm web bun run shobdayon load data/shobdayon-entries.jsonl
+docker compose run --rm web bun run shobdayon export      # the files /download/ serves
+SHOBDAYON_DOMAIN=dict.example.org docker compose up -d --build
+```
+
+Everything the site keeps lives in `./data` on the host (database, exports, source registry,
+media), so rebuilding or updating the image never touches it. Every `shobdayon` command runs the
+same way, for example `docker compose run --rm web bun run shobdayon validate`. After an import,
+run `export` again to refresh the downloads. To update the code: `git pull`, then
+`docker compose up -d --build`.
 
 ## Quick start
 
@@ -28,32 +76,38 @@ bun install
 bun run check
 ```
 
-`bun run check` runs the type check, lint, tests, the schema up-to-date check and
-`validate --strict`.
+`bun run check` runs the type check, lint, tests and the schema up-to-date check.
 
 Useful commands:
 
 ```sh
-bun run shobdayon validate [--strict] [--format text|json] [--data <dir>]
+bun run shobdayon validate [--strict] [--format text|json]
+bun run shobdayon load <file.jsonl>
+bun run shobdayon export [--output <dir>]
 bun run shobdayon schema build
 bun run shobdayon schema check
-bun run shobdayon format [--check] [--data <dir>]
 ```
 
-Exit codes: 0 is OK. 1 means errors (or any warning under `--strict`), files that need formatting
-(`format --check`), files `format` skipped, or out-of-date schema files (`schema check`). 2 means a
-usage or IO failure, or an internal error.
+Data commands take `--data <dir>` (default `data/`) and `--db <file>` (default
+`$SHOBDAYON_DB`, else `<data>/shobdayon.db`). `validate` reports errors and warnings; warnings on
+imported drafts are work for reviewers.
+
+Exit codes: 0 is OK. 1 means errors (or any warning under `--strict`), a refused or invalid `load`,
+or out-of-date schema files (`schema check`). 2 means a usage or IO failure, or an internal error.
 
 ## Repository map
 
 | Path | What it holds |
 |---|---|
-| `data/entries/` | One JSON file per entry (empty for now) |
+| `data/shobdayon.db` | The word database (gitignored; the master copy lives on the server) |
+| `data/exports/` | The generated download files (gitignored) |
 | `data/sources/sources.json` | The source registry |
 | `data/audio/`, `data/images/` | Media files referenced by entries |
 | `schema/` | Generated JSON Schema files; do not edit by hand |
 | `sources/` | Raw third-party downloads; gitignored |
-| `src/` | The TypeScript code: `schema`, `text`, `store`, `validation`, `cli` |
+| `src/` | The TypeScript code: `schema`, `text`, `db`, `store`, `validation`, `import`, `cli` |
+| `web/` | The website |
+| `Dockerfile`, `compose.yaml`, `Caddyfile` | Deployment with Docker |
 | `tests/` | Unit and integration tests, and Bengali fixtures |
 | `docs/` | Project documentation (listed below) |
 
@@ -70,7 +124,8 @@ usage or IO failure, or an internal error.
 ## Licences
 
 - Code: MIT, see [`LICENSE`](LICENSE).
-- Data in `data/`: CC BY-SA 4.0, see [`LICENSE-DATA.md`](LICENSE-DATA.md). Individual images carry
-  their own licences, and each source's licence is recorded in `data/sources/sources.json`.
+- Word data (the database and its downloads): CC BY-SA 4.0, see
+  [`LICENSE-DATA.md`](LICENSE-DATA.md). Individual images carry their own licences, and each
+  source's licence is recorded in `data/sources/sources.json`.
 
 Copyright holder: The Shobdayon contributors. To contribute, read [`CONTRIBUTING.md`](CONTRIBUTING.md).

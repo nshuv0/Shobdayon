@@ -1,22 +1,14 @@
 import { afterEach, describe, expect, test } from "bun:test";
-import {
-    chmod,
-    cp,
-    lstat,
-    mkdir,
-    mkdtemp,
-    readFile,
-    rm,
-    symlink,
-    writeFile,
-} from "node:fs/promises";
+import { chmod, cp, mkdir, mkdtemp, readFile, rm, symlink, writeFile } from "node:fs/promises";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { runSchema } from "../../src/cli/commands/schema";
 import { main } from "../../src/cli/main";
+import { entryCount } from "../../src/db/entries";
+import { openDatabase } from "../../src/db/open";
+import type { LexicalEntry } from "../../src/schema/entry";
 import { buildSchemaFiles } from "../../src/schema/generate";
-import { canonicalizeEntry } from "../../src/store/canonical";
-import { cleanupDatasets, entryFile, makeDataset } from "../helpers/dataset";
+import { cleanupDatasets, dbPath, makeDataset } from "../helpers/dataset";
 import { first, loadFixture, makeEntry } from "../helpers/factory";
 
 afterEach(cleanupDatasets);
@@ -49,27 +41,23 @@ async function capture(fn: () => Promise<number>): Promise<Run> {
     }
 }
 
-function fixtureFiles(): Record<string, string | Uint8Array> {
-    const files: Record<string, string | Uint8Array> = {};
-    for (const name of ["matha.json", "bhalo.json", "with-media.json"]) {
-        const [path, text] = entryFile(loadFixture(name));
-        files[path] = text;
-    }
-    files["audio/000/bn-000003-p1.opus"] = new Uint8Array([1]);
-    files["images/000/bn-000003-i1.webp"] = new Uint8Array([1]);
-    return files;
+const MEDIA = {
+    "audio/000/bn-000003-p1.opus": new Uint8Array([1]),
+    "images/000/bn-000003-i1.webp": new Uint8Array([1]),
+};
+
+function fixtures(): LexicalEntry[] {
+    return ["matha.json", "bhalo.json", "with-media.json"].map(loadFixture);
 }
 
-/** A schema-valid entry whose bytes are not canonical (compact JSON). */
-function nonCanonical(): [string, string] {
-    const entry = makeEntry();
-    const [path] = entryFile(entry);
-    return [path, JSON.stringify(entry)];
+/** The fixtures plus their media: a dataset that validates clean. */
+function validDataset(): Promise<string> {
+    return makeDataset(MEDIA, fixtures());
 }
 
 describe("validate", () => {
     test("valid dataset exits 0", async () => {
-        const dir = await makeDataset(fixtureFiles());
+        const dir = await validDataset();
         const r = await run(["validate", "--data", dir]);
         expect(r.code).toBe(0);
         expect(r.out).toContain("3 entries");
@@ -77,26 +65,35 @@ describe("validate", () => {
     });
 
     test("with error exits 1", async () => {
-        const [path] = entryFile(makeEntry());
-        const dir = await makeDataset({ [path]: "{ not json" });
+        const dir = await makeDataset({}, fixtures()); // media files missing
         const r = await run(["validate", "--data", dir]);
         expect(r.code).toBe(1);
-        expect(r.out).toContain("json-parse");
+        expect(r.out).toContain("audio-missing");
     });
 
     test("warning exits 0, strict exits 1", async () => {
-        const [path, text] = nonCanonical();
-        const dir = await makeDataset({ [path]: text });
+        const entry = makeEntry((e) => {
+            first(e.senses).labels.push("not-a-real-label");
+        });
+        const dir = await makeDataset({}, [entry]);
         const lax = await run(["validate", "--data", dir]);
         expect(lax.code).toBe(0);
-        expect(lax.out).toContain("not-canonical-format");
+        expect(lax.out).toContain("unknown-label");
         const strict = await run(["validate", "--strict", "--data", dir]);
         expect(strict.code).toBe(1);
-        expect(strict.out).toContain("not-canonical-format");
+        expect(strict.out).toContain("unknown-label");
+    });
+
+    test("--db picks the database", async () => {
+        const dir = await validDataset();
+        const other = await makeDataset();
+        const r = await run(["validate", "--data", dir, "--db", dbPath(other)]);
+        expect(r.code).toBe(0);
+        expect(r.out).toContain("0 entries");
     });
 
     test("--format json is parseable", async () => {
-        const dir = await makeDataset(fixtureFiles());
+        const dir = await validDataset();
         const r = await run(["validate", "--format", "json", "--data", dir]);
         expect(r.code).toBe(0);
         const parsed: { findings: unknown } = JSON.parse(r.out);
@@ -109,15 +106,18 @@ describe("validate", () => {
         expect(r.err).toContain("--format");
     });
 
-    test("missing data dir exits 2", async () => {
-        const r = await run(["validate", "--data", join(tmpdir(), "shobdayon-does-not-exist")]);
+    test("missing database exits 2 without creating one", async () => {
+        const dir = await makeDataset();
+        await rm(dbPath(dir));
+        const r = await run(["validate", "--data", dir]);
         expect(r.code).toBe(2);
-        expect(r.err).toContain("Data directory not found");
+        expect(r.err).toContain("Database not found");
         expect(r.out).toBe("");
+        expect(await Bun.file(dbPath(dir)).exists()).toBe(false);
     });
 
     test("real process exit code", async () => {
-        const dir = await makeDataset(fixtureFiles());
+        const dir = await validDataset();
         const ok = Bun.spawnSync(["bun", "src/cli/main.ts", "validate", "--data", dir]);
         expect(ok.exitCode).toBe(0);
         expect(ok.stdout.toString()).toContain("3 entries");
@@ -129,13 +129,13 @@ describe("validate", () => {
             `${dir}-missing`,
         ]);
         expect(bad.exitCode).toBe(2);
-        expect(bad.stderr.toString()).toContain("Data directory not found");
+        expect(bad.stderr.toString()).toContain("Database not found");
     });
 });
 
 describe("internal errors", () => {
     test("an unexpected exception prints Internal error and exits 2", async () => {
-        const dir = await makeDataset(fixtureFiles());
+        const dir = await validDataset();
         const err: string[] = [];
         const realOut = process.stdout.write.bind(process.stdout);
         const realErr = process.stderr.write.bind(process.stderr);
@@ -282,139 +282,64 @@ describe("schema", () => {
     });
 });
 
-describe("format", () => {
-    test("--check reports non-canonical file, then format rewrites it", async () => {
-        const [path, text] = nonCanonical();
-        const dir = await makeDataset({ [path]: text });
+describe("export and load", () => {
+    test("export then load into an empty database gives the same export", async () => {
+        const dir = await validDataset();
+        const out1 = join(dir, "exports");
+        const e1 = await run(["export", "--data", dir]);
+        expect(e1.code).toBe(0);
+        expect(e1.out).toContain("Exported 3 entries");
+        const jsonl = await readFile(join(out1, "shobdayon-entries.jsonl"), "utf8");
+        expect(jsonl.split("\n").filter((l) => l !== "")).toHaveLength(3);
+        const sources = JSON.parse(await readFile(join(out1, "sources.json"), "utf8"));
+        expect(sources.map((s: { id: string }) => s.id)).toEqual(["shobdayon"]);
 
-        const check = await run(["format", "--check", "--data", dir]);
-        expect(check.code).toBe(1);
-        expect(check.out).toContain(path);
-        expect(await readFile(join(dir, path), "utf8")).toBe(text);
-
-        const fmt = await run(["format", "--data", dir]);
-        expect(fmt.code).toBe(0);
-        expect(await readFile(join(dir, path), "utf8")).toBe(canonicalizeEntry(makeEntry()));
-
-        const again = await run(["format", "--check", "--data", dir]);
-        expect(again.code).toBe(0);
+        const target = await makeDataset(MEDIA);
+        const l = await run(["load", join(out1, "shobdayon-entries.jsonl"), "--data", target]);
+        expect(l.code).toBe(0);
+        expect(l.out).toContain("Loaded 3 entries");
+        const out2 = join(target, "out");
+        expect((await run(["export", "--data", target, "--output", out2])).code).toBe(0);
+        expect(await readFile(join(out2, "shobdayon-entries.jsonl"), "utf8")).toBe(jsonl);
+        expect((await run(["validate", "--data", target])).code).toBe(0);
     });
 
-    test("preserves extensions byte for byte", async () => {
-        const entry = makeEntry((e) => {
-            e.extensions = { shobdayon: { raw: "য়" } };
-        });
-        const [path] = entryFile(entry);
-        const dir = await makeDataset({ [path]: JSON.stringify(entry) });
-        const r = await run(["format", "--data", dir]);
-        expect(r.code).toBe(0);
-        const bytes = await readFile(join(dir, path));
-        expect(bytes.includes(Buffer.from("য়", "utf8"))).toBe(true);
-        expect(bytes.toString("utf8")).toBe(canonicalizeEntry(entry));
-    });
-
-    test("skips invalid file without touching it", async () => {
-        const [path, text] = nonCanonical();
-        const bad = new TextEncoder().encode('{"id": 1}');
-        const dir = await makeDataset({
-            [path]: text,
-            "entries/zz/stray.json": bad,
-            "entries/zz/broken.json": "{ nope",
-        });
-        const r = await run(["format", "--data", dir]);
+    test("load refuses a database that already has entries", async () => {
+        const dir = await validDataset();
+        await run(["export", "--data", dir]);
+        const r = await run([
+            "load",
+            join(dir, "exports", "shobdayon-entries.jsonl"),
+            "--data",
+            dir,
+        ]);
         expect(r.code).toBe(1);
-        expect(r.err).toContain("entries/zz/stray.json");
-        expect(r.err).toContain("entries/zz/broken.json");
-        expect(
-            new Uint8Array(await Bun.file(join(dir, "entries/zz/stray.json")).arrayBuffer()),
-        ).toEqual(bad);
-        expect(await readFile(join(dir, "entries/zz/broken.json"), "utf8")).toBe("{ nope");
-        // The valid file was still formatted.
-        expect(await readFile(join(dir, path), "utf8")).toBe(canonicalizeEntry(makeEntry()));
+        expect(r.err).toContain("already has entries");
     });
 
-    test("never touches a file with a duplicate key or an inexact number", async () => {
-        const [dupPath, dupText] = entryFile(
-            makeEntry((e) => {
-                first(e.senses).definition_en = "head";
-            }),
-        );
-        const dup = dupText.replace(
-            '"definition_en": "head",',
-            '"definition_en": "head",\n      "definition_en": null,',
-        );
-        const numEntry = makeEntry((e) => {
-            e.id = "bn:000002";
-            e.senses = [];
-            e.extensions = { shobdayon: { n: 0 } };
-        });
-        const [numPath, numText] = entryFile(numEntry);
-        const num = numText.replace('"n": 0', '"n": 1e400');
-        expect(dup).not.toBe(dupText);
-        expect(num).not.toBe(numText);
-        const dir = await makeDataset({ [dupPath]: dup, [numPath]: num });
-        const r = await run(["format", "--data", dir]);
+    test("a bad line loads nothing and names the line", async () => {
+        const dir = await validDataset();
+        await run(["export", "--data", dir]);
+        const good = await readFile(join(dir, "exports", "shobdayon-entries.jsonl"), "utf8");
+        const lines = good.split("\n");
+        const bad = [lines[0], "{ nope", lines[1]?.replace('"language":"bn"', '"language":"en"')];
+        const target = await makeDataset();
+        const file = join(target, "bad.jsonl");
+        await writeFile(file, `${bad.join("\n")}\n`);
+        const r = await run(["load", file, "--data", target]);
         expect(r.code).toBe(1);
-        expect(r.err).toContain(dupPath);
-        expect(r.err).toContain(numPath);
-        expect(await readFile(join(dir, dupPath), "utf8")).toBe(dup);
-        expect(await readFile(join(dir, numPath), "utf8")).toBe(num);
+        expect(r.err).toContain("line 2: json-parse");
+        expect(r.err).toContain("line 3: schema /language");
+        const db = openDatabase(dbPath(target));
+        expect(entryCount(db)).toBe(0);
+        db.close();
     });
 
-    test("leaves a symlinked entry alone", async () => {
-        const [path, text] = nonCanonical();
-        const dir = await makeDataset({ "outside/target.json": text });
-        await mkdir(join(dir, "entries/000"), { recursive: true });
-        await symlink(join(dir, "outside/target.json"), join(dir, path));
-        const r = await run(["format", "--data", dir]);
-        expect(r.code).toBe(1);
-        expect(r.err).toContain(path);
-        expect((await lstat(join(dir, path))).isSymbolicLink()).toBe(true);
-        expect(await readFile(join(dir, "outside/target.json"), "utf8")).toBe(text);
-    });
-
-    test("skips stray non-entry file even if it holds valid entry JSON", async () => {
-        const stray = JSON.stringify(makeEntry());
-        const dir = await makeDataset({ "entries/zz/notes.txt": stray });
-        const r = await run(["format", "--data", dir]);
-        expect(r.code).toBe(1);
-        expect(r.err).toContain("entries/zz/notes.txt");
-        expect(await readFile(join(dir, "entries/zz/notes.txt"), "utf8")).toBe(stray);
-    });
-
-    test.skipIf(isRoot)("unreadable entry exits 2", async () => {
-        const [path, text] = nonCanonical();
-        const dir = await makeDataset({ [path]: text });
-        await chmod(join(dir, path), 0o000);
-        const r = await run(["format", "--data", dir]);
-        expect(r.code).toBe(2);
-        expect(r.err).toContain("I/O error");
-        expect(r.err).not.toContain("    at ");
-    });
-
-    test.skipIf(isRoot)("read-only non-canonical file exits 2", async () => {
-        const [path, text] = nonCanonical();
-        const dir = await makeDataset({ [path]: text });
-        await chmod(join(dir, path), 0o444);
-        const r = await run(["format", "--data", dir]);
-        expect(r.code).toBe(2);
-        expect(r.err).toContain("I/O error");
-        expect(await readFile(join(dir, path), "utf8")).toBe(text);
-    });
-
-    test("missing data dir exits 2", async () => {
-        const dir = await mkdtemp(join(tmpdir(), "shobdayon-fmt-"));
-        await rm(dir, { recursive: true });
-        const r = await run(["format", "--data", dir]);
-        expect(r.code).toBe(2);
-        expect(r.err).toContain("Data directory not found");
-    });
-});
-
-describe("repo data", () => {
-    test("validates strictly", async () => {
-        const r = await run(["validate", "--strict"]);
-        expect(r.code).toBe(0);
-        expect(r.out).toContain("0 entries");
+    test("export of a missing database exits 2; load without a file exits 2", async () => {
+        const dir = await makeDataset();
+        await rm(dbPath(dir));
+        expect((await run(["export", "--data", dir])).code).toBe(2);
+        expect((await run(["load", "--data", dir])).code).toBe(2);
+        expect((await run(["load", join(dir, "none.jsonl"), "--data", dir])).code).toBe(2);
     });
 });

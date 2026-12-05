@@ -8,57 +8,57 @@ Read [`CONTRIBUTING.md`](../CONTRIBUTING.md) first for DCO sign-off and licences
   and traceable. If you do not know it, leave it out (`null`, an empty array, or absent).
 - **AI-generated text is never verified content.** Text drafted by an AI assistant is not curated
   content and must not enter the dataset, even as a draft.
-- **Validation is not linguistic review.** Passing `validate` means the file is well formed and
+- **Validation is not linguistic review.** Passing `validate` means an entry is well formed and
   traceable, not that it is correct.
 - Do not copy from an external source unless it is registered in `data/sources/sources.json` with a
-  verified licence. Currently only `shobdayon` is registered.
+  verified licence.
 
-## Adding an entry today
+## Suggesting a change to the words
 
-1. **Pick the next ID.** Find the highest entry number in `data/entries/` and add one, for example
-   `bn:000001`. IDs are never reused.
-2. **Create the file at the path derived from the ID**, for example
-   `data/entries/000/bn-000001.json`. The bucket is the number divided by 1000 (rounded down),
-   padded to three digits. See [data-model.md](data-model.md).
-3. **Add the `$schema` line** at the top so your editor can autocomplete, for example
-   `"$schema": "../../../schema/lexical-entry.schema.json"` for a file two folders below `data/`.
-4. **Fill in the entry** following [data-model.md](data-model.md). Child IDs start with the entry ID
-   (`bn:000001:s1`). Every array field must be present, even if empty.
-5. **Cite sources.** Add `"sources": [{ "source": "shobdayon" }]` for your own original content.
-   Quoted or adapted examples need a citation, on the example itself, to a registered source other
-   than `shobdayon`.
-6. **Format.** `bun run shobdayon format` rewrites files into canonical form. Use `--check` to only
-   report.
-7. **Validate.** `bun run shobdayon validate --strict`.
-8. Run `bun run check`, sign off your commit (`git commit -s`) and open a pull request.
+The word data lives in a SQLite database, not in this repository, so it cannot be changed through
+a pull request. Until the website has accounts and an editing form, suggest additions and
+corrections by opening a GitHub issue: name the word, say what is wrong or missing, and give the
+source. A maintainer applies accepted changes.
+
+Changes to `data/sources/sources.json` (the source registry) and to code still go through pull
+requests. Sign off every commit (`git commit -s`) and run `bun run check` first.
+
+## Working with the data locally
+
+Build a database from a download, or run the importers (see [data-sources.md](data-sources.md)):
+
+```sh
+bun run shobdayon load shobdayon-entries.jsonl   # fill an empty database from a download
+bun run shobdayon validate                        # check it
+bun run shobdayon export                          # write the download files to data/exports/
+```
 
 ## Commands
 
 ```sh
-bun run shobdayon validate [--strict] [--format text|json] [--data <dir>]
-bun run shobdayon format [--check] [--data <dir>]
+bun run shobdayon validate [--strict] [--format text|json] [--data <dir>] [--db <file>]
+bun run shobdayon load <file.jsonl> [--data <dir>] [--db <file>]
+bun run shobdayon export [--output <dir>] [--data <dir>] [--db <file>]
 bun run shobdayon schema build
 bun run shobdayon schema check
 ```
 
-Exit codes: 0 is OK. 1 means errors (or any warning under `--strict`), files that need formatting
-(`format --check`), files `format` skipped, or out-of-date schema files (`schema check`). Warnings
-alone exit 0. 2 means a usage or IO failure, or an internal error.
+`--data` is the directory with the source registry and media files (default `data/`). `--db` is the
+database (default `$SHOBDAYON_DB`, else `<data>/shobdayon.db`).
 
-`format` never touches a file that cannot be decoded, does not match the schema, or sits at a path
-that is not an entry path. It lists those as skipped and exits 1; fix them with `validate`'s help.
+Exit codes: 0 is OK. 1 means errors (or any warning under `--strict`), a refused or invalid `load`,
+or out-of-date schema files (`schema check`). Warnings alone exit 0. 2 means a usage or IO failure
+(such as a missing database), or an internal error.
+
+`load` only fills an empty database and is all or nothing: if any line has an error, it loads
+nothing and lists the problems by line number. It does not check that media files exist, because a
+download does not include them; run `validate` afterwards.
 
 ## Duplicate keys and exact numbers
 
-If a JSON file repeats a key in the same object, `validate` reports a `json-parse` error naming the
-key and its JSON pointer, and `format` will not touch the file. The same applies to a number that
-cannot be represented exactly, such as `12345678901234567890`: store it as a string.
-
-## Regular files only
-
-Every path under `data/entries/` must be a regular file. A symlink (even one pointing at a valid
-entry), a broken symlink or any other special file is reported as `file-path-mismatch` ("not a
-regular file"), and `format` skips it untouched.
+If the registry or a line given to `load` repeats a key in the same object, it is a `json-parse`
+error naming the key and its JSON pointer. The same applies to a number that cannot be represented
+exactly, such as `12345678901234567890`: store it as a string.
 
 ## Review statuses
 
@@ -71,7 +71,8 @@ regular file"), and `format` skips it untouched.
 
 ## Validation rules
 
-Every finding has a code, a severity, the file, a JSON pointer and a message. `--strict` turns
+Every finding has a code, a severity, what it is in (an entry ID, or `sources/sources.json`), a
+JSON pointer and a message. `--strict` turns
 warnings into errors. The source registry is checked too: schema, duplicate source IDs, and that
 `shobdayon` is present.
 
@@ -79,9 +80,8 @@ warnings into errors. The source registry is checked too: schema, duplicate sour
 
 | Code | Rule |
 |---|---|
-| `json-parse` | The file is not valid UTF-8 JSON, repeats a key in one object, or has a number that cannot be represented exactly |
+| `json-parse` | The registry (or a `load` line) is not valid UTF-8 JSON, repeats a key in one object, or has a number that cannot be represented exactly |
 | `schema` | A schema violation (one finding per problem, with a JSON pointer) |
-| `file-path-mismatch` | The file path does not match its ID, a stray non-entry file is under `data/entries/`, or a path there is not a regular file (symlink, special file) |
 | `duplicate-id` | An entry or child ID appears more than once in the dataset |
 | `child-id-scope` | A child ID is not prefixed by its parent's ID |
 | `unknown-source` | A citation or `extensions` key names an unregistered source |
@@ -111,4 +111,3 @@ warnings into errors. The source registry is checked too: schema, duplicate sour
 | `image-license` | An image's `spdx` is null or not on the allow-list; excluded from public release |
 | `review-incomplete` | `approved` or `rejected` without `reviewed_by` or `reviewed_at` |
 | `unknown-label` | A sense label is not in the controlled list |
-| `not-canonical-format` | The file differs from what `format` would write |
