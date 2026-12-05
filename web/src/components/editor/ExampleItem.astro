@@ -1,0 +1,24 @@
+---
+import type { Finding } from "../../../../src/validation/types";
+import type { EditorOptions } from "../../lib/edit";
+import Citations from "./Citations.astro";
+import Controls from "./Controls.astro";
+import Field from "./Field.astro";
+
+type Props = {
+    fields: Map<string, string> | null;
+    prefix: string;
+    errors: Map<string, Finding[]>;
+    opts: EditorOptions;
+};
+const { fields, prefix, errors, opts } = Astro.props;
+const f = { fields, prefix, errors };
+---
+<div class="ed-item">
+    <Controls title="fields.example" prefix={prefix} errors={errors} tpl={fields === null} />
+    <Field {...f} field="id" kind="hidden" />
+    <Field {...f} field="text_bn" label="fields.text_bn" kind="textarea" lang="bn" />
+    <Field {...f} field="translation_en" label="fields.translation_en" lang="en" />
+    <Field {...f} field="origin" label="fields.origin" kind="select" options={opts.origins} hint="editor.hint.quoted" />
+    <Citations {...f} sources={opts.sources} />
+</div>

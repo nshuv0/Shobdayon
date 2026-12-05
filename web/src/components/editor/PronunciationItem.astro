@@ -1,0 +1,28 @@
+---
+import type { Audio } from "../../../../src/schema/entry";
+import type { Finding } from "../../../../src/validation/types";
+import type { EditorOptions } from "../../lib/edit";
+import Citations from "./Citations.astro";
+import Controls from "./Controls.astro";
+import Field from "./Field.astro";
+
+/** `audio` is shown read-only; uploading is a later phase. */
+type Props = {
+    fields: Map<string, string> | null;
+    prefix: string;
+    errors: Map<string, Finding[]>;
+    opts: EditorOptions;
+    audio?: Audio | null;
+};
+const { fields, prefix, errors, opts, audio = null } = Astro.props;
+const f = { fields, prefix, errors };
+---
+<div class="ed-item">
+    <Controls title="fields.pronunciation" prefix={prefix} errors={errors} tpl={fields === null} />
+    <Field {...f} field="id" kind="hidden" />
+    <Field {...f} field="ipa" label="fields.ipa" />
+    <Field {...f} field="phonetic_bn" label="fields.phonetic_bn" lang="bn" />
+    <Field {...f} field="region" label="fields.region" hint="editor.hint.region" />
+    {audio !== null && <p class="hint">{t("fields.audio")}: <code>{audio.file}</code> ({t("editor.readOnly")})</p>}
+    <Citations {...f} sources={opts.sources} />
+</div>

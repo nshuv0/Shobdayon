@@ -1,0 +1,89 @@
+---
+import { can } from "../../../../../../src/auth/permissions";
+import { compareEntries } from "../../../../../../src/edit/compare";
+import { currentVersion, getVersion, listVersions } from "../../../../../../src/edit/history";
+import { isRemoved, restoreWord, revertWord } from "../../../../../../src/edit/words";
+import Comparison from "../../../../components/Comparison.astro";
+import Base from "../../../../layouts/Base.astro";
+import { field } from "../../../../lib/auth";
+import { idOfSlug, slugOf } from "../../../../lib/data";
+import { db } from "../../../../lib/db";
+import { shortTime } from "../../../../lib/labels";
+import { num } from "../../../../lib/text";
+
+const id = idOfSlug(Astro.params["id"] ?? "");
+const n = Number.parseInt(Astro.params["n"] ?? "", 10);
+const version = id === null || !Number.isInteger(n) ? null : getVersion(db(), id, n);
+if (id === null || version === null) return Astro.rewrite("/404/");
+const user = Astro.locals.user;
+const reviewer = user !== null && can(user.role, "changes.review");
+
+let notice: string | null = null;
+if (Astro.request.method === "POST") {
+    if (user === null || !reviewer) return new Response("Forbidden", { status: 403 });
+    const form = await Astro.request.formData();
+    const reason = field(form, "reason");
+    const r =
+        field(form, "action") === "restore"
+            ? restoreWord(db(), user, id, reason)
+            : revertWord(db(), user, id, n, Number.parseInt(field(form, "baseN"), 10), reason);
+    if (r === null) return Astro.redirect(`/word/${slugOf(id)}/history/`, 303);
+    notice = `history.result.${r}`;
+}
+
+const current = currentVersion(db(), id);
+const removed = isRemoved(db(), id);
+const withParam = Number.parseInt(Astro.url.searchParams.get("with") ?? "", 10);
+const otherN = Number.isInteger(withParam) ? withParam : n > 1 ? n - 1 : n + 1;
+const other = otherN >= 1 ? getVersion(db(), id, otherN) : null;
+// Older on the left.
+const [older, newer] = other !== null && other.n > n ? [version, other] : [other, version];
+const all = listVersions(db(), id, { limit: 1000, offset: 0 }).versions;
+const person = (name: string | null, userId: number | null) =>
+    userId === null ? "–" : (name ?? t("history.deletedUser"));
+---
+<Base title={`${t("history.versionTitle", { lemma: version.entry.lemma, n: num(n) })}: ${t("site.name")}`}>
+    <h1 class="title">{t("history.versionTitle", { lemma: version.entry.lemma, n: num(n) })}</h1>
+    <p class="search-hint"><a href={`/word/${slugOf(id)}/history/`}>{t("history.all")}</a>{!removed && <> · <a href={`/word/${slugOf(id)}/`}>{t("editor.backToWord")}</a></>}</p>
+    {notice !== null && <p class="notice" role="status">{t(notice)}</p>}
+    <dl class="facts">
+        <dt>{t("history.kindLabel")}</dt>
+        <dd>{t(`history.kind.${version.kind}`)}</dd>
+        <dt>{t("review.author")}</dt>
+        <dd>{person(version.authorName, version.authorId)}</dd>
+        <dt>{t("history.reviewer")}</dt>
+        <dd>{person(version.reviewerName, version.reviewerId)}</dd>
+        <dt>{t("history.time")}</dt>
+        <dd>{shortTime(version.at)}</dd>
+        {version.reason !== null && (<><dt>{t("history.reason")}</dt><dd>{version.reason}</dd></>)}
+        {version.proposalId !== null && (<><dt>{t("history.proposal")}</dt><dd><a href={`/proposals/${version.proposalId}/`}>{num(version.proposalId)}</a></dd></>)}
+    </dl>
+
+    <h2 class="pos-heading">{t("history.compare", { a: older === null ? "–" : num(older.n), b: newer === null ? "–" : num(newer.n) })}</h2>
+    <form class="filters" method="get">
+        <div class="field">
+            <label for="with">{t("history.compareWith")}</label>
+            <select class="select" id="with" name="with">
+                {all.filter((v) => v.n !== n).map((v) => <option value={v.n} selected={v.n === otherN}>{num(v.n)}: {t(`history.kind.${v.kind}`)}</option>)}
+            </select>
+        </div>
+        <button class="btn btn-quiet" type="submit">{t("history.show")}</button>
+    </form>
+    <Comparison changes={compareEntries(older?.entry ?? null, newer?.entry ?? null)} />
+
+    {reviewer && !removed && n !== current && (
+        <form class="form form-page" method="post">
+            <input type="hidden" name="action" value="revert" />
+            <input type="hidden" name="baseN" value={String(current)} />
+            <label class="field"><span class="label">{t("history.reason")}</span><input class="input" name="reason" required maxlength="200" /></label>
+            <div><button class="btn btn-quiet" type="submit">{t("history.revert")}</button></div>
+        </form>
+    )}
+    {reviewer && removed && n === current && (
+        <form class="form form-page" method="post">
+            <input type="hidden" name="action" value="restore" />
+            <label class="field"><span class="label">{t("history.reason")}</span><input class="input" name="reason" required maxlength="200" /></label>
+            <div><button class="btn btn-quiet" type="submit">{t("history.restore")}</button></div>
+        </form>
+    )}
+</Base>

@@ -16,9 +16,20 @@ Read [`CONTRIBUTING.md`](../CONTRIBUTING.md) first for DCO sign-off and licences
 ## Suggesting a change to the words
 
 The word data lives in a SQLite database, not in this repository, so it cannot be changed through
-a pull request. Until the website has accounts and an editing form, suggest additions and
-corrections by opening a GitHub issue: name the word, say what is wrong or missing, and give the
-source. A maintainer applies accepted changes.
+a pull request. Change it on the website instead:
+
+1. Register and verify your email.
+2. Open a word and choose **Edit**, or add a word from **My contributions**.
+3. Give every item a source. Choose `shobdayon` for your own writing. Origins (etymologies) and
+   examples marked quoted or adapted need a published source other than `shobdayon`; never invent
+   them.
+4. Write a short summary and send it. The validator checks the word first and shows errors next to
+   the fields.
+
+A contributor's change waits for a maintainer, who approves it (perhaps after fixing it) or turns it
+down with a note; you can then fix it and send it again. Follow it, and talk with the reviewer, on
+its proposal page. Trusted contributors' changes go live at once. Every change is kept in the word's
+public history with its author, and can be reverted.
 
 Changes to `data/sources/sources.json` (the source registry) and to code still go through pull
 requests. Sign off every commit (`git commit -s`) and run `bun run check` first.

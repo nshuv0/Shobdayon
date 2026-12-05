@@ -2,6 +2,7 @@
 import { listAudit } from "../../../../src/auth/audit";
 import { can, ROLES, STATUSES } from "../../../../src/auth/permissions";
 import { userCounts } from "../../../../src/auth/users";
+import { queueCounts } from "../../../../src/edit/proposals";
 import Admin from "../../layouts/Admin.astro";
 import { requireUser } from "../../lib/auth";
 import { db } from "../../lib/db";
@@ -13,11 +14,20 @@ if (user instanceof Response) return user;
 const manageUsers = can(user.role, "users.manage");
 const viewAudit = can(user.role, "audit.view");
 const { byRole, byStatus } = userCounts(db());
+const queue = queueCounts(db());
 const recent = viewAudit ? listAudit(db(), { limit: 15, offset: 0 }).entries : [];
 ---
 <Admin title={t("admin.nav.dashboard")} section="dashboard">
     <h1 class="title">{t("admin.nav.dashboard")}</h1>
     <div class="stat-grid">
+        <a class="stat" href="/admin/review/" style="text-decoration:none">
+            <span class="n">{num(queue.proposals)}</span>
+            <span class="k">{t("review.tab.proposals")}</span>
+        </a>
+        <a class="stat" href="/admin/review/?tab=unchecked" style="text-decoration:none">
+            <span class="n">{num(queue.unchecked)}</span>
+            <span class="k">{t("review.tab.unchecked")}</span>
+        </a>
         <a class="stat" href="/admin/text/" style="text-decoration:none">
             <span class="k">{t("admin.nav.text")}</span>
         </a>

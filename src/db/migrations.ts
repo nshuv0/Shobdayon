@@ -257,4 +257,56 @@ CREATE TABLE localizations (
 -- Finds a person's edits, and keeps deleting or checking a user from scanning the table.
 CREATE INDEX localizations_updated_by ON localizations (updated_by) WHERE updated_by IS NOT NULL;
 `,
+    // 4: editing, review and history. Versions are full copies of the canonical entry JSON and are
+    // never updated or deleted. Entry IDs are not foreign keys: removed words keep their history.
+    // A deleted account keeps its row (and its ID in versions) with deleted_at set; the status
+    // CHECK above cannot be changed without rebuilding the table.
+    `
+ALTER TABLE users ADD COLUMN deleted_at TEXT;
+
+CREATE TABLE proposals (
+    id          INTEGER PRIMARY KEY,
+    entry_id    TEXT,
+    base_n      INTEGER,
+    json        TEXT NOT NULL CHECK (json_valid(json)),
+    summary     TEXT NOT NULL,
+    author_id   INTEGER NOT NULL REFERENCES users (id),
+    status      TEXT NOT NULL CHECK (status IN ('pending', 'approved', 'rejected', 'withdrawn')),
+    warnings    INTEGER NOT NULL DEFAULT 0,
+    created_at  TEXT NOT NULL,
+    updated_at  TEXT NOT NULL,
+    reviewer_id INTEGER REFERENCES users (id),
+    reviewed_at TEXT,
+    review_note TEXT
+) STRICT;
+CREATE INDEX proposals_status ON proposals (status, created_at);
+CREATE INDEX proposals_entry ON proposals (entry_id, status);
+CREATE INDEX proposals_author ON proposals (author_id);
+-- One pending proposal per person per word.
+CREATE UNIQUE INDEX proposals_one_pending ON proposals (author_id, entry_id)
+    WHERE status = 'pending' AND entry_id IS NOT NULL;
+
+CREATE TABLE proposal_comments (
+    id          INTEGER PRIMARY KEY,
+    proposal_id INTEGER NOT NULL REFERENCES proposals (id) ON DELETE CASCADE,
+    author_id   INTEGER NOT NULL REFERENCES users (id),
+    at          TEXT NOT NULL,
+    body        TEXT NOT NULL
+) STRICT;
+CREATE INDEX proposal_comments_proposal ON proposal_comments (proposal_id);
+
+CREATE TABLE entry_versions (
+    entry_id    TEXT NOT NULL,
+    n           INTEGER NOT NULL CHECK (n >= 1),
+    json        TEXT NOT NULL CHECK (json_valid(json)),
+    at          TEXT NOT NULL,
+    author_id   INTEGER REFERENCES users (id),
+    reviewer_id INTEGER REFERENCES users (id),
+    kind        TEXT NOT NULL CHECK (kind IN ('baseline', 'edit', 'proposal', 'check', 'revert', 'import', 'remove', 'restore')),
+    reason      TEXT,
+    proposal_id INTEGER REFERENCES proposals (id),
+    PRIMARY KEY (entry_id, n)
+) STRICT, WITHOUT ROWID;
+CREATE INDEX entry_versions_author ON entry_versions (author_id) WHERE author_id IS NOT NULL;
+`,
 ];

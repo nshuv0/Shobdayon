@@ -3,6 +3,9 @@ import "@fontsource/tiro-bangla/400.css";
 import "@fontsource-variable/anek-bangla";
 import "../styles/global.css";
 import { can } from "../../../src/auth/permissions";
+import { queueCounts } from "../../../src/edit/proposals";
+import { db } from "../lib/db";
+import { num } from "../lib/text";
 
 type Props = {
     title: string;
@@ -15,6 +18,9 @@ const { title, description, current, wide = false } = Astro.props;
 const user = Astro.locals.user;
 const lang = Astro.locals.lang;
 const here = encodeURIComponent(Astro.url.pathname);
+// Reviewers see how many proposals wait for them.
+const pending =
+    user !== null && can(user.role, "changes.review") ? queueCounts(db()).proposals : null;
 const nav = [
     { key: "search", href: "/" },
     { key: "browse", href: "/browse/" },
@@ -61,6 +67,10 @@ const nav = [
                             <ul>
                                 <li><a href={`/u/${encodeURIComponent(user.username)}/`}>{t("nav.profile")}</a></li>
                                 <li><a href="/account/">{t("nav.account")}</a></li>
+                                <li><a href="/account/contributions/">{t("nav.contributions")}</a></li>
+                                {pending !== null && (
+                                    <li><a href="/admin/review/">{t("nav.review", { count: num(pending) })}</a></li>
+                                )}
                                 {can(user.role, "admin.portal") && <li><a href="/admin/">{t("nav.admin")}</a></li>}
                                 <li>
                                     <form method="post" action="/logout/">

@@ -1,0 +1,20 @@
+---
+import type { Finding } from "../../../../src/validation/types";
+import Field from "./Field.astro";
+
+/** One citation: a source from the registry and where in it. */
+type Props = {
+    fields: Map<string, string> | null;
+    prefix: string;
+    errors: Map<string, Finding[]>;
+    sources: readonly { value: string; label: string }[];
+};
+const { fields, prefix, errors, sources } = Astro.props;
+---
+<div class="ed-item ed-cite">
+    <Field fields={fields} prefix={prefix} field="source" label="fields.source" kind="select" options={sources} errors={errors} />
+    <Field fields={fields} prefix={prefix} field="ref" label="fields.ref" errors={errors} />
+    <Field fields={fields} prefix={prefix} field="url" label="fields.url" inputType="url" errors={errors} lang="en" />
+    <Field fields={fields} prefix={prefix} field="note" label="fields.note" errors={errors} />
+    <button type="button" class="ed-btn" data-act="remove" title={t("editor.remove")} aria-label={t("editor.remove")}>×</button>
+</div>

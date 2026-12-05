@@ -1,0 +1,116 @@
+---
+import { isChanged, listProposals, unchecked } from "../../../../../src/edit/proposals";
+import Admin from "../../../layouts/Admin.astro";
+import { requireUser } from "../../../lib/auth";
+import { slugOf } from "../../../lib/data";
+import { db, letters } from "../../../lib/db";
+import { pageParam } from "../../../lib/edit";
+import { shortTime } from "../../../lib/labels";
+import { num } from "../../../lib/text";
+
+const user = requireUser(Astro, "changes.review");
+if (user instanceof Response) return user;
+
+const PAGE = 50;
+const params = Astro.url.searchParams;
+const tab = params.get("tab") === "unchecked" ? "unchecked" : "proposals";
+const page = pageParam(Astro.url);
+const offset = (page - 1) * PAGE;
+const letter = params.get("letter") ?? "";
+const withProposal = params.get("with") === "1";
+const proposals =
+    tab === "proposals"
+        ? listProposals(db(), { status: "pending", limit: PAGE, offset })
+        : { proposals: [], total: 0 };
+const opts: Parameters<typeof unchecked>[1] = { limit: PAGE, offset, withProposal };
+if (letter !== "") opts.letter = letter;
+const words = tab === "unchecked" ? unchecked(db(), opts) : { rows: [], total: 0 };
+const total = tab === "proposals" ? proposals.total : words.total;
+const pageUrl = (p: number) => {
+    const u = new URLSearchParams(params);
+    u.set("page", String(p));
+    return `?${u}`;
+};
+---
+<Admin title={t("admin.nav.review")} section="review">
+    <h1 class="title">{t("admin.nav.review")}</h1>
+    <nav class="tabs">
+        <a class="tab" href="?tab=proposals" aria-current={tab === "proposals" ? "page" : undefined}>{t("review.tab.proposals")}</a>
+        <a class="tab" href="?tab=unchecked" aria-current={tab === "unchecked" ? "page" : undefined}>{t("review.tab.unchecked")}</a>
+    </nav>
+    {tab === "proposals" ? (
+        <>
+            <p class="search-hint">{t("admin.total", { count: num(total) })}</p>
+            <div class="table-wrap">
+                <table class="table">
+                    <thead>
+                        <tr>
+                            <th>{t("review.word")}</th>
+                            <th>{t("review.author")}</th>
+                            <th>{t("editor.summary")}</th>
+                            <th>{t("review.warnings")}</th>
+                            <th>{t("review.created")}</th>
+                        </tr>
+                    </thead>
+                    <tbody>
+                        {proposals.proposals.map((p) => (
+                            <tr>
+                                <td lang="bn">
+                                    <a href={`/proposals/${p.id}/`}>{p.entry.lemma}</a>
+                                    {p.entryId === null && <span class="badge-draft">{t("review.newWord")}</span>}
+                                    {isChanged(db(), p) && <span class="badge-draft">{t("review.changedSince")}</span>}
+                                </td>
+                                <td>{p.authorName ?? t("history.deletedUser")}</td>
+                                <td>{p.summary}</td>
+                                <td>{num(p.warnings)}</td>
+                                <td>{shortTime(p.createdAt)}</td>
+                            </tr>
+                        ))}
+                    </tbody>
+                </table>
+            </div>
+        </>
+    ) : (
+        <>
+            <form class="filters" method="get">
+                <input type="hidden" name="tab" value="unchecked" />
+                <div class="field">
+                    <label for="letter">{t("review.letter")}</label>
+                    <select class="select" id="letter" name="letter" lang="bn">
+                        <option value="">–</option>
+                        {letters().map((l) => <option value={l.letter} selected={l.letter === letter}>{l.letter}</option>)}
+                    </select>
+                </div>
+                <label class="check"><input type="checkbox" name="with" value="1" checked={withProposal} /> {t("review.withProposal")}</label>
+                <button class="btn btn-quiet" type="submit">{t("admin.filter")}</button>
+            </form>
+            <p class="search-hint">{t("admin.total", { count: num(total) })}</p>
+            <div class="table-wrap">
+                <table class="table">
+                    <thead>
+                        <tr>
+                            <th>{t("review.word")}</th>
+                            <th>{t("fields.review")}</th>
+                            <th>{t("review.pending")}</th>
+                            <th></th>
+                        </tr>
+                    </thead>
+                    <tbody>
+                        {words.rows.map((w) => (
+                            <tr>
+                                <td lang="bn"><a href={`/word/${slugOf(w.id)}/`}>{w.lemma}</a></td>
+                                <td>{t(`review.status.${w.status}`)}</td>
+                                <td>{w.proposals > 0 ? <a href={`/word/${slugOf(w.id)}/history/#proposals`}>{num(w.proposals)}</a> : num(0)}</td>
+                                <td><a href={`/word/${slugOf(w.id)}/edit/`}>{t("review.check")}</a></td>
+                            </tr>
+                        ))}
+                    </tbody>
+                </table>
+            </div>
+        </>
+    )}
+    <p class="pager">
+        {page > 1 && <a href={pageUrl(page - 1)}>{t("admin.previous")}</a>}
+        {page * PAGE < total && <a href={pageUrl(page + 1)}>{t("admin.next")}</a>}
+    </p>
+</Admin>

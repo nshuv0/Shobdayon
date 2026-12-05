@@ -1,6 +1,6 @@
 {
     "about": {
-        "contribute": "Adding and correcting words on this site is coming soon. For now, to report a mistake or suggest a word, open an issue on GitHub and give your source. Code contributions are welcome as pull requests.",
+        "contribute": "Anyone who registers and verifies their email can add or correct words. Give a source for everything; an editor checks the change before it goes live, and every word's full history is open to all. Code contributions are welcome as pull requests on GitHub.",
         "contributeHeading": "Contribute",
         "heading": "About Shobdayon",
         "intro": "Shobdayon is an open, community-built Bangla dictionary: meanings, English meanings, pronunciation, origins, synonyms and antonyms. Sections for regional dialects and old manuscripts are planned.",
@@ -11,6 +11,9 @@
     },
     "account": {
         "currentPassword": "Current password",
+        "delete": "Delete account",
+        "deleteWarning": "Your email, password and profile will be erased and your pending proposals withdrawn. The words and versions you wrote stay (they are published under CC BY-SA) and will show “deleted user” as their author. This cannot be undone.",
+        "deleted": "Your account has been deleted.",
         "heading": "Your account",
         "linkSent": "We've sent a new verification link.",
         "notVerified": "Not verified",
@@ -37,6 +40,7 @@
         "nav": {
             "audit": "Audit log",
             "dashboard": "Dashboard",
+            "review": "Review",
             "text": "Interface text",
             "users": "Users"
         },
@@ -82,6 +86,7 @@
             "all": "All users",
             "changeRole": "Change role",
             "changeStatus": "Change status",
+            "deleted": "This person deleted their account ({time}).",
             "lastLogin": "Last sign-in",
             "newRole": "New role",
             "newStatus": "New status",
@@ -94,12 +99,22 @@
         }
     },
     "audit": {
+        "entry": {
+            "remove": "Word removed",
+            "restore": "Word restored",
+            "revert": "Word reverted"
+        },
+        "proposal": {
+            "approve": "Proposal approved",
+            "reject": "Proposal rejected"
+        },
         "text": {
             "change": "Changed text",
             "import": "Imported text"
         },
         "user": {
             "block": "Blocked",
+            "delete": "Account deleted",
             "login": "Signed in",
             "login_failed": "Failed sign-in",
             "logout": "Signed out",
@@ -116,6 +131,18 @@
         "count": "{count} words",
         "heading": "Browse by letter"
     },
+    "compare": {
+        "after": "After",
+        "before": "Before",
+        "field": "Field",
+        "none": "No differences."
+    },
+    "contributions": {
+        "live": "see the word",
+        "none": "Nothing yet.",
+        "published": "Published contributions",
+        "updated": "Last change"
+    },
     "download": {
         "entries": "{count} entries",
         "format": "Format: see the JSON Schema in the repository's schema/ folder.",
@@ -125,6 +152,64 @@
         "licenceHeading": "Licence",
         "sourcesFile": "sources and licences",
         "sourcesIntro": "Every meaning records its source. The sources are:"
+    },
+    "editor": {
+        "addEtymology": "Add an origin",
+        "addExample": "Add an example",
+        "addForm": "Add a form",
+        "addPronunciation": "Add a pronunciation",
+        "addRelation": "Add a related word",
+        "addSense": "Add a meaning",
+        "addSource": "Add a source",
+        "approve": "Approve",
+        "backToWord": "Back to the word",
+        "checked": "The whole word is checked",
+        "editTitle": "Edit: {lemma}",
+        "etymologies": "Origins",
+        "examples": "Examples",
+        "findings": "Not saved: {errors} errors and {warnings} warnings. Fix the errors.",
+        "forms": "Other forms",
+        "headword": "Headword",
+        "hint": {
+            "citations": "Give a source for everything. For your own writing, choose Shobdayon as the source.",
+            "comma": "Separate with commas.",
+            "editorialNote": "A note for editors.",
+            "etymology": "An origin needs a published source other than Shobdayon.",
+            "homograph": "Number for different words with the same spelling; otherwise empty.",
+            "lines": "One per line.",
+            "propose": "Your change goes live once a reviewer approves it.",
+            "publish": "Your change goes live at once and is kept in the history.",
+            "quoted": "A quoted or adapted example needs a source other than Shobdayon.",
+            "region": "For example dhaka; leave empty for the standard pronunciation.",
+            "summary": "What you changed, in a few words.",
+            "target": "Type the word, or an entry ID such as bn:000123."
+        },
+        "moveDown": "Move down",
+        "moveUp": "Move up",
+        "newTitle": "Add a new word",
+        "openProposal": "Proposal page",
+        "pronunciations": "Pronunciations",
+        "propose": "Send for review",
+        "publish": "Publish",
+        "readOnly": "cannot be changed here",
+        "rejectedNotice": "This proposal was turned down. Read the reviewer's note, fix it and send it again.",
+        "remove": "Remove",
+        "result": {
+            "changed": "The word changed after this proposal started. Merge the newer changes, then confirm and approve.",
+            "decided": "This proposal has already been decided.",
+            "forbidden": "You are not allowed to do this.",
+            "invalid": "The proposal has errors; fix them in the editor.",
+            "limit": "You have 20 proposals waiting for review. Send more once some are decided.",
+            "not-found": "The word or proposal was not found.",
+            "not-pending": "This proposal is no longer pending.",
+            "removed": "The word has been removed.",
+            "stale": "Someone changed this word after you started editing. See the change in the history, then open the editor again.",
+            "summary": "Write a summary of the change (up to 200 characters).",
+            "unverified": "Verify your email first."
+        },
+        "senses": "Meanings",
+        "summary": "Summary of the change",
+        "verifyFirst": "Verify your email before adding or editing words."
     },
     "errors": {
         "blocked": "This account is blocked.",
@@ -158,6 +243,11 @@
             "taken": "That username is taken."
         },
         "wrong-password": "The current password is wrong."
+    },
+    "exampleOrigins": {
+        "adapted": "Adapted",
+        "original": "Own writing",
+        "quoted": "Quoted"
     },
     "features": {
         "ablative": "ablative",
@@ -195,6 +285,75 @@
         "verbal-noun": "verbal noun",
         "vocative": "vocative"
     },
+    "fields": {
+        "audio": "Audio",
+        "author": "Author",
+        "caption_bn": "Caption",
+        "definition_bn": "Bangla definition",
+        "definition_en": "English definition",
+        "editorial_note": "Editorial note",
+        "etymology": "Origin",
+        "example": "Example",
+        "features": "Grammatical features",
+        "file": "File",
+        "form": "Form",
+        "glosses_en": "English meanings",
+        "homograph": "Homograph number",
+        "image": "Image",
+        "ipa": "IPA",
+        "labels": "Labels",
+        "lemma": "Headword",
+        "license": "Licence",
+        "note": "Note",
+        "order": "Order",
+        "origin": "Kind of example",
+        "original_url": "Original URL",
+        "part_of_speech": "Part of speech",
+        "phonetic_bn": "Pronunciation in Bangla letters",
+        "pronunciation": "Pronunciation",
+        "ref": "Page or section",
+        "region": "Region",
+        "relations": "Related words",
+        "review": "Review status",
+        "sense": "Meaning",
+        "source": "Source",
+        "sources": "Sources",
+        "target": "Related word",
+        "text": "Spelling",
+        "text_bn": "Bangla text",
+        "text_en": "English text",
+        "translation_en": "English translation",
+        "type": "Type",
+        "url": "Web address"
+    },
+    "findings": {
+        "audio-missing": "Audio file missing",
+        "audio-path": "Audio file path is wrong",
+        "child-id-scope": "ID does not belong to this word",
+        "duplicate-id": "Duplicate ID",
+        "duplicate-lemma": "Another word has the same spelling",
+        "empty-meaning": "Empty meaning: give a definition or an English meaning",
+        "example-citation": "A quoted or adapted example needs a source other than Shobdayon",
+        "image-license": "The image licence is not compatible",
+        "image-missing": "Image file missing",
+        "image-path": "Image file path is wrong",
+        "json-parse": "Could not read the JSON",
+        "lemma-script": "Headword uses a non-Bengali script",
+        "missing-provenance": "No source given",
+        "no-senses": "At least one meaning is needed",
+        "not-nfc": "Text is not in Unicode NFC form",
+        "possible-duplicate": "Possibly the same word twice",
+        "relation-self": "A word cannot be related to itself",
+        "relation-target": "The related word was not found",
+        "restricted-source": "The source's licence is unclear or restricted",
+        "review-incomplete": "Review details are incomplete",
+        "schema": "Not in the expected shape",
+        "unicode-invalid": "Invalid Unicode character",
+        "unicode-suspicious": "Suspicious character",
+        "unknown-label": "Unknown label",
+        "unknown-source": "Unknown source",
+        "unresolved-relation": "The related word is not in the dictionary yet"
+    },
     "footer": {
         "text": "Shobdayon is an open, community-built Bangla dictionary. Word data is CC BY-SA 4.0; code is MIT."
     },
@@ -214,6 +373,50 @@
         "password2": "Repeat password",
         "passwordHint": "At least 10 characters",
         "username": "Username"
+    },
+    "formTypes": {
+        "abbreviation": "Abbreviation",
+        "alternative": "Alternative form",
+        "historical": "Historical form",
+        "inflection": "Inflection",
+        "spelling_variant": "Spelling variant"
+    },
+    "history": {
+        "all": "Full history",
+        "compare": "Comparing versions {a} and {b}",
+        "compareWith": "Compare with",
+        "deletedUser": "deleted user",
+        "kind": {
+            "baseline": "Before the first edit",
+            "check": "Checked",
+            "edit": "Edit",
+            "import": "Import",
+            "proposal": "Approved proposal",
+            "remove": "Removed",
+            "restore": "Restored",
+            "revert": "Reverted"
+        },
+        "kindLabel": "What happened",
+        "none": "Nobody has changed this word since it was imported.",
+        "proposal": "Proposal",
+        "reason": "Reason",
+        "remove": "Remove the word",
+        "removeHint": "The word leaves the dictionary but stays in its history and can be restored. Its pending proposals are withdrawn.",
+        "removedWord": "This word has been removed.",
+        "restore": "Restore the word",
+        "result": {
+            "forbidden": "You are not allowed to do this.",
+            "not-found": "The word or version was not found.",
+            "reason": "Give a reason.",
+            "stale": "The word changed in the meantime. Open the page again."
+        },
+        "revert": "Revert to this version",
+        "reviewer": "Reviewer",
+        "show": "Show",
+        "time": "Time",
+        "title": "History: {lemma}",
+        "version": "Version",
+        "versionTitle": "{lemma}: version {n}"
     },
     "home": {
         "description": "Open, community-built Bangla dictionary.",
@@ -270,11 +473,13 @@
         "account": "Account",
         "admin": "Admin",
         "browse": "Browse",
+        "contributions": "My contributions",
         "download": "Download",
         "language": "Interface language",
         "main": "Main",
         "otherLanguage": "বাংলা",
         "profile": "Profile",
+        "review": "Review queue ({count})",
         "search": "Search",
         "signIn": "Sign in",
         "signOut": "Sign out",
@@ -306,9 +511,37 @@
         "verb": "verb"
     },
     "profile": {
+        "contributions": "Published contributions ({count})",
         "joined": "Joined",
-        "role": "Role",
-        "soon": "This person's contributions will be listed here soon."
+        "role": "Role"
+    },
+    "proposal": {
+        "addComment": "Write a comment",
+        "changedNote": "The word changed after this proposal started. Below is the proposal compared with the word as it is now; merge the newer changes in the editor before approving.",
+        "changes": "Proposed changes",
+        "comments": "Comments",
+        "edit": "Edit the proposal",
+        "editAndResubmit": "Fix and send again",
+        "editBeforeApproving": "Edit before approving",
+        "noComments": "No comments yet.",
+        "reject": "Turn down",
+        "rejectNote": "Why (the author will see this)",
+        "result": {
+            "comment": "The comment was not sent. It cannot be empty, and your email must be verified.",
+            "failed": "That did not work. Open the page again.",
+            "noteNeeded": "Say why you are turning it down."
+        },
+        "reviewed": "Decided by",
+        "send": "Send",
+        "status": "Status",
+        "statuses": {
+            "approved": "Approved",
+            "pending": "Pending",
+            "rejected": "Turned down",
+            "withdrawn": "Withdrawn"
+        },
+        "title": "Proposal {id}",
+        "withdraw": "Withdraw the proposal"
     },
     "regions": {
         "dhaka": "Dhaka",
@@ -322,11 +555,42 @@
         "title": "Register",
         "usernameHint": "Bangla or Latin letters, digits, _ or -"
     },
+    "relationTypes": {
+        "antonym": "Antonym",
+        "derived_from": "Derived from",
+        "derived_term": "Derived term",
+        "related": "Related",
+        "synonym": "Synonym"
+    },
     "reset": {
         "heading": "Choose a new password",
         "hint": "At least 10 characters. You'll be signed out everywhere.",
         "newLink": "Ask for a new link",
         "title": "New password"
+    },
+    "review": {
+        "author": "Author",
+        "changedSince": "changed since",
+        "check": "Check",
+        "confirmChanged": "I merged the newer changes",
+        "created": "Sent",
+        "letter": "First letter",
+        "newWord": "new word",
+        "note": "Reviewer's note",
+        "pending": "Pending proposals",
+        "status": {
+            "approved": "Checked",
+            "draft": "Draft",
+            "rejected": "Rejected",
+            "review": "Waiting for review"
+        },
+        "tab": {
+            "proposals": "Proposals",
+            "unchecked": "Unchecked words"
+        },
+        "warnings": "Warnings",
+        "withProposal": "Only words with a pending proposal",
+        "word": "Word"
     },
     "roles": {
         "admin": "Admin",
@@ -368,8 +632,11 @@
     "word": {
         "antonyms": "Antonyms",
         "description": "{lemma}: meaning, pronunciation and origin",
+        "edit": "Edit",
         "forms": "Forms",
+        "history": "History",
         "origin": "Origin",
+        "removed": "This word was removed from the dictionary ({time}).",
         "showForms": "Show all {count} forms",
         "sources": "Sources",
         "synonyms": "Synonyms",

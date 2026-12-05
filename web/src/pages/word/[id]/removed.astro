@@ -1,0 +1,20 @@
+---
+import { currentVersion, getVersion } from "../../../../../src/edit/history";
+import { isRemoved } from "../../../../../src/edit/words";
+import Base from "../../../layouts/Base.astro";
+import { idOfSlug, slugOf } from "../../../lib/data";
+import { db } from "../../../lib/db";
+import { shortTime } from "../../../lib/labels";
+
+// Shown in place of a removed word's page (the word page rewrites here).
+const id = idOfSlug(Astro.params["id"] ?? "");
+if (id === null || !isRemoved(db(), id)) return Astro.rewrite("/404/");
+const last = getVersion(db(), id, currentVersion(db(), id));
+Astro.response.status = 410;
+---
+<Base title={`${last?.entry.lemma ?? id}: ${t("site.name")}`}>
+    <h1 class="headword" lang="bn">{last?.entry.lemma}</h1>
+    <p class="notice">{t("word.removed", { time: shortTime(last?.at ?? null) })}</p>
+    {last?.reason !== null && last?.reason !== undefined && <p>{t("history.reason")}: {last.reason}</p>}
+    <p><a href={`/word/${slugOf(id)}/history/`}>{t("word.history")}</a></p>
+</Base>

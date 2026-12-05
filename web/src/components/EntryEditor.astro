@@ -1,0 +1,139 @@
+---
+import { type EditorOptions, type EditorView, findingsByField, indices } from "../lib/edit";
+import Citations from "./editor/Citations.astro";
+import CiteRow from "./editor/CiteRow.astro";
+import EtymologyItem from "./editor/EtymologyItem.astro";
+import ExampleItem from "./editor/ExampleItem.astro";
+import Field from "./editor/Field.astro";
+import FormItem from "./editor/FormItem.astro";
+import PronunciationItem from "./editor/PronunciationItem.astro";
+import RelationItem from "./editor/RelationItem.astro";
+import SenseItem from "./editor/SenseItem.astro";
+
+/** The word editor form. Repeating parts are added, moved and removed by `scripts/editor.ts`. */
+type Props = { view: EditorView; opts: EditorOptions };
+const { view, opts } = Astro.props;
+const fields = view.fields;
+const errors = findingsByField(view.findings);
+const top = { fields, prefix: "", errors };
+const imagesOf = new Map((view.live?.senses ?? []).map((s) => [s.id, s.images]));
+const audioOf = new Map((view.live?.pronunciations ?? []).map((p) => [p.id, p.audio]));
+const lists = {
+    senses: indices(fields, "senses"),
+    forms: indices(fields, "forms"),
+    pronunciations: indices(fields, "pronunciations"),
+    etymologies: indices(fields, "etymologies"),
+};
+const errorCount = view.findings.filter((f) => f.severity === "error").length;
+const submit = { publish: "editor.publish", propose: "editor.propose", approve: "editor.approve" }[
+    view.mode
+];
+---
+<form class="form editor" method="post" id="entry-editor">
+    {view.notice !== null && <p class="notice" role="status">{t(view.notice)}</p>}
+    {view.findings.length > 0 && (
+        <div class="errors" role="alert">
+            <p>{t("editor.findings", { errors: String(errorCount), warnings: String(view.findings.length - errorCount) })}</p>
+            <ul>
+                {view.findings.map((f) => (
+                    <li>
+                        {t(`findings.${f.code}`)}{f.path !== "" && <> (<code>{f.path}</code>)</>}
+                        <span class="search-hint" lang="en">: {f.message}</span>
+                    </li>
+                ))}
+            </ul>
+        </div>
+    )}
+    <input type="hidden" name="baseN" value={String(view.baseN)} />
+
+    <fieldset class="ed-section">
+        <legend>{t("editor.headword")}</legend>
+        <Field {...top} field="lemma" label="fields.lemma" lang="bn" required />
+        <Field {...top} field="homograph" label="fields.homograph" inputType="number" hint="editor.hint.homograph" />
+        <Citations {...top} sources={opts.sources} />
+        <p class="hint">{t("editor.hint.citations")}</p>
+    </fieldset>
+
+    <fieldset class="ed-section ed-list" data-list="senses">
+        <legend>{t("editor.senses")}</legend>
+        <div class="ed-items">
+            {lists.senses.map((i) => {
+                const prefix = `senses[${i}]`;
+                return <SenseItem {...top} prefix={prefix} opts={opts} images={imagesOf.get(fields.get(`${prefix}[id]`) ?? "") ?? []} />;
+            })}
+        </div>
+        <button type="button" class="ed-add" data-add="sense">{t("editor.addSense")}</button>
+    </fieldset>
+
+    <fieldset class="ed-section ed-list" data-list="forms">
+        <legend>{t("editor.forms")}</legend>
+        <div class="ed-items">
+            {lists.forms.map((i) => <FormItem {...top} prefix={`forms[${i}]`} opts={opts} />)}
+        </div>
+        <button type="button" class="ed-add" data-add="form">{t("editor.addForm")}</button>
+    </fieldset>
+
+    <fieldset class="ed-section ed-list" data-list="pronunciations">
+        <legend>{t("editor.pronunciations")}</legend>
+        <div class="ed-items">
+            {lists.pronunciations.map((i) => {
+                const prefix = `pronunciations[${i}]`;
+                return <PronunciationItem {...top} prefix={prefix} opts={opts} audio={audioOf.get(fields.get(`${prefix}[id]`) ?? "") ?? null} />;
+            })}
+        </div>
+        <button type="button" class="ed-add" data-add="pronunciation">{t("editor.addPronunciation")}</button>
+    </fieldset>
+
+    <fieldset class="ed-section ed-list" data-list="etymologies">
+        <legend>{t("editor.etymologies")}</legend>
+        <div class="ed-items">
+            {lists.etymologies.map((i) => <EtymologyItem {...top} prefix={`etymologies[${i}]`} opts={opts} />)}
+        </div>
+        <button type="button" class="ed-add" data-add="etymology">{t("editor.addEtymology")}</button>
+    </fieldset>
+
+    {view.canNote && (
+        <fieldset class="ed-section">
+            <legend>{t("fields.editorial_note")}</legend>
+            <Field {...top} field="editorial_note" label="fields.editorial_note" kind="textarea" hint="editor.hint.editorialNote" />
+        </fieldset>
+    )}
+
+    <fieldset class="ed-section">
+        <legend>{t(submit)}</legend>
+        {view.mode === "approve" ? (
+            <label class="field">
+                <span class="label">{t("review.note")}</span>
+                <input class="input" name="note" maxlength="500" />
+            </label>
+        ) : (
+            <label class="field">
+                <span class="label">{t("editor.summary")}</span>
+                <input class="input" name="summary" value={view.summary} required maxlength="200" />
+                <span class="hint">{t("editor.hint.summary")}</span>
+            </label>
+        )}
+        {view.canCheck && (
+            <label class="check"><input type="checkbox" name="checked" value="1" /> {t("editor.checked")}</label>
+        )}
+        {view.mode === "approve" && view.changed && (
+            <label class="check"><input type="checkbox" name="confirmChanged" value="1" /> {t("review.confirmChanged")}</label>
+        )}
+        <p class="hint">{t(view.mode === "propose" ? "editor.hint.propose" : "editor.hint.publish")}</p>
+        <div><button class="btn" type="submit">{t(submit)}</button></div>
+    </fieldset>
+
+    <template id="tpl-sense"><SenseItem fields={null} prefix="" errors={errors} opts={opts} /></template>
+    <template id="tpl-example"><ExampleItem fields={null} prefix="" errors={errors} opts={opts} /></template>
+    <template id="tpl-relation"><RelationItem fields={null} prefix="" errors={errors} opts={opts} /></template>
+    <template id="tpl-form"><FormItem fields={null} prefix="" errors={errors} opts={opts} /></template>
+    <template id="tpl-pronunciation"><PronunciationItem fields={null} prefix="" errors={errors} opts={opts} /></template>
+    <template id="tpl-etymology"><EtymologyItem fields={null} prefix="" errors={errors} opts={opts} /></template>
+    <template id="tpl-cite"><CiteRow fields={null} prefix="" errors={errors} sources={opts.sources} /></template>
+</form>
+<script>
+    import { setUpEditor } from "../scripts/editor";
+
+    const form = document.getElementById("entry-editor");
+    if (form instanceof HTMLFormElement) setUpEditor(form);
+</script>

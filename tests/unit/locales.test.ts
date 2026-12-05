@@ -4,8 +4,16 @@ import { join } from "node:path";
 import { Glob } from "bun";
 import { AUDIT_ACTIONS } from "../../src/auth/audit";
 import { ROLES, STATUSES } from "../../src/auth/permissions";
-import { PARTS_OF_SPEECH } from "../../src/schema/vocab";
+import { PROPOSAL_STATUSES, VERSION_KINDS } from "../../src/edit/types";
+import {
+    EXAMPLE_ORIGINS,
+    FORM_TYPES,
+    PARTS_OF_SPEECH,
+    RELATION_TYPES,
+    REVIEW_STATUSES,
+} from "../../src/schema/vocab";
 import { placeholders } from "../../src/text/i18n";
+import { FINDING_CODES } from "../../src/validation/types";
 
 // The committed interface text files are the exported copy of the database's text; they must stay
 // complete, because a new database is filled from them.
@@ -34,6 +42,34 @@ const MESSAGE_CODES = [
     "not-found",
     "until.invalid",
     "reason.missing",
+];
+
+/** Field names shown by key: the comparison's (`src/edit/compare.ts`) and the editor's labels. */
+const FIELDS = [
+    ...["lemma", "homograph", "review", "editorial_note", "sources", "order"],
+    ...["sense", "example", "image", "form", "pronunciation", "etymology"],
+    ...["part_of_speech", "definition_bn", "definition_en", "glosses_en", "labels", "relations"],
+    ...["text_bn", "translation_en", "origin", "caption_bn", "author", "license"],
+    ...["original_url", "file", "text", "type", "features", "ipa", "phonetic_bn", "region"],
+    ...["audio", "text_en", "target", "source", "ref", "url", "note"],
+];
+/** Result codes of the editor (`src/edit/`), shown as `editor.result.<code>`. */
+const EDIT_RESULTS = [
+    ...["limit", "decided", "unverified", "summary", "not-found", "stale", "forbidden"],
+    ...["changed", "invalid", "not-pending", "removed"],
+];
+/** Keys passed to components or chosen in code rather than written in a `t()` call. */
+const INDIRECT_KEYS = [
+    ...["publish", "propose", "approve", "rejectedNotice"].map((k) => `editor.${k}`),
+    ...["quoted", "etymology", "target", "comma", "lines", "region", "homograph"].map(
+        (k) => `editor.hint.${k}`,
+    ),
+    ...["editorialNote", "propose", "publish", "citations", "summary"].map(
+        (k) => `editor.hint.${k}`,
+    ),
+    ...["comment", "failed", "noteNeeded"].map((k) => `proposal.result.${k}`),
+    "proposal.edit",
+    "proposal.editBeforeApproving",
 ];
 
 const texts = Object.fromEntries(LANGS.map((l) => [l, flatten(readJson(l))])) as Record<
@@ -75,6 +111,17 @@ describe("locales/*.json", () => {
             ...STATUSES.map((s) => `statuses.${s}`),
             ...AUDIT_ACTIONS.map((a) => `audit.${a}`),
             ...PARTS_OF_SPEECH.map((p) => `pos.${p}`),
+            ...FORM_TYPES.map((f) => `formTypes.${f}`),
+            ...RELATION_TYPES.map((r) => `relationTypes.${r}`),
+            ...EXAMPLE_ORIGINS.map((o) => `exampleOrigins.${o}`),
+            ...REVIEW_STATUSES.map((r) => `review.status.${r}`),
+            ...VERSION_KINDS.map((k) => `history.kind.${k}`),
+            ...PROPOSAL_STATUSES.map((st) => `proposal.statuses.${st}`),
+            ...FINDING_CODES.map((c) => `findings.${c}`),
+            ...FIELDS.map((f) => `fields.${f}`),
+            ...EDIT_RESULTS.map((c) => `editor.result.${c}`),
+            ...["forbidden", "stale", "reason", "not-found"].map((c) => `history.result.${c}`),
+            ...INDIRECT_KEYS,
             ...MESSAGE_CODES.map((c) => `errors.${c}`),
             ...["not-object", "not-text", "blank"].map((p) => `admin.text.problem.${p}`),
             ...["unknown-key", "blank", "placeholders", "stale"].map(

@@ -45,10 +45,12 @@ const manageable = canManageUser(actor, person);
 const grantable = ROLES.filter((r) => canManageUser(actor, person, r) === null);
 const history = listAudit(db(), { userId: person.id, limit: 30, offset: 0 }).entries;
 const tomorrow = new Date(Date.now() + 86_400_000).toISOString().slice(0, 10);
+const displayName = person.deletedAt === null ? person.username : t("history.deletedUser");
 ---
-<Admin title={person.username} section="users">
+<Admin title={displayName} section="users">
     <p class="search-hint"><a href="/admin/users/">{t("admin.users.all")}</a></p>
-    <h1 class="title">{person.username}</h1>
+    <h1 class="title">{displayName}</h1>
+    {person.deletedAt !== null && <p class="notice">{t("admin.users.deleted", { time: shortTime(person.deletedAt) })}</p>}
     <dl class="facts">
         <dt>{t("form.email")}</dt>
         <dd>{person.email} {person.emailVerifiedAt === null ? <span class="badge-draft">{t("account.notVerified")}</span> : null}</dd>

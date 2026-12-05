@@ -6,8 +6,10 @@ import { num } from "../lib/text";
 
 const total = entryTotal();
 const featured = wordOfTheDay();
+const deleted = Astro.url.searchParams.get("deleted") === "1";
 ---
 <Base title={t("home.title")} description={t("home.description")} current="search">
+    {deleted && <p class="notice" role="status">{t("account.deleted")}</p>}
     <p class="home-intro">{t("home.intro", { count: num(total) })}</p>
     <Search />
     {

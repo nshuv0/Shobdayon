@@ -2,9 +2,10 @@ import { afterEach, describe, expect, test } from "bun:test";
 import { readFileSync } from "node:fs";
 import { join } from "node:path";
 import { runImport } from "../../src/cli/commands/import";
-import { entryCount } from "../../src/db/entries";
+import { entryCount, readEntry } from "../../src/db/entries";
 import { loadIdMap } from "../../src/db/id-maps";
 import { openDatabase } from "../../src/db/open";
+import { commitChange, currentVersion, getVersion } from "../../src/edit/history";
 import type { ValidationReport } from "../../src/validation/types";
 import { validateDatabase } from "../../src/validation/validate";
 import { cleanupDatasets, dbPath, makeDataset } from "../helpers/dataset";
@@ -170,5 +171,73 @@ describe("shobdayon import (end to end)", () => {
         } finally {
             process.stderr.write = quiet;
         }
+    });
+});
+
+describe("imports and word history", () => {
+    test("an import after a human edit appends an import version and keeps the edit", async () => {
+        const data = await registered();
+        const db = dbPath(data);
+        const root = await makeDataset();
+        const opts = { data, db, root, dryRun: false };
+        const input = join(FIXTURES, "wiktionary-en.jsonl");
+        expect(await quietImport("wiktionary-en", { ...opts, input })).toBe(0);
+
+        // A person edits the first sense of মাথা.
+        const id = withDb(data, (d) => {
+            const row = d
+                .query<{ id: string }, [string]>("SELECT id FROM entries WHERE lemma = ?")
+                .get("মাথা");
+            if (row === null) throw new Error("মাথা not imported");
+            const entry = readEntry(d, row.id);
+            if (entry === null) throw new Error("missing");
+            const sense = entry.senses[0];
+            if (sense === undefined) throw new Error("no sense");
+            sense.definition_bn = "মানুষের মাথা।";
+            commitChange(d, {
+                entryId: row.id,
+                baseN: 0,
+                entry,
+                kind: "edit",
+                authorId: null,
+                reason: "human",
+            });
+            return row.id;
+        });
+
+        // The source changes the etymology of the same word.
+        const changed = readFileSync(input, "utf8")
+            .split("\n")
+            .filter((l) => l.trim() !== "")
+            .map((l) => {
+                // The fixture has a deliberately broken line; keep it as it is.
+                if (!l.includes("মাথা")) return l;
+                const record = JSON.parse(l) as { word?: string; etymology_text?: string };
+                if (record.word === "মাথা") record.etymology_text = "Changed upstream.";
+                return JSON.stringify(record);
+            })
+            .join("\n");
+        const changedFile = join(root, "changed.jsonl");
+        await Bun.write(changedFile, `${changed}\n`);
+        expect(await quietImport("wiktionary-en", { ...opts, input: changedFile })).toBe(0);
+
+        withDb(data, (d) => {
+            const entry = readEntry(d, id);
+            expect(entry?.senses[0]?.definition_bn).toBe("মানুষের মাথা।");
+            expect(entry?.etymologies.map((y) => y.text_en)).toContain("Changed upstream.");
+            expect(currentVersion(d, id)).toBe(3);
+            const last = getVersion(d, id, 3);
+            expect(last?.kind).toBe("import");
+            expect(last?.reason).toBe("import: wiktionary-en");
+            expect(last?.authorId).toBeNull();
+            expect(last?.entry).toEqual(entry ?? undefined);
+            // Words nobody edited get no history.
+            const others = d
+                .query<{ n: number }, [string]>(
+                    "SELECT count(*) AS n FROM entry_versions WHERE entry_id != ?",
+                )
+                .get(id);
+            expect(others?.n).toBe(0);
+        });
     });
 });

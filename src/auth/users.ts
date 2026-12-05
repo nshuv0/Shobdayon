@@ -13,6 +13,8 @@ export type User = {
     emailVerifiedAt: string | null;
     createdAt: string;
     lastLoginAt: string | null;
+    /** Set when the person deleted the account; it then stays blocked with its details erased. */
+    deletedAt: string | null;
 };
 
 /** Field problems on registration and password changes, as message codes. */
@@ -35,6 +37,7 @@ type UserRow = {
     email_verified_at: string | null;
     created_at: string;
     last_login_at: string | null;
+    deleted_at: string | null;
 };
 
 // Letters (Latin or Bengali), digits, `_` and `-`; 3 to 30 code points.
@@ -43,7 +46,7 @@ const EMAIL_RE = /^[^\s@]+@[^\s@]+\.[^\s@]+$/u;
 const PASSWORD_MIN = 10;
 const PASSWORD_MAX = 200;
 const COLUMNS =
-    "id, username, email, role, status, suspended_until, email_verified_at, created_at, last_login_at";
+    "id, username, email, role, status, suspended_until, email_verified_at, created_at, last_login_at, deleted_at";
 
 /** Creates an active, unverified contributor account. */
 export async function registerUser(
@@ -109,7 +112,8 @@ export async function verifyPassword(
     const row = db
         .query<{ password_hash: string }, [number]>("SELECT password_hash FROM users WHERE id = ?")
         .get(userId);
-    if (row === null) return false;
+    // A deleted account has no password hash.
+    if (row === null || row.password_hash === "") return false;
     return Bun.password.verify(password, row.password_hash);
 }
 
@@ -182,7 +186,7 @@ export function setStatus(
     ip: string | null = null,
 ): Refusal | "not-found" | null {
     const target = getUser(db, targetId);
-    if (target === null) return "not-found";
+    if (target === null || target.deletedAt !== null) return "not-found";
     const refusal =
         canManageUser(actor, target) ??
         (change.status === "active" ? null : lastSuperadminGuard(db, target, null));
@@ -209,6 +213,38 @@ export function setStatus(
             ip,
             details: { from: target.status, to: change.status, until, reason },
         });
+    })();
+    return null;
+}
+
+/**
+ * Deletes the person's own account: erases email, password and username (replaced by
+ * `deleted:<id>`, which registration cannot produce), blocks it, ends its sessions and email
+ * tokens and withdraws its pending proposals. Its versions and comments stay, by "deleted user".
+ */
+export async function deleteAccount(
+    db: Database,
+    user: User,
+    password: string,
+    now = new Date(),
+): Promise<"password" | "last-superadmin" | null> {
+    if (!(await verifyPassword(db, user.id, password))) return "password";
+    if (lastSuperadminGuard(db, user, null) !== null) return "last-superadmin";
+    const at = now.toISOString();
+    const placeholder = `deleted:${user.id}`;
+    db.transaction(() => {
+        db.query(
+            `UPDATE users SET username = ?, username_key = ?, email = '', email_key = ?,
+             password_hash = '', status = 'blocked', suspended_until = NULL, deleted_at = ?
+             WHERE id = ?`,
+        ).run(placeholder, placeholder, placeholder, at, user.id);
+        db.query("DELETE FROM sessions WHERE user_id = ?").run(user.id);
+        db.query("DELETE FROM email_tokens WHERE user_id = ?").run(user.id);
+        db.query(
+            `UPDATE proposals SET status = 'withdrawn', review_note = 'account deleted',
+             updated_at = ? WHERE author_id = ? AND status = 'pending'`,
+        ).run(at, user.id);
+        logAudit(db, { action: "user.delete", actorId: user.id, targetUserId: user.id }, now);
     })();
     return null;
 }
@@ -341,5 +377,6 @@ function toUser(r: UserRow): User {
         emailVerifiedAt: r.email_verified_at,
         createdAt: r.created_at,
         lastLoginAt: r.last_login_at,
+        deletedAt: r.deleted_at,
     };
 }

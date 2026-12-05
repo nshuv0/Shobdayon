@@ -1,0 +1,23 @@
+---
+import type { Finding } from "../../../../src/validation/types";
+import { indices } from "../../lib/edit";
+import CiteRow from "./CiteRow.astro";
+
+/** The citations of one item (or of the word when `prefix` is ""). */
+type Props = {
+    fields: Map<string, string> | null;
+    prefix: string;
+    errors: Map<string, Finding[]>;
+    sources: readonly { value: string; label: string }[];
+};
+const { fields, prefix, errors, sources } = Astro.props;
+const list = prefix === "" ? "sources" : `${prefix}[sources]`;
+const rows = fields === null ? [] : indices(fields, list);
+---
+<div class="ed-list ed-cites" data-list="sources">
+    <span class="label">{t("fields.sources")}</span>
+    <div class="ed-items">
+        {rows.map((i) => <CiteRow fields={fields} prefix={`${list}[${i}]`} errors={errors} sources={sources} />)}
+    </div>
+    <button type="button" class="ed-add" data-add="cite">{t("editor.addSource")}</button>
+</div>

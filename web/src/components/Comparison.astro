@@ -1,0 +1,31 @@
+---
+import type { FieldChange } from "../../../src/edit/compare";
+
+/** Field-level differences between two versions of a word, as a table. */
+type Props = { changes: readonly FieldChange[] };
+const { changes } = Astro.props;
+---
+{changes.length === 0 ? (
+    <p class="search-hint">{t("compare.none")}</p>
+) : (
+    <div class="table-wrap">
+        <table class="table compare">
+            <thead>
+                <tr>
+                    <th>{t("compare.field")}</th>
+                    <th>{t("compare.before")}</th>
+                    <th>{t("compare.after")}</th>
+                </tr>
+            </thead>
+            <tbody>
+                {changes.map((c) => (
+                    <tr>
+                        <td>{t(`fields.${c.field}`)} <span class="search-hint"><code>{c.path.split("/").map((p) => p.split(":").slice(2).join(":") || p).join("/")}</code></span></td>
+                        <td class="before" lang="bn">{c.before ?? "–"}</td>
+                        <td class="after" lang="bn">{c.after ?? "–"}</td>
+                    </tr>
+                ))}
+            </tbody>
+        </table>
+    </div>
+)}

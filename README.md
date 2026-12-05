@@ -26,8 +26,10 @@ download, because they are far too large for git.
 - **Accounts (backend phase 1):** registration with email verification, sign-in, password reset,
   five roles (contributor, trusted contributor, maintainer, admin, super admin) and an admin portal
   with user management and an audit log.
-- **Next:** the word editor, review queue and word history (phase 2), then site settings,
-  vocabularies and design in the admin portal (phase 3).
+- **Editing (backend phase 2):** a word editor, proposals reviewed by maintainers from one queue
+  (with comments), a public history of every word with comparison and revert, contributor
+  profiles, and account deletion.
+- **Next:** site settings, vocabularies and design in the admin portal (phase 3).
 
 ## Getting the data
 
@@ -148,7 +150,7 @@ or out-of-date schema files (`schema check`). 2 means a usage or IO failure, or 
 | `data/audio/`, `data/images/` | Media files referenced by entries |
 | `schema/` | Generated JSON Schema files; do not edit by hand |
 | `sources/` | Raw third-party downloads; gitignored |
-| `src/` | The TypeScript code: `schema`, `text`, `db`, `store`, `validation`, `import`, `cli` |
+| `src/` | The TypeScript code: `schema`, `text`, `db`, `store`, `validation`, `import`, `auth`, `edit`, `cli` |
 | `web/` | The website |
 | `Dockerfile`, `compose.yaml`, `Caddyfile` | Deployment with Docker |
 | `tests/` | Unit and integration tests, and Bengali fixtures |

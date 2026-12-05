@@ -1,0 +1,17 @@
+---
+import type { Finding } from "../../../../src/validation/types";
+
+/** Move and remove buttons for a repeating item, and the item's own findings. */
+type Props = { title: string; prefix: string; errors: Map<string, Finding[]>; tpl: boolean };
+const { title, prefix, errors, tpl } = Astro.props;
+const errs = tpl ? [] : (errors.get(prefix) ?? []);
+---
+<div class="ed-head">
+    <span class="ed-title">{t(title)}</span>
+    <span class="ed-controls">
+        <button type="button" class="ed-btn" data-act="up" title={t("editor.moveUp")} aria-label={t("editor.moveUp")}>↑</button>
+        <button type="button" class="ed-btn" data-act="down" title={t("editor.moveDown")} aria-label={t("editor.moveDown")}>↓</button>
+        <button type="button" class="ed-btn" data-act="remove" title={t("editor.remove")} aria-label={t("editor.remove")}>×</button>
+    </span>
+</div>
+{errs.map((f) => <p class="error-inline" title={f.message}>{t(`findings.${f.code}`)}</p>)}

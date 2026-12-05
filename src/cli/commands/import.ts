@@ -3,6 +3,7 @@ import { dirname, join } from "node:path";
 import { readAllEntries, writeEntry } from "../../db/entries";
 import { loadIdMap, saveIdMap } from "../../db/id-maps";
 import { syncSources } from "../../db/sources";
+import { appendVersion, currentVersion } from "../../edit/history";
 import { ADAPTERS } from "../../import/adapters";
 import { applyImport } from "../../import/apply";
 import { FETCH_PLANS } from "../../import/fetch";
@@ -81,8 +82,26 @@ export async function runImport(source: SourceId, opts: ImportOptions): Promise<
 
             const report = buildImportReport(source, result, skipped, opts.dryRun);
             if (!opts.dryRun) {
+                const at = new Date().toISOString();
                 db.transaction(() => {
-                    for (const entry of result.changed.values()) writeEntry(db, entry);
+                    for (const entry of result.changed.values()) {
+                        writeEntry(db, entry);
+                        // Words a person has edited keep a complete history; others get none.
+                        const n = currentVersion(db, entry.id);
+                        if (n > 0) {
+                            appendVersion(db, {
+                                entryId: entry.id,
+                                n: n + 1,
+                                entry,
+                                kind: "import",
+                                at,
+                                authorId: null,
+                                reviewerId: null,
+                                reason: `import: ${source}`,
+                                proposalId: null,
+                            });
+                        }
+                    }
                     saveIdMap(db, result.idMap);
                 })();
             }

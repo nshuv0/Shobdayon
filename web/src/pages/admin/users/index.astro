@@ -75,7 +75,7 @@ const pageUrl = (p: number) => {
             <tbody>
                 {users.map((u) => (
                     <tr>
-                        <td><a href={`/admin/users/${u.id}/`}>{u.username}</a></td>
+                        <td><a href={`/admin/users/${u.id}/`}>{u.deletedAt === null ? u.username : t("history.deletedUser")}</a></td>
                         <td>{u.email}{u.emailVerifiedAt === null && <span class="search-hint"> ({t("account.notVerified")})</span>}</td>
                         <td>{t(`roles.${u.role}`)}</td>
                         <td>{t(`statuses.${u.status}`)}</td>

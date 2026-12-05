@@ -1,0 +1,101 @@
+---
+import { can } from "../../../../../../src/auth/permissions";
+import { currentVersion, getVersion, listVersions } from "../../../../../../src/edit/history";
+import { listProposals } from "../../../../../../src/edit/proposals";
+import { removeWord } from "../../../../../../src/edit/words";
+import Base from "../../../../layouts/Base.astro";
+import { field } from "../../../../lib/auth";
+import { idOfSlug, slugOf } from "../../../../lib/data";
+import { db, getEntry } from "../../../../lib/db";
+import { pageParam } from "../../../../lib/edit";
+import { shortTime } from "../../../../lib/labels";
+import { num } from "../../../../lib/text";
+
+const PAGE = 50;
+const id = idOfSlug(Astro.params["id"] ?? "");
+if (id === null) return Astro.rewrite("/404/");
+const user = Astro.locals.user;
+const reviewer = user !== null && can(user.role, "changes.review");
+let notice: string | null = null;
+if (Astro.request.method === "POST") {
+    if (user === null || !reviewer) return new Response("Forbidden", { status: 403 });
+    const form = await Astro.request.formData();
+    const baseN = Number.parseInt(field(form, "baseN"), 10);
+    const r = removeWord(db(), user, id, baseN, field(form, "reason"));
+    if (r === null) return Astro.redirect(`/word/${slugOf(id)}/history/`, 303);
+    notice = `history.result.${r}`;
+}
+const live = getEntry(id);
+const n = currentVersion(db(), id);
+if (live === null && n === 0) return Astro.rewrite("/404/");
+const lemma = live?.lemma ?? getVersion(db(), id, n)?.entry.lemma ?? id;
+const page = pageParam(Astro.url);
+const { versions, total } = listVersions(db(), id, { limit: PAGE, offset: (page - 1) * PAGE });
+const proposals = reviewer
+    ? listProposals(db(), { entryId: id, status: "pending", limit: 100, offset: 0 }).proposals
+    : [];
+const person = (name: string | null, userId: number | null) =>
+    userId === null ? "–" : (name ?? t("history.deletedUser"));
+---
+<Base title={`${t("history.title", { lemma })}: ${t("site.name")}`}>
+    <h1 class="title">{t("history.title", { lemma })}</h1>
+    <p class="search-hint">
+        {live !== null ? <a href={`/word/${slugOf(id)}/`}>{t("editor.backToWord")}</a> : t("history.removedWord")}
+    </p>
+    {notice !== null && <p class="notice" role="status">{t(notice)}</p>}
+    {total === 0 ? (
+        <p class="notice">{t("history.none")}</p>
+    ) : (
+        <div class="table-wrap">
+            <table class="table">
+                <thead>
+                    <tr>
+                        <th>{t("history.version")}</th>
+                        <th>{t("history.kindLabel")}</th>
+                        <th>{t("review.author")}</th>
+                        <th>{t("history.reviewer")}</th>
+                        <th>{t("history.time")}</th>
+                        <th>{t("history.reason")}</th>
+                    </tr>
+                </thead>
+                <tbody>
+                    {versions.map((v) => (
+                        <tr>
+                            <td><a href={`/word/${slugOf(id)}/history/${v.n}/`}>{num(v.n)}</a></td>
+                            <td>{t(`history.kind.${v.kind}`)}</td>
+                            <td>{v.authorName !== null ? <a href={`/u/${encodeURIComponent(v.authorName)}/`}>{v.authorName}</a> : person(null, v.authorId)}</td>
+                            <td>{person(v.reviewerName, v.reviewerId)}</td>
+                            <td>{shortTime(v.at)}</td>
+                            <td>{v.reason ?? ""}</td>
+                        </tr>
+                    ))}
+                </tbody>
+            </table>
+        </div>
+    )}
+    <p class="pager">
+        {page > 1 && <a href={`?page=${page - 1}`}>{t("admin.previous")}</a>}
+        {page * PAGE < total && <a href={`?page=${page + 1}`}>{t("admin.next")}</a>}
+    </p>
+    {proposals.length > 0 && (
+        <section id="proposals">
+            <h2 class="pos-heading">{t("review.tab.proposals")}</h2>
+            <ul>
+                {proposals.map((p) => (
+                    <li><a href={`/proposals/${p.id}/`}>{p.summary}</a> ({p.authorName ?? t("history.deletedUser")}, {shortTime(p.createdAt)})</li>
+                ))}
+            </ul>
+        </section>
+    )}
+    {reviewer && live !== null && (
+        <details class="danger">
+            <summary>{t("history.remove")}</summary>
+            <form class="form form-page" method="post">
+                <input type="hidden" name="baseN" value={String(n)} />
+                <p class="hint">{t("history.removeHint")}</p>
+                <label class="field"><span class="label">{t("history.reason")}</span><input class="input" name="reason" required maxlength="200" /></label>
+                <div><button class="btn btn-quiet" type="submit">{t("history.remove")}</button></div>
+            </form>
+        </details>
+    )}
+</Base>

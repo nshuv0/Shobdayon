@@ -37,6 +37,12 @@ export const AUDIT_ACTIONS = [
     "user.unblock",
     "text.change",
     "text.import",
+    "user.delete",
+    "entry.remove",
+    "entry.restore",
+    "entry.revert",
+    "proposal.approve",
+    "proposal.reject",
 ] as const;
 
 export function logAudit(db: Database, entry: AuditInput, now = new Date()): void {
@@ -91,8 +97,11 @@ export function listAudit(
             },
             (string | number)[]
         >(
-            `SELECT a.id, a.at, a.action, a.actor_id, u1.username AS actor_name, a.target_user_id,
-                u2.username AS target_name, a.ip, a.details
+            `SELECT a.id, a.at, a.action, a.actor_id,
+                CASE WHEN u1.deleted_at IS NULL THEN u1.username END AS actor_name,
+                a.target_user_id,
+                CASE WHEN u2.deleted_at IS NULL THEN u2.username END AS target_name,
+                a.ip, a.details
              FROM audit_log a
              LEFT JOIN users u1 ON u1.id = a.actor_id
              LEFT JOIN users u2 ON u2.id = a.target_user_id

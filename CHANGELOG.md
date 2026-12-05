@@ -5,6 +5,17 @@ All notable changes to this project are documented here. The format follows
 
 ## [Unreleased]
 
+### Added
+
+- Editing (backend phase 2): a word editor for every written field (`/word/<id>/edit/`,
+  `/word/new/`). Contributors' changes become proposals, checked by the validator and reviewed by
+  maintainers from one queue (`/admin/review/`, which also lists words never checked), with
+  comments; trusted contributors and maintainers publish at once. Every change is stored as a full
+  version of the word (migration 4), with a public history, field-by-field comparison, revert, and
+  removing and restoring words. Imports append a version to words that have history. Profiles list
+  a person's contributions, and people can delete their account (anonymised: their words stay, by
+  "deleted user").
+
 ### Changed
 
 - Settings moved from environment variables (`SHOBDAYON_DATA`, `SHOBDAYON_DB`, `SHOBDAYON_DOMAIN`,

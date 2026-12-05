@@ -1,0 +1,61 @@
+---
+import { listProposals } from "../../../../src/edit/proposals";
+import Base from "../../layouts/Base.astro";
+import { requireUser } from "../../lib/auth";
+import { slugOf } from "../../lib/data";
+import { db } from "../../lib/db";
+import { pageParam } from "../../lib/edit";
+import { shortTime } from "../../lib/labels";
+
+const user = requireUser(Astro);
+if (user instanceof Response) return user;
+const PAGE = 50;
+const page = pageParam(Astro.url);
+const { proposals, total } = listProposals(db(), {
+    authorId: user.id,
+    limit: PAGE,
+    offset: (page - 1) * PAGE,
+});
+---
+<Base title={`${t("nav.contributions")}: ${t("site.name")}`}>
+    <h1 class="title">{t("nav.contributions")}</h1>
+    <p>
+        <a href="/word/new/">{t("editor.newTitle")}</a> ·
+        <a href={`/u/${encodeURIComponent(user.username)}/`}>{t("contributions.published")}</a>
+    </p>
+    {total === 0 ? (
+        <p class="search-hint">{t("contributions.none")}</p>
+    ) : (
+        <div class="table-wrap">
+            <table class="table">
+                <thead>
+                    <tr>
+                        <th>{t("review.word")}</th>
+                        <th>{t("editor.summary")}</th>
+                        <th>{t("proposal.status")}</th>
+                        <th>{t("review.note")}</th>
+                        <th>{t("contributions.updated")}</th>
+                    </tr>
+                </thead>
+                <tbody>
+                    {proposals.map((p) => (
+                        <tr>
+                            <td lang="bn">
+                                <a href={`/proposals/${p.id}/`}>{p.entry.lemma}</a>
+                                {p.entryId !== null && p.status === "approved" && <> (<a href={`/word/${slugOf(p.entryId)}/`}>{t("contributions.live")}</a>)</>}
+                            </td>
+                            <td>{p.summary}</td>
+                            <td>{t(`proposal.statuses.${p.status}`)}</td>
+                            <td>{p.reviewNote ?? ""}</td>
+                            <td>{shortTime(p.updatedAt)}</td>
+                        </tr>
+                    ))}
+                </tbody>
+            </table>
+        </div>
+    )}
+    <p class="pager">
+        {page > 1 && <a href={`?page=${page - 1}`}>{t("admin.previous")}</a>}
+        {page * PAGE < total && <a href={`?page=${page + 1}`}>{t("admin.next")}</a>}
+    </p>
+</Base>

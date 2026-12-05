@@ -1,16 +1,18 @@
 ---
-import { changePassword, sendVerification } from "../../../src/auth/flows";
-import Base from "../layouts/Base.astro";
+import { changePassword, sendVerification } from "../../../../src/auth/flows";
+import { deleteAccount } from "../../../../src/auth/users";
+import Base from "../../layouts/Base.astro";
 import {
     baseUrl,
+    clearSessionCookie,
     clientIp,
     field,
     getMailer,
     limiter,
     requireUser,
     setSessionCookie,
-} from "../lib/auth";
-import { db } from "../lib/db";
+} from "../../lib/auth";
+import { db } from "../../lib/db";
 
 const user = requireUser(Astro);
 if (user instanceof Response) return user;
@@ -19,7 +21,14 @@ let errors: string[] = [];
 let notice: string | null = null;
 if (Astro.request.method === "POST") {
     const form = await Astro.request.formData();
-    if (field(form, "action") === "verify") {
+    if (field(form, "action") === "delete") {
+        const r = await deleteAccount(db(), user, field(form, "password"));
+        if (r === null) {
+            clearSessionCookie(Astro);
+            return Astro.redirect("/?deleted=1", 303);
+        }
+        errors = [r === "password" ? "wrong-password" : r];
+    } else if (field(form, "action") === "verify") {
         if (limiter.hit(`verify:user:${user.id}`))
             await sendVerification(db(), getMailer(), t, user, baseUrl(Astro));
         notice = t("account.linkSent");
@@ -59,6 +68,7 @@ if (Astro.request.method === "POST") {
             <dt>{t("profile.role")}</dt>
             <dd>{t(`roles.${user.role}`)}</dd>
         </dl>
+        <p><a href="/account/contributions/">{t("nav.contributions")}</a></p>
         {user.emailVerifiedAt === null && (
             <form class="form" method="post">
                 <input type="hidden" name="action" value="verify" />
@@ -85,6 +95,16 @@ if (Astro.request.method === "POST") {
                 <input class="input" id="password2" name="password2" type="password" required autocomplete="new-password" />
             </div>
             <button class="btn" type="submit">{t("form.changePassword")}</button>
+        </form>
+        <h2 class="pos-heading">{t("account.delete")}</h2>
+        <form class="form" method="post">
+            <input type="hidden" name="action" value="delete" />
+            <p class="hint">{t("account.deleteWarning")}</p>
+            <div class="field">
+                <label for="delete-password">{t("account.currentPassword")}</label>
+                <input class="input" id="delete-password" name="password" type="password" required autocomplete="current-password" />
+            </div>
+            <button class="btn btn-quiet" type="submit">{t("account.delete")}</button>
         </form>
     </div>
 </Base>

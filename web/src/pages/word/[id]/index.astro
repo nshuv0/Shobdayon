@@ -1,15 +1,20 @@
 ---
-import type { Citation, Relation, Sense } from "../../../../src/schema/entry";
-import FormList from "../../components/FormList.astro";
-import Base from "../../layouts/Base.astro";
-import { idOfSlug, slugOf } from "../../lib/data";
-import { getEntry, lemmasOf, sourcesById } from "../../lib/db";
-import { bnNumber } from "../../lib/labels";
-import { codeName, num } from "../../lib/text";
+import { isRemoved } from "../../../../../src/edit/words";
+import type { Citation, Relation, Sense } from "../../../../../src/schema/entry";
+import FormList from "../../../components/FormList.astro";
+import Base from "../../../layouts/Base.astro";
+import { idOfSlug, slugOf } from "../../../lib/data";
+import { db, getEntry, lemmasOf, sourcesById } from "../../../lib/db";
+import { bnNumber } from "../../../lib/labels";
+import { codeName, num } from "../../../lib/text";
 
 const id = idOfSlug(Astro.params["id"] ?? "");
 const found = id === null ? null : getEntry(id);
-if (found === null) return Astro.rewrite("/404/");
+if (found === null) {
+    // A removed word keeps its history: say so (410) instead of "not found".
+    if (id !== null && isRemoved(db(), id)) return Astro.rewrite(`/word/${slugOf(id)}/removed/`);
+    return Astro.rewrite("/404/");
+}
 const entry = found;
 const lang = Astro.locals.lang;
 const sources = sourcesById();
@@ -70,6 +75,10 @@ const mixedSources = new Set(entry.senses.flatMap((s) => s.sources.map((c) => c.
             {isDraft && (
                 <span class="badge-draft" title={t("word.unreviewedTitle")} lang={lang}>{t("word.unreviewed")}</span>
             )}
+            <span class="word-actions" lang={lang}>
+                <a href={`/word/${slugOf(entry.id)}/edit/`}>{t("word.edit")}</a>
+                <a href={`/word/${slugOf(entry.id)}/history/`}>{t("word.history")}</a>
+            </span>
         </div>
 
         {pronunciations.length > 0 && (

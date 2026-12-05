@@ -45,6 +45,8 @@ an import writes; foreign keys are on.
   ones applied, and writers apply the rest when they open the database. A shipped migration is never
   edited; a change is a new entry. The website opens the database read-only and refuses a version it
   does not know.
+- **History and proposals** (migration 4): `entry_versions`, `proposals`, `proposal_comments`, and
+  `users.deleted_at`. See [Editing, review and history](#editing-review-and-history).
 
 `src/db/entries.ts` converts between the `LexicalEntry` shape (used by validation, export and the
 website) and the tables: `writeEntry` replaces an entry's rows, `readEntry` and `readAllEntries`
@@ -86,7 +88,45 @@ and every rule lives in `src/auth/`, which the website and the CLI share.
 - **Audit log:** registrations, verifications, sign-ins (and failures), sign-outs, password changes
   and resets, role and status changes, each with who, whom, when, IP and details (a reason for admin
   actions).
-- **Admin portal** (`/admin/`): dashboard, users (search, role, status) and the audit log.
+- **Admin portal** (`/admin/`): dashboard, review queue, interface text, users (search, role,
+  status) and the audit log, each shown only to roles that may use it.
+- **Deleting an account** (from `/account/`, with the password): email, password and username are
+  erased (the username becomes `deleted:<id>`, which registration cannot produce), the account is
+  blocked with `deleted_at` set, and its sessions and email tokens go. Pending proposals are
+  withdrawn. Versions, comments and audit entries keep the ID and show "deleted user".
+
+## Editing, review and history
+
+`src/edit/` holds the rules as plain functions over the database, shared by the website and the
+importer.
+
+- **Versions** (`history.ts`): each change to a word stores the whole word as canonical JSON in
+  `entry_versions`, numbered 1, 2, 3… with time, author, reviewer, kind and reason. History is
+  append-only. The first time a person changes a word, the word as it was is stored first as a
+  `baseline`; words nobody has edited have no versions. Every change to a live word goes through
+  `commitChange`, which checks the version the editor started from (a second save from the same
+  start fails as stale instead of overwriting), writes the live tables and appends the version in
+  one transaction. Item IDs and entry numbers are never reused: new ones are above any found live,
+  in the history or in the import tables.
+- **Proposals** (`proposals.ts`): contributors' changes wait in `proposals` until a maintainer
+  approves them (optionally after fixing them in the editor) or turns them down with a note. One
+  pending proposal per person per word, at most 20 pending per contributor. Approval is refused when
+  the word changed after the proposal started, unless the reviewer confirms they merged the newer
+  changes. Comments are visible to the author and to reviewers.
+- **Direct edits and word actions** (`words.ts`): trusted contributors and above publish at once.
+  An edit by a non-reviewer to a checked word sends it back to the queue (`review`); a maintainer's
+  "the whole word is checked" marks it `approved`. Maintainers remove words (the live rows go, a
+  `remove` version keeps the word, and its page answers 410), restore them, and revert to an earlier
+  version (written as a new version; history is never rewound). These also go to the audit log.
+- **Comparison** (`compare.ts`): field by field, items matched by ID, for proposal and history pages.
+- **Editor form** (`form.ts`): bracketed field names (`senses[0][examples][1][text_bn]`) to and from
+  an entry. `extensions`, audio and images are carried over unchanged; uploading media comes later.
+- **Imports** still change only draft words; when they change a word that has history, they append
+  an `import` version.
+
+Pages: `/word/<id>/edit/` and `/word/new/` (the editor), `/proposals/<id>/`, `/word/<id>/history/`
+and `/word/<id>/history/<n>/` (public), `/admin/review/` (the queue: proposals, and words never
+checked), `/account/contributions/`, and the contributions list on `/u/<username>/`.
 
 ## Imports
 
@@ -118,6 +158,8 @@ chosen, because it is a public contract that is costly to change after publicati
 | `src/schema/` | TypeBox definitions, controlled vocabularies, schema generation |
 | `src/text/` | Unicode and Bengali text helpers |
 | `src/db/` | Database: migrations, entries, sources, import memory |
+| `src/auth/` | Accounts, roles, sessions, audit log |
+| `src/edit/` | Versions, proposals, word actions, comparison, editor form |
 | `src/store/` | JSON decoding, canonical serialisation, export file names |
 | `src/validation/` | Schema validator, entry and dataset rules, report |
 | `src/import/` | Fetching sources, adapters, applying contributions |
@@ -149,8 +191,6 @@ every commit for a `Signed-off-by` line.
 
 ## Planned, not built
 
-- Phase 2: the word editor, change requests checked by the validator, a review queue with comments,
-  every word version stored with author and reviewer, comparison and revert.
 - Phase 3: vocabularies and sources, and design settings in the admin portal.
 - A public API, and backups of the database.
 

@@ -1,0 +1,59 @@
+---
+import type { Finding } from "../../../../src/validation/types";
+
+/**
+ * One editor field. `fields` null renders it for a `<template>`: no name or value, which the
+ * editor script fills in. The name is `prefix[field]`, or `field` at the top level.
+ */
+type Props = {
+    fields: Map<string, string> | null;
+    prefix: string;
+    field: string;
+    /** Text key of the label; none for a hidden field. */
+    label?: string;
+    kind?: "input" | "textarea" | "select" | "hidden";
+    options?: readonly { value: string; label: string }[];
+    /** Text key of a hint under the field. */
+    hint?: string;
+    errors: Map<string, Finding[]>;
+    lang?: "bn" | "en";
+    rows?: number;
+    inputType?: string;
+    required?: boolean;
+};
+const {
+    fields,
+    prefix,
+    field,
+    label,
+    kind = "input",
+    options = [],
+    hint,
+    errors,
+    lang,
+    rows = 2,
+    inputType = "text",
+    required = false,
+} = Astro.props;
+const name = prefix === "" ? field : `${prefix}[${field}]`;
+const value = fields?.get(name) ?? "";
+const attrs = fields === null ? { "data-field": field } : { "data-field": field, name };
+const errs = fields === null ? [] : (errors.get(name) ?? []);
+---
+{kind === "hidden" ? (
+    <input type="hidden" {...attrs} value={value} />
+) : (
+    <label class="field">
+        {label !== undefined && <span class="label">{t(label)}</span>}
+        {kind === "textarea" && <textarea class="textarea" {...attrs} rows={rows} lang={lang} required={required}>{value}</textarea>}
+        {kind === "input" && <input class="input" type={inputType} {...attrs} value={value} lang={lang} required={required} />}
+        {kind === "select" && (
+            <select class="select" {...attrs} required={required}>
+                {fields !== null && !options.some((o) => o.value === value) && <option value={value} selected>{value === "" ? "–" : value}</option>}
+                {options.map((o) => <option value={o.value} selected={o.value === value}>{o.label}</option>)}
+            </select>
+        )}
+        {hint !== undefined && <span class="hint">{t(hint)}</span>}
+        {errs.map((f) => <span class="error-inline" title={f.message}>{t(`findings.${f.code}`)}</span>)}
+    </label>
+)}

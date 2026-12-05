@@ -4,6 +4,7 @@ import { listAudit } from "../../src/auth/audit";
 import type { Role } from "../../src/auth/permissions";
 import {
     changeRole,
+    deleteAccount,
     findUserByLogin,
     forceRole,
     getUser,
@@ -178,5 +179,60 @@ describe("roles and statuses", () => {
         ).toEqual(["alpha"]);
         expect(listUsers(db, { role: "maintainer", limit: 10, offset: 0 }).total).toBe(1);
         expect(listUsers(db, { status: "blocked", limit: 10, offset: 0 }).total).toBe(0);
+    });
+});
+
+describe("deleteAccount", () => {
+    test("a wrong password is refused", async () => {
+        const db = openDatabase(":memory:");
+        const u = await makeUser(db, "nayef");
+        expect(await deleteAccount(db, u, "wrong password!")).toBe("password");
+        expect(getUser(db, u.id)?.deletedAt).toBeNull();
+    });
+
+    test("erases the account and frees its username and email", async () => {
+        const db = openDatabase(":memory:");
+        const u = await makeUser(db, "nayef");
+        db.query(
+            "INSERT INTO sessions (id_hash, user_id, created_at, last_seen_at, expires_at) VALUES ('h', ?, '', '', '')",
+        ).run(u.id);
+        db.query(
+            "INSERT INTO proposals (entry_id, base_n, json, summary, author_id, status, created_at, updated_at) VALUES ('bn:000001', 0, '{}', 's', ?, 'pending', 'x', 'x')",
+        ).run(u.id);
+        const now = new Date("2026-12-05T10:00:00Z");
+        expect(await deleteAccount(db, u, PASSWORD, now)).toBeNull();
+        const gone = getUser(db, u.id);
+        expect(gone).toMatchObject({
+            username: `deleted:${u.id}`,
+            email: "",
+            status: "blocked",
+            deletedAt: "2026-12-05T10:00:00.000Z",
+        });
+        expect(findUserByLogin(db, "nayef")).toBeNull();
+        expect(findUserByLogin(db, "nayef@example.org")).toBeNull();
+        expect(await verifyPassword(db, u.id, "")).toBe(false);
+        expect(db.query("SELECT count(*) AS n FROM sessions").get()).toEqual({ n: 0 });
+        expect(db.query("SELECT status FROM proposals").get()).toEqual({ status: "withdrawn" });
+        expect(listAudit(db, { action: "user.delete", limit: 5, offset: 0 }).total).toBe(1);
+        const again = await registerUser(db, {
+            username: "nayef",
+            email: "nayef@example.org",
+            password: PASSWORD,
+        });
+        expect(again.ok).toBe(true);
+    });
+
+    test("the last super admin cannot delete their account", async () => {
+        const db = openDatabase(":memory:");
+        const u = await makeUser(db, "root", "superadmin");
+        expect(await deleteAccount(db, u, PASSWORD)).toBe("last-superadmin");
+    });
+
+    test("a deleted account cannot be unblocked", async () => {
+        const db = openDatabase(":memory:");
+        const admin = await makeUser(db, "admin1", "admin");
+        const u = await makeUser(db, "nayef");
+        await deleteAccount(db, u, PASSWORD);
+        expect(setStatus(db, admin, u.id, { status: "active" }, "oops")).toBe("not-found");
     });
 });

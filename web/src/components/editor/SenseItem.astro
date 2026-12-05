@@ -1,0 +1,50 @@
+---
+import type { Image } from "../../../../src/schema/entry";
+import type { Finding } from "../../../../src/validation/types";
+import { type EditorOptions, indices } from "../../lib/edit";
+import Citations from "./Citations.astro";
+import Controls from "./Controls.astro";
+import ExampleItem from "./ExampleItem.astro";
+import Field from "./Field.astro";
+import RelationItem from "./RelationItem.astro";
+
+/** One meaning, with its examples and related words. `images` are shown read-only. */
+type Props = {
+    fields: Map<string, string> | null;
+    prefix: string;
+    errors: Map<string, Finding[]>;
+    opts: EditorOptions;
+    images?: readonly Image[];
+};
+const { fields, prefix, errors, opts, images = [] } = Astro.props;
+const f = { fields, prefix, errors };
+const examples = fields === null ? [] : indices(fields, `${prefix}[examples]`);
+const relations = fields === null ? [] : indices(fields, `${prefix}[relations]`);
+---
+<div class="ed-item ed-sense">
+    <Controls title="fields.sense" prefix={prefix} errors={errors} tpl={fields === null} />
+    <Field {...f} field="id" kind="hidden" />
+    <Field {...f} field="part_of_speech" label="fields.part_of_speech" kind="select" options={opts.pos} />
+    <Field {...f} field="definition_bn" label="fields.definition_bn" kind="textarea" lang="bn" />
+    <Field {...f} field="definition_en" label="fields.definition_en" kind="textarea" lang="en" />
+    <Field {...f} field="glosses_en" label="fields.glosses_en" kind="textarea" hint="editor.hint.lines" lang="en" />
+    <Field {...f} field="labels" label="fields.labels" hint="editor.hint.comma" />
+    <div class="ed-list" data-list="examples">
+        <span class="label">{t("editor.examples")}</span>
+        <div class="ed-items">
+            {examples.map((i) => <ExampleItem {...f} prefix={`${prefix}[examples][${i}]`} opts={opts} />)}
+        </div>
+        <button type="button" class="ed-add" data-add="example">{t("editor.addExample")}</button>
+    </div>
+    <div class="ed-list" data-list="relations">
+        <span class="label">{t("fields.relations")}</span>
+        <div class="ed-items">
+            {relations.map((i) => <RelationItem {...f} prefix={`${prefix}[relations][${i}]`} opts={opts} />)}
+        </div>
+        <button type="button" class="ed-add" data-add="relation">{t("editor.addRelation")}</button>
+    </div>
+    {images.length > 0 && (
+        <p class="hint">{t("fields.image")}: {images.map((im) => <code>{im.file} </code>)} ({t("editor.readOnly")})</p>
+    )}
+    <Citations {...f} sources={opts.sources} />
+</div>

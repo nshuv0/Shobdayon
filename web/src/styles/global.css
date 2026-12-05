@@ -758,3 +758,162 @@ details summary {
 }
 
 /* #endregion */
+
+/* #region Editor and review */
+.word-actions {
+    margin-left: auto;
+    display: flex;
+    gap: 0.8rem;
+    font-size: 0.9rem;
+}
+
+.editor {
+    max-width: 48rem;
+}
+
+.ed-section {
+    display: grid;
+    gap: 0.8rem;
+    margin: 0;
+    padding: 0.8rem 1rem 1rem;
+    border: 1px solid var(--rule);
+    border-radius: 8px;
+}
+
+.ed-section > legend {
+    font-weight: 600;
+    padding: 0 0.3rem;
+}
+
+.ed-items {
+    display: grid;
+    gap: 0.8rem;
+}
+
+.ed-item {
+    display: grid;
+    gap: 0.6rem;
+    padding: 0.7rem 0.8rem;
+    border-left: 3px solid var(--rule);
+    background: color-mix(in srgb, var(--paper) 85%, white);
+    border-radius: 0 6px 6px 0;
+}
+
+.ed-item .ed-item {
+    background: color-mix(in srgb, var(--paper) 92%, var(--rule));
+}
+
+.ed-head {
+    display: flex;
+    align-items: center;
+    gap: 0.5rem;
+}
+
+.ed-title {
+    font-size: 0.9rem;
+    font-weight: 600;
+    color: var(--muted);
+}
+
+.ed-controls {
+    margin-left: auto;
+    display: flex;
+    gap: 0.25rem;
+}
+
+.ed-btn,
+.ed-add {
+    font: inherit;
+    font-size: 0.85rem;
+    color: var(--ink);
+    background: none;
+    border: 1px solid var(--rule);
+    border-radius: 4px;
+    padding: 0.1rem 0.5rem;
+    cursor: pointer;
+    justify-self: start;
+}
+
+.ed-btn:hover,
+.ed-add:hover {
+    border-color: var(--accent);
+    color: var(--accent);
+}
+
+.ed-list {
+    display: grid;
+    gap: 0.5rem;
+}
+
+.ed-cites {
+    gap: 0.3rem;
+}
+
+.ed-cite {
+    grid-template-columns: 10rem 1fr 1fr 1fr auto;
+    align-items: end;
+    padding: 0.4rem 0.5rem;
+    border-left-width: 2px;
+}
+
+@media (max-width: 40rem) {
+    .ed-cite {
+        grid-template-columns: 1fr;
+    }
+}
+
+.check {
+    display: flex;
+    gap: 0.4rem;
+    align-items: center;
+}
+
+.tabs {
+    display: flex;
+    gap: 1rem;
+    margin: 0 0 1rem;
+    border-bottom: 1px solid var(--rule);
+}
+
+.tab {
+    padding: 0.3rem 0;
+    text-decoration: none;
+}
+
+.tab[aria-current="page"] {
+    border-bottom: 2px solid var(--accent);
+    font-weight: 600;
+}
+
+.compare .before {
+    color: var(--draft-ink);
+}
+
+.review-forms {
+    display: grid;
+    grid-template-columns: repeat(auto-fit, minmax(16rem, 1fr));
+    gap: 1.5rem;
+}
+
+.comments {
+    list-style: none;
+    padding: 0;
+}
+
+.comments li {
+    border-left: 3px solid var(--rule);
+    padding: 0.2rem 0.8rem;
+    margin: 0.6rem 0;
+}
+
+.comment-body {
+    white-space: pre-wrap;
+    margin: 0.2rem 0 0;
+}
+
+.danger summary {
+    cursor: pointer;
+    color: var(--accent);
+    margin-top: 1.5rem;
+}
+/* #endregion */

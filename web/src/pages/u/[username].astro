@@ -1,11 +1,21 @@
 ---
 import { getUserByUsername } from "../../../../src/auth/users";
+import { versionsByAuthor } from "../../../../src/edit/history";
 import Base from "../../layouts/Base.astro";
+import { slugOf } from "../../lib/data";
 import { db } from "../../lib/db";
-import { bnNumber } from "../../lib/labels";
+import { pageParam } from "../../lib/edit";
+import { bnNumber, shortTime } from "../../lib/labels";
+import { num } from "../../lib/text";
 
 const person = getUserByUsername(db(), decodeURIComponent(Astro.params["username"] ?? ""));
 if (person === null || person.status === "blocked") return Astro.rewrite("/404/");
+const PAGE = 50;
+const page = pageParam(Astro.url);
+const { versions, total } = versionsByAuthor(db(), person.id, {
+    limit: PAGE,
+    offset: (page - 1) * PAGE,
+});
 const joined = new Date(person.createdAt);
 const joinedBn = `${bnNumber(joined.getUTCDate())}/${bnNumber(joined.getUTCMonth() + 1)}/${bnNumber(joined.getUTCFullYear())}`;
 const joinedEn = joined.toLocaleDateString("en-GB", {
@@ -23,5 +33,35 @@ const joinedEn = joined.toLocaleDateString("en-GB", {
         <dt>{t("profile.joined")}</dt>
         <dd>{Astro.locals.lang === "bn" ? joinedBn : joinedEn}</dd>
     </dl>
-    <p class="search-hint">{t("profile.soon")}</p>
+    <h2 class="pos-heading">{t("profile.contributions", { count: num(total) })}</h2>
+    {total === 0 ? (
+        <p class="search-hint">{t("contributions.none")}</p>
+    ) : (
+        <div class="table-wrap">
+            <table class="table">
+                <thead>
+                    <tr>
+                        <th>{t("review.word")}</th>
+                        <th>{t("history.kindLabel")}</th>
+                        <th>{t("history.reason")}</th>
+                        <th>{t("history.time")}</th>
+                    </tr>
+                </thead>
+                <tbody>
+                    {versions.map((v) => (
+                        <tr>
+                            <td lang="bn"><a href={`/word/${slugOf(v.entryId)}/history/${v.n}/`}>{v.entry.lemma}</a></td>
+                            <td>{t(`history.kind.${v.kind}`)}</td>
+                            <td>{v.reason ?? ""}</td>
+                            <td>{shortTime(v.at)}</td>
+                        </tr>
+                    ))}
+                </tbody>
+            </table>
+        </div>
+    )}
+    <p class="pager">
+        {page > 1 && <a href={`?page=${page - 1}`}>{t("admin.previous")}</a>}
+        {page * PAGE < total && <a href={`?page=${page + 1}`}>{t("admin.next")}</a>}
+    </p>
 </Base>

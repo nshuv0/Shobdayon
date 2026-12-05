@@ -1,0 +1,158 @@
+---
+import { can } from "../../../../src/auth/permissions";
+import { compareEntries } from "../../../../src/edit/compare";
+import {
+    addComment,
+    approveProposal,
+    canSeeProposal,
+    getProposal,
+    isChanged,
+    listComments,
+    proposalBase,
+    rejectProposal,
+    withdrawProposal,
+} from "../../../../src/edit/proposals";
+import Comparison from "../../components/Comparison.astro";
+import Base from "../../layouts/Base.astro";
+import { field, requireUser } from "../../lib/auth";
+import { slugOf } from "../../lib/data";
+import { db, getEntry } from "../../lib/db";
+import { entryDeps } from "../../lib/edit";
+import { shortTime } from "../../lib/labels";
+import { num } from "../../lib/text";
+
+const user = requireUser(Astro);
+if (user instanceof Response) return user;
+const id = Number.parseInt(Astro.params["id"] ?? "", 10);
+const found = Number.isInteger(id) ? getProposal(db(), id) : null;
+if (found === null || !canSeeProposal(user, found)) return Astro.rewrite("/404/");
+const reviewer = can(user.role, "changes.review");
+const own = found.authorId === user.id;
+
+let notice: string | null = null;
+if (Astro.request.method === "POST") {
+    const form = await Astro.request.formData();
+    const action = field(form, "action");
+    // After a successful post, show the page again by GET, so a refresh does not send it twice.
+    let ok: boolean | null = null;
+    if (action === "comment") {
+        ok = addComment(db(), user, id, field(form, "body"));
+        notice = "proposal.result.comment";
+    } else if (action === "withdraw" && own) {
+        ok = withdrawProposal(db(), user, id);
+        notice = "proposal.result.failed";
+    } else if (action === "reject" && reviewer) {
+        ok = rejectProposal(db(), user, id, field(form, "note"));
+        notice = "proposal.result.noteNeeded";
+    }
+    if (ok === true) return Astro.redirect(`/proposals/${id}/`, 303);
+    if (action === "approve" && reviewer) {
+        const r = approveProposal(
+            db(),
+            user,
+            id,
+            {
+                note: field(form, "note") || null,
+                checked: field(form, "checked") === "1",
+                confirmChanged: field(form, "confirmChanged") === "1",
+            },
+            entryDeps(),
+        );
+        if (r.ok) return Astro.redirect(`/word/${slugOf(r.entryId)}/history/${r.n}/`, 303);
+        notice = `editor.result.${r.reason}`;
+    }
+}
+
+const p = getProposal(db(), id) ?? found;
+const comments = listComments(db(), id);
+const baseEntry = proposalBase(db(), p);
+const live = p.entryId === null ? null : getEntry(p.entryId);
+const changed = p.status === "pending" && isChanged(db(), p);
+const pending = p.status === "pending";
+const editUrl =
+    p.entryId === null
+        ? `/word/new/?proposal=${p.id}`
+        : `/word/${slugOf(p.entryId)}/edit/?proposal=${p.id}`;
+---
+<Base title={`${t("proposal.title", { id: num(p.id) })}: ${t("site.name")}`}>
+    <h1 class="title">{t("proposal.title", { id: num(p.id) })}: <span lang="bn">{p.entry.lemma}</span></h1>
+    {notice !== null && <p class="notice" role="status">{t(notice)}</p>}
+    <dl class="facts">
+        <dt>{t("review.word")}</dt>
+        <dd lang="bn">{p.entryId === null ? t("review.newWord") : <a href={`/word/${slugOf(p.entryId)}/`}>{live?.lemma ?? p.entry.lemma}</a>}</dd>
+        <dt>{t("review.author")}</dt>
+        <dd>{p.authorName === null ? t("history.deletedUser") : <a href={`/u/${encodeURIComponent(p.authorName)}/`}>{p.authorName}</a>}</dd>
+        <dt>{t("editor.summary")}</dt>
+        <dd>{p.summary}</dd>
+        <dt>{t("proposal.status")}</dt>
+        <dd>{t(`proposal.statuses.${p.status}`)}</dd>
+        <dt>{t("review.created")}</dt>
+        <dd>{shortTime(p.createdAt)}</dd>
+        <dt>{t("review.warnings")}</dt>
+        <dd>{num(p.warnings)}</dd>
+        {p.reviewedAt !== null && (<>
+            <dt>{t("proposal.reviewed")}</dt>
+            <dd>{p.reviewerName ?? t("history.deletedUser")}, {shortTime(p.reviewedAt)}</dd>
+        </>)}
+        {p.reviewNote !== null && (<>
+            <dt>{t("review.note")}</dt>
+            <dd>{p.reviewNote}</dd>
+        </>)}
+    </dl>
+
+    <h2 class="pos-heading">{t("proposal.changes")}</h2>
+    <Comparison changes={compareEntries(baseEntry, p.entry)} />
+    {changed && live !== null && (<>
+        <h2 class="pos-heading">{t("review.changedSince")}</h2>
+        <p class="notice">{t("proposal.changedNote")}</p>
+        <Comparison changes={compareEntries(live, p.entry)} />
+    </>)}
+
+    {pending && (own || reviewer) && (
+        <p><a class="btn btn-quiet" href={editUrl}>{t(reviewer && !own ? "proposal.editBeforeApproving" : "proposal.edit")}</a></p>
+    )}
+    {p.status === "rejected" && own && (
+        <p><a class="btn btn-quiet" href={editUrl}>{t("proposal.editAndResubmit")}</a></p>
+    )}
+
+    {pending && reviewer && (
+        <div class="review-forms">
+            <form class="form" method="post">
+                <input type="hidden" name="action" value="approve" />
+                <label class="field"><span class="label">{t("review.note")}</span><input class="input" name="note" maxlength="500" /></label>
+                <label class="check"><input type="checkbox" name="checked" value="1" /> {t("editor.checked")}</label>
+                {changed && <label class="check"><input type="checkbox" name="confirmChanged" value="1" /> {t("review.confirmChanged")}</label>}
+                <div><button class="btn" type="submit">{t("editor.approve")}</button></div>
+            </form>
+            <form class="form" method="post">
+                <input type="hidden" name="action" value="reject" />
+                <label class="field"><span class="label">{t("proposal.rejectNote")}</span><textarea class="textarea" name="note" rows="2" required maxlength="1000"></textarea></label>
+                <div><button class="btn btn-quiet" type="submit">{t("proposal.reject")}</button></div>
+            </form>
+        </div>
+    )}
+    {pending && own && (
+        <form class="form" method="post">
+            <input type="hidden" name="action" value="withdraw" />
+            <div><button class="btn btn-quiet" type="submit">{t("proposal.withdraw")}</button></div>
+        </form>
+    )}
+
+    <h2 class="pos-heading">{t("proposal.comments")}</h2>
+    {comments.length === 0 && <p class="search-hint">{t("proposal.noComments")}</p>}
+    <ul class="comments">
+        {comments.map((c) => (
+            <li>
+                <p class="search-hint">{c.authorName ?? t("history.deletedUser")}, {shortTime(c.at)}</p>
+                <p class="comment-body">{c.body}</p>
+            </li>
+        ))}
+    </ul>
+    {user.emailVerifiedAt !== null && (
+        <form class="form" method="post">
+            <input type="hidden" name="action" value="comment" />
+            <label class="field"><span class="label">{t("proposal.addComment")}</span><textarea class="textarea" name="body" rows="3" required maxlength="2000"></textarea></label>
+            <div><button class="btn btn-quiet" type="submit">{t("proposal.send")}</button></div>
+        </form>
+    )}
+</Base>

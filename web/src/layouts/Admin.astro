@@ -3,13 +3,14 @@ import { can, type Permission } from "../../../src/auth/permissions";
 
 import Base from "./Base.astro";
 
-type Props = { title: string; section: "dashboard" | "text" | "users" | "audit" };
+type Props = { title: string; section: "dashboard" | "review" | "text" | "users" | "audit" };
 const { title, section } = Astro.props;
 const role = Astro.locals.user?.role;
 // Each section shows only to roles that may open it. Vocabularies, sources and design join later.
 const sections = (
     [
         { key: "dashboard", href: "/admin/", permission: "admin.portal" },
+        { key: "review", href: "/admin/review/", permission: "changes.review" },
         { key: "text", href: "/admin/text/", permission: "text.edit" },
         { key: "users", href: "/admin/users/", permission: "users.manage" },
         { key: "audit", href: "/admin/audit/", permission: "audit.view" },

@@ -1,0 +1,27 @@
+---
+import EntryEditor from "../../components/EntryEditor.astro";
+import Base from "../../layouts/Base.astro";
+import { requireUser } from "../../lib/auth";
+import { editorOptions, runEditor } from "../../lib/edit";
+
+const user = requireUser(Astro, "changes.suggest");
+if (user instanceof Response) return user;
+const view = user.emailVerifiedAt === null ? null : await runEditor(Astro, user, null, null);
+if (view instanceof Response) return view;
+// A new word starts with one empty meaning and the contributor's own writing as its source.
+if (view !== null && view.fields.size === 0) {
+    view.fields.set("lemma", "");
+    view.fields.set("senses[0][id]", "");
+    view.fields.set("senses[0][part_of_speech]", "noun");
+    view.fields.set("sources[0][source]", "shobdayon");
+}
+---
+<Base title={`${t("editor.newTitle")}: ${t("site.name")}`}>
+    <h1 class="title">{t("editor.newTitle")}</h1>
+    {view !== null && view.proposal !== null && <p class="search-hint"><a href={`/proposals/${view.proposal.id}/`}>{t("editor.openProposal")}</a></p>}
+    {view === null ? (
+        <p class="notice">{t("editor.verifyFirst")} <a href="/account/">{t("nav.account")}</a></p>
+    ) : (
+        <EntryEditor view={view} opts={editorOptions()} />
+    )}
+</Base>
