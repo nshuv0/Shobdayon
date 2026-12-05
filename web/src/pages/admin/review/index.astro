@@ -1,5 +1,8 @@
 ---
+import { listPageProposals } from "../../../../../src/content/pages";
+import { listRemoved } from "../../../../../src/edit/history";
 import { isChanged, listProposals, unchecked } from "../../../../../src/edit/proposals";
+import Pagination from "../../../components/Pagination.astro";
 import Admin from "../../../layouts/Admin.astro";
 import { requireUser } from "../../../lib/auth";
 import { slugOf } from "../../../lib/data";
@@ -13,7 +16,9 @@ if (user instanceof Response) return user;
 
 const PAGE = 50;
 const params = Astro.url.searchParams;
-const tab = params.get("tab") === "unchecked" ? "unchecked" : "proposals";
+const tab = ["unchecked", "removed", "pages"].includes(params.get("tab") ?? "")
+    ? (params.get("tab") as "unchecked" | "removed" | "pages")
+    : "proposals";
 const page = pageParam(Astro.url);
 const offset = (page - 1) * PAGE;
 const letter = params.get("letter") ?? "";
@@ -25,18 +30,26 @@ const proposals =
 const opts: Parameters<typeof unchecked>[1] = { limit: PAGE, offset, withProposal };
 if (letter !== "") opts.letter = letter;
 const words = tab === "unchecked" ? unchecked(db(), opts) : { rows: [], total: 0 };
-const total = tab === "proposals" ? proposals.total : words.total;
-const pageUrl = (p: number) => {
-    const u = new URLSearchParams(params);
-    u.set("page", String(p));
-    return `?${u}`;
-};
+const removed =
+    tab === "removed" ? listRemoved(db(), { limit: PAGE, offset }) : { versions: [], total: 0 };
+const pageChanges =
+    tab === "pages"
+        ? listPageProposals(db(), { status: "pending", limit: PAGE, offset })
+        : { proposals: [], total: 0 };
+const total = {
+    proposals: proposals.total,
+    unchecked: words.total,
+    removed: removed.total,
+    pages: pageChanges.total,
+}[tab];
 ---
 <Admin title={t("admin.nav.review")} section="review">
     <h1 class="title">{t("admin.nav.review")}</h1>
     <nav class="tabs">
         <a class="tab" href="?tab=proposals" aria-current={tab === "proposals" ? "page" : undefined}>{t("review.tab.proposals")}</a>
         <a class="tab" href="?tab=unchecked" aria-current={tab === "unchecked" ? "page" : undefined}>{t("review.tab.unchecked")}</a>
+        <a class="tab" href="?tab=removed" aria-current={tab === "removed" ? "page" : undefined}>{t("review.tab.removed")}</a>
+        <a class="tab" href="?tab=pages" aria-current={tab === "pages" ? "page" : undefined}>{t("review.tab.pages")}</a>
     </nav>
     {tab === "proposals" ? (
         <>
@@ -64,6 +77,60 @@ const pageUrl = (p: number) => {
                                 <td>{p.summary}</td>
                                 <td>{num(p.warnings)}</td>
                                 <td>{shortTime(p.createdAt)}</td>
+                            </tr>
+                        ))}
+                    </tbody>
+                </table>
+            </div>
+        </>
+    ) : tab === "pages" ? (
+        <>
+            <p class="search-hint">{t("admin.total", { count: num(total) })}</p>
+            <div class="table-wrap">
+                <table class="table">
+                    <thead>
+                        <tr>
+                            <th>{t("language.pageLabel")}</th>
+                            <th>{t("review.author")}</th>
+                            <th>{t("editor.summary")}</th>
+                            <th>{t("review.created")}</th>
+                        </tr>
+                    </thead>
+                    <tbody>
+                        {pageChanges.proposals.map((p) => (
+                            <tr>
+                                <td><a href={`/language/proposals/${p.id}/`}>{t("language.title")}</a></td>
+                                <td>{p.authorName ?? t("history.deletedUser")}</td>
+                                <td>{p.summary}</td>
+                                <td>{shortTime(p.createdAt)}</td>
+                            </tr>
+                        ))}
+                    </tbody>
+                </table>
+            </div>
+        </>
+    ) : tab === "removed" ? (
+        <>
+            <p class="search-hint">{t("admin.total", { count: num(total) })}</p>
+            <div class="table-wrap">
+                <table class="table">
+                    <thead>
+                        <tr>
+                            <th>{t("review.word")}</th>
+                            <th>{t("history.time")}</th>
+                            <th>{t("review.removedBy")}</th>
+                            <th>{t("history.reason")}</th>
+                            <th></th>
+                        </tr>
+                    </thead>
+                    <tbody>
+                        {removed.versions.map((v) => (
+                            <tr>
+                                <td lang="bn"><a href={`/word/${slugOf(v.entryId)}/history/`}>{v.entry.lemma}</a></td>
+                                <td>{shortTime(v.at)}</td>
+                                <td>{v.authorName ?? t("history.deletedUser")}</td>
+                                <td>{v.reason ?? ""}</td>
+                                <td><a href={`/word/${slugOf(v.entryId)}/history/${v.n}/`}>{t("history.restore")}</a></td>
                             </tr>
                         ))}
                     </tbody>
@@ -109,8 +176,5 @@ const pageUrl = (p: number) => {
             </div>
         </>
     )}
-    <p class="pager">
-        {page > 1 && <a href={pageUrl(page - 1)}>{t("admin.previous")}</a>}
-        {page * PAGE < total && <a href={pageUrl(page + 1)}>{t("admin.next")}</a>}
-    </p>
+    <Pagination page={page} total={total} perPage={PAGE} />
 </Admin>

@@ -3,7 +3,7 @@ import { listAudit } from "../../src/auth/audit";
 import type { User } from "../../src/auth/users";
 import { readEntry, writeEntry } from "../../src/db/entries";
 import type { Connection } from "../../src/db/open";
-import { currentVersion, getVersion } from "../../src/edit/history";
+import { currentVersion, getVersion, listRemoved } from "../../src/edit/history";
 import { getProposal, saveProposal } from "../../src/edit/proposals";
 import { isRemoved, publishEdit, removeWord, restoreWord, revertWord } from "../../src/edit/words";
 import type { LexicalEntry } from "../../src/schema/entry";
@@ -167,6 +167,19 @@ describe("remove, restore and revert", () => {
         expect(listAudit(db, { limit: 10, offset: 0 }).entries.map((e) => e.action)).toEqual(
             expect.arrayContaining(["entry.remove", "entry.restore"]),
         );
+    });
+
+    test("listRemoved shows removed words until they are restored, whoever removed them", async () => {
+        const { db, maint } = await setup();
+        expect(listRemoved(db, { limit: 10, offset: 0 }).total).toBe(0);
+        expect(removeWord(db, maint, "bn:000001", 0, "duplicate")).toBeNull();
+        const gone = listRemoved(db, { limit: 10, offset: 0 });
+        expect(gone.total).toBe(1);
+        expect(gone.versions[0]?.entryId).toBe("bn:000001");
+        expect(gone.versions[0]?.kind).toBe("remove");
+        expect(gone.versions[0]?.reason).toBe("duplicate");
+        expect(restoreWord(db, maint, "bn:000001", "mistake")).toBeNull();
+        expect(listRemoved(db, { limit: 10, offset: 0 }).total).toBe(0);
     });
 
     test("revert writes an earlier version as a new one", async () => {

@@ -1,6 +1,7 @@
 ---
 import { AUDIT_ACTIONS, listAudit } from "../../../../src/auth/audit";
 import { getUserByUsername } from "../../../../src/auth/users";
+import Pagination from "../../components/Pagination.astro";
 import Admin from "../../layouts/Admin.astro";
 import { requireUser } from "../../lib/auth";
 import { db } from "../../lib/db";
@@ -21,11 +22,6 @@ const whoUser = who === "" ? null : getUserByUsername(db(), who);
 if (whoUser !== null) opts.userId = whoUser.id;
 const { entries, total } =
     who !== "" && whoUser === null ? { entries: [], total: 0 } : listAudit(db(), opts);
-const pageUrl = (p: number) => {
-    const u = new URLSearchParams(params);
-    u.set("page", String(p));
-    return `?${u}`;
-};
 ---
 <Admin title={t("admin.nav.audit")} section="audit">
     <h1 class="title">{t("admin.nav.audit")}</h1>
@@ -70,8 +66,5 @@ const pageUrl = (p: number) => {
             </tbody>
         </table>
     </div>
-    <p class="pager">
-        {page > 1 && <a href={pageUrl(page - 1)}>{t("admin.previous")}</a>}
-        {page * PAGE < total && <a href={pageUrl(page + 1)}>{t("admin.next")}</a>}
-    </p>
+    <Pagination page={page} total={total} perPage={PAGE} />
 </Admin>

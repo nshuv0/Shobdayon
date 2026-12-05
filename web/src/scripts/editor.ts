@@ -20,6 +20,49 @@ export function setUpEditor(form: HTMLFormElement): void {
         else if (act === "down") item.nextElementSibling?.after(item);
     });
     form.addEventListener("submit", () => renameFields(form));
+    form.addEventListener("click", (event) => {
+        const button = event.target instanceof Element ? event.target.closest("button") : null;
+        if (button?.name !== "intent" || button.value !== "preview") return;
+        event.preventDefault();
+        void showPreview(form);
+    });
+    // A click on the dark area around the dialog closes it.
+    const dialog = document.getElementById("preview-dialog");
+    dialog?.addEventListener("click", (event) => {
+        if (event.target === dialog && dialog instanceof HTMLDialogElement) dialog.close();
+    });
+}
+
+/**
+ * Asks the server how the word would look (nothing is saved) and shows it in the dialog. Without
+ * a working dialog the form is sent as a normal preview request instead.
+ */
+async function showPreview(form: HTMLFormElement): Promise<void> {
+    const dialog = document.getElementById("preview-dialog");
+    const body = document.getElementById("preview-body");
+    if (!(dialog instanceof HTMLDialogElement) || body === null) return fallback(form);
+    renameFields(form);
+    const data = new FormData(form);
+    data.set("intent", "preview");
+    try {
+        const response = await fetch(location.pathname + location.search, {
+            method: "POST",
+            body: data,
+        });
+        const page = new DOMParser().parseFromString(await response.text(), "text/html");
+        const content = page.getElementById("preview-content");
+        if (!response.ok || content === null) throw new Error("no preview");
+        body.replaceChildren(...document.importNode(content, true).childNodes);
+        if (!dialog.open) dialog.showModal();
+    } catch {
+        body.textContent = dialog.dataset["failed"] ?? "";
+        if (!dialog.open) dialog.showModal();
+    }
+}
+
+function fallback(form: HTMLFormElement): void {
+    const preview = form.querySelector<HTMLButtonElement>("button[name=intent][value=preview]");
+    if (preview) form.requestSubmit(preview);
 }
 
 function addItem(form: HTMLFormElement, button: HTMLElement, name: string): void {

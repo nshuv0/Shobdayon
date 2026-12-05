@@ -1,12 +1,19 @@
 ---
+import Pagination from "../../components/Pagination.astro";
 import Base from "../../layouts/Base.astro";
 import { letterOfSlug, letters, wordsStartingWith } from "../../lib/db";
+import { pageParam } from "../../lib/edit";
 import { num } from "../../lib/text";
+
+// A letter can have thousands of words; one page of them builds at once instead of in pieces.
+const PAGE = 300;
 
 const letter = letterOfSlug(Astro.params["letter"] ?? "");
 if (letter === null) return Astro.rewrite("/404/");
 const all = letters();
 const words = wordsStartingWith(letter);
+const page = pageParam(Astro.url);
+const shown = words.slice((page - 1) * PAGE, page * PAGE);
 ---
 <Base title={`${letter}: ${t("site.name")}`} current="browse">
     <ul class="letters" lang="bn">
@@ -14,9 +21,14 @@ const words = wordsStartingWith(letter);
             <li><a href={`/browse/${l.slug}/`} aria-current={l.letter === letter ? "page" : undefined}>{l.letter}</a></li>
         ))}
     </ul>
-    <h1 class="title" lang="bn">{letter}</h1>
-    <p class="search-hint">{t("browse.count", { count: num(words.length) })}</p>
-    <ul class="word-list" lang="bn">
-        {words.map((w) => <li><a href={`/word/${w.slug}/`}>{w.lemma}</a></li>)}
-    </ul>
+    <header class="letter-head">
+        <h1 class="letter-big" lang="bn">{letter}</h1>
+        <p>{t("browse.count", { count: num(words.length) })}</p>
+    </header>
+    <div class="card">
+        <ul class="word-list" lang="bn">
+            {shown.map((w) => <li><a href={`/word/${w.slug}/`}>{w.lemma}</a></li>)}
+        </ul>
+    </div>
+    <Pagination page={page} total={words.length} perPage={PAGE} />
 </Base>

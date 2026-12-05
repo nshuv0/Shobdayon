@@ -1,0 +1,31 @@
+---
+import { isBlank, renderDoc } from "../../../../src/content/doc";
+import { pendingProposalFor, readPage } from "../../../../src/content/pages";
+import Base from "../../layouts/Base.astro";
+import { db } from "../../lib/db";
+import { shortTime } from "../../lib/labels";
+
+const page = readPage(db(), "language");
+const user = Astro.locals.user;
+const mine = user === null ? null : pendingProposalFor(db(), user.id, "language");
+---
+<Base title={`${t("language.title")}: ${t("site.name")}`} description={t("language.description")} current="bangla">
+    <header class="page-head">
+        <h1 class="title">{t("language.title")}</h1>
+        <p class="page-actions">
+            <a href="/language/edit/">{t("language.edit")}</a>
+            <a href="/language/history/">{t("word.history")}</a>
+        </p>
+    </header>
+    {mine !== null && (
+        <p class="notice" role="status">
+            {t("language.pendingMine")} <a href={`/language/proposals/${mine.id}/`}>{t("editor.openProposal")}</a>
+        </p>
+    )}
+    {isBlank(page.doc) ? (
+        <p class="notice">{t("language.empty")}</p>
+    ) : (
+        <div class="doc" set:html={renderDoc(page.doc)} />
+    )}
+    {page.updatedAt !== null && <p class="search-hint">{t("language.updated", { time: shortTime(page.updatedAt) })}</p>}
+</Base>

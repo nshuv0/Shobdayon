@@ -46,6 +46,9 @@ export const AUDIT_ACTIONS = [
     "entry.revert",
     "proposal.approve",
     "proposal.reject",
+    "page.approve",
+    "page.reject",
+    "page.revert",
 ] as const;
 
 export function logAudit(db: Db, entry: AuditInput, now = new Date()): void {

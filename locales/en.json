@@ -12,6 +12,7 @@
     "account": {
         "currentPassword": "Current password",
         "delete": "Delete account",
+        "deleteBlocked": "Super admin accounts can't be deleted. Another super admin has to change your role first.",
         "deleteWarning": "Your email, password and profile will be erased and your pending proposals withdrawn. The words and versions you wrote stay (they are published under CC BY-SA) and will show “deleted user” as their author. This cannot be undone.",
         "deleted": "Your account has been deleted.",
         "heading": "Your account",
@@ -104,6 +105,11 @@
             "restore": "Word restored",
             "revert": "Word reverted"
         },
+        "page": {
+            "approve": "Page change approved",
+            "reject": "Page change rejected",
+            "revert": "Page reverted"
+        },
         "proposal": {
             "approve": "Proposal approved",
             "reject": "Proposal rejected"
@@ -128,8 +134,10 @@
         }
     },
     "browse": {
+        "consonants": "Consonants",
         "count": "{count} words",
-        "heading": "Browse by letter"
+        "heading": "Browse by letter",
+        "vowels": "Vowels"
     },
     "compare": {
         "after": "After",
@@ -164,6 +172,7 @@
         "approve": "Approve",
         "backToWord": "Back to the word",
         "checked": "The whole word is checked",
+        "closePreview": "Close",
         "editTitle": "Edit: {lemma}",
         "etymologies": "Origins",
         "examples": "Examples",
@@ -188,6 +197,9 @@
         "moveUp": "Move up",
         "newTitle": "Add a new word",
         "openProposal": "Proposal page",
+        "preview": "Preview",
+        "previewFailed": "The preview could not be made. Check your connection and try again.",
+        "previewNotice": "This is a preview. Nothing is saved yet; the form below still holds your changes.",
         "pronunciations": "Pronunciations",
         "propose": "Send for review",
         "publish": "Publish",
@@ -233,6 +245,7 @@
         },
         "role": "You don't have permission to give this role.",
         "self": "You can't do this to your own account.",
+        "superadmin": "Super admins can't delete their account.",
         "suspended": "This account is suspended for now.",
         "token": "This link no longer works. Ask for a new one.",
         "until": {
@@ -367,11 +380,13 @@
     "form": {
         "changePassword": "Change password",
         "email": "Email",
+        "invalid": "Check this field.",
         "newPassword": "New password",
         "newPassword2": "Repeat new password",
         "password": "Password",
         "password2": "Repeat password",
         "passwordHint": "At least 10 characters",
+        "required": "Fill in this field.",
         "username": "Username"
     },
     "formTypes": {
@@ -419,8 +434,12 @@
         "versionTitle": "{lemma}: version {n}"
     },
     "home": {
+        "allLetters": "All letters",
+        "contributeText": "Anyone with a verified email can add meanings, origins and examples. Changes from new contributors are checked by an editor before they go live.",
+        "contributeTitle": "Add a word or fix one",
         "description": "Open, community-built Bangla dictionary.",
         "intro": "Meanings, pronunciation, origins and examples for {count} Bangla words. Open to everyone.",
+        "moreWords": "More words to explore",
         "title": "Shobdayon: Bangla dictionary",
         "wordOfTheDay": "Word of the day"
     },
@@ -450,6 +469,43 @@
         "vulgar": "vulgar",
         "zoology": "zoology"
     },
+    "language": {
+        "back": "Back to the page",
+        "changedSince": "The page changed after this suggestion was written. Look at the current text before approving.",
+        "confirmChanged": "I have looked at the current text.",
+        "currentText": "Current text",
+        "description": "Details about the Bangla language, written by the community.",
+        "edit": "Edit this page",
+        "editTitle": "Edit: Bangla language",
+        "empty": "Nothing has been written here yet. Contributors can add details about the Bangla language.",
+        "historyTitle": "History: Bangla language",
+        "kind": {
+            "edit": "Edit",
+            "proposal": "Approved suggestion",
+            "revert": "Reverted"
+        },
+        "noHistory": "Nobody has written this page yet.",
+        "pageLabel": "Page",
+        "pendingMine": "You have a suggestion waiting for review.",
+        "proposalTitle": "Suggested change to the page",
+        "proposed": "Suggested text",
+        "reject": "Reject",
+        "result": {
+            "changed": "The page changed since this was written. Confirm that you looked at it.",
+            "forbidden": "You can't do this.",
+            "invalid": "Write some text first.",
+            "not-found": "That version or suggestion was not found.",
+            "not-pending": "This suggestion was already decided.",
+            "reason": "Give a reason.",
+            "stale": "Someone changed the page meanwhile. Open it again and redo your change.",
+            "summary": "Describe your change in a few words.",
+            "unverified": "Verify your email first."
+        },
+        "title": "Bangla language",
+        "updated": "Last changed {time}",
+        "versionTitle": "Version {n}",
+        "withdraw": "Withdraw this suggestion"
+    },
     "login": {
         "forgot": "Forgot your password?",
         "heading": "Sign in",
@@ -472,6 +528,7 @@
         "about": "About",
         "account": "Account",
         "admin": "Admin",
+        "bangla": "Bangla language",
         "browse": "Browse",
         "contributions": "My contributions",
         "download": "Download",
@@ -490,6 +547,10 @@
         "heading": "This page doesn't exist",
         "searchLink": "search for the word",
         "title": "Not found"
+    },
+    "pager": {
+        "label": "Pages",
+        "page": "Page {page}"
     },
     "pos": {
         "abbreviation": "abbreviation",
@@ -578,6 +639,7 @@
         "newWord": "new word",
         "note": "Reviewer's note",
         "pending": "Pending proposals",
+        "removedBy": "Removed by",
         "status": {
             "approved": "Checked",
             "draft": "Draft",
@@ -585,12 +647,33 @@
             "review": "Waiting for review"
         },
         "tab": {
+            "pages": "Page changes",
             "proposals": "Proposals",
+            "removed": "Removed words",
             "unchecked": "Unchecked words"
         },
         "warnings": "Warnings",
         "withProposal": "Only words with a pending proposal",
         "word": "Word"
+    },
+    "rich": {
+        "bold": "Bold",
+        "bulletList": "Bulleted list",
+        "editorLabel": "Text of the page",
+        "h2": "Heading",
+        "h3": "Smaller heading",
+        "italic": "Italic",
+        "link": "Link",
+        "linkApply": "Add link",
+        "linkLabel": "Web address",
+        "linkRemove": "Remove link",
+        "needsScript": "The editor needs JavaScript. Turn it on to edit this page.",
+        "orderedList": "Numbered list",
+        "quote": "Quote",
+        "redo": "Redo",
+        "toolbar": "Formatting",
+        "underline": "Underline",
+        "undo": "Undo"
     },
     "roles": {
         "admin": "Admin",

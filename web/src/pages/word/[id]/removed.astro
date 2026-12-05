@@ -1,4 +1,5 @@
 ---
+import { can } from "../../../../../src/auth/permissions";
 import { currentVersion, getVersion } from "../../../../../src/edit/history";
 import { isRemoved } from "../../../../../src/edit/words";
 import Base from "../../../layouts/Base.astro";
@@ -9,7 +10,10 @@ import { shortTime } from "../../../lib/labels";
 // Shown in place of a removed word's page (the word page rewrites here).
 const id = idOfSlug(Astro.params["id"] ?? "");
 if (id === null || !isRemoved(db(), id)) return Astro.rewrite("/404/");
-const last = getVersion(db(), id, currentVersion(db(), id));
+const current = currentVersion(db(), id);
+const last = getVersion(db(), id, current);
+const user = Astro.locals.user;
+const reviewer = user !== null && can(user.role, "changes.review");
 Astro.response.status = 410;
 ---
 <Base title={`${last?.entry.lemma ?? id}: ${t("site.name")}`}>
@@ -17,4 +21,11 @@ Astro.response.status = 410;
     <p class="notice">{t("word.removed", { time: shortTime(last?.at ?? null) })}</p>
     {last?.reason !== null && last?.reason !== undefined && <p>{t("history.reason")}: {last.reason}</p>}
     <p><a href={`/word/${slugOf(id)}/history/`}>{t("word.history")}</a></p>
+    {reviewer && (
+        <form class="form form-page" method="post" action={`/word/${slugOf(id)}/history/${current}/`}>
+            <input type="hidden" name="action" value="restore" />
+            <label class="field"><span class="label">{t("history.reason")}</span><input class="input" name="reason" required maxlength="200" /></label>
+            <div><button class="btn" type="submit">{t("history.restore")}</button></div>
+        </form>
+    )}
 </Base>

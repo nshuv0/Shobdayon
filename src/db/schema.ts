@@ -434,6 +434,74 @@ export const proposals = sqliteTable(
     ],
 );
 
+// Editable text pages, such as the one about the Bangla language. `doc` is a rich text document
+// as JSON (see src/content/doc.ts), never HTML. Versions are full copies and are never updated.
+export const content_pages = sqliteTable(
+    "content_pages",
+    {
+        key: text().primaryKey(),
+        doc: text().notNull(),
+        n: integer().notNull(),
+        updated_at: text().notNull(),
+    },
+    (t) => [check("content_pages_doc_check", sql`json_valid(${t.doc})`)],
+);
+
+export const content_versions = sqliteTable(
+    "content_versions",
+    {
+        page: text().notNull(),
+        n: integer().notNull(),
+        doc: text().notNull(),
+        at: text().notNull(),
+        author_id: integer().references(() => users.id),
+        reviewer_id: integer().references(() => users.id),
+        kind: text().notNull(),
+        reason: text(),
+        proposal_id: integer(),
+    },
+    (t) => [
+        primaryKey({ columns: [t.page, t.n] }),
+        check("content_versions_n_check", sql`${t.n} >= 1`),
+        check("content_versions_doc_check", sql`json_valid(${t.doc})`),
+        check("content_versions_kind_check", sql`${t.kind} IN ('edit', 'proposal', 'revert')`),
+        index("content_versions_author").on(t.author_id).where(sql`${t.author_id} IS NOT NULL`),
+    ],
+);
+
+export const content_proposals = sqliteTable(
+    "content_proposals",
+    {
+        id: integer().primaryKey(),
+        page: text().notNull(),
+        base_n: integer().notNull(),
+        doc: text().notNull(),
+        summary: text().notNull(),
+        author_id: integer()
+            .notNull()
+            .references(() => users.id),
+        status: text().notNull(),
+        created_at: text().notNull(),
+        updated_at: text().notNull(),
+        reviewer_id: integer().references(() => users.id),
+        reviewed_at: text(),
+        review_note: text(),
+    },
+    (t) => [
+        check("content_proposals_doc_check", sql`json_valid(${t.doc})`),
+        check(
+            "content_proposals_status_check",
+            sql`${t.status} IN ('pending', 'approved', 'rejected', 'withdrawn')`,
+        ),
+        index("content_proposals_status").on(t.status, t.created_at),
+        index("content_proposals_author").on(t.author_id),
+        // One pending proposal per person per page.
+        uniqueIndex("content_proposals_one_pending")
+            .on(t.author_id, t.page)
+            .where(sql`${t.status} = 'pending'`),
+    ],
+);
+
 export const proposal_comments = sqliteTable(
     "proposal_comments",
     {

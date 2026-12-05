@@ -55,6 +55,8 @@ export type EditorView = {
     changed: boolean;
     canCheck: boolean;
     canNote: boolean;
+    /** The word as the form describes it, when the contributor asked for a preview. */
+    preview: LexicalEntry | null;
 };
 
 /** Drop-down choices for the editor, named in the request's language. */
@@ -102,6 +104,7 @@ export async function runEditor(
         changed: false,
         canCheck: reviewer,
         canNote: reviewer,
+        preview: null,
     };
     const pid = Number.parseInt(astro.url.searchParams.get("proposal") ?? "", 10);
     if (Number.isInteger(pid)) {
@@ -136,6 +139,12 @@ export async function runEditor(
     view.baseN = Number.parseInt(field(form, "baseN"), 10) || 0;
     const checked = field(form, "checked") === "1";
     const deps = entryDeps();
+
+    // A preview shows the word as it would look and saves nothing.
+    if (field(form, "intent") === "preview") {
+        view.preview = entry;
+        return view;
+    }
 
     if (view.mode === "approve" && view.proposal !== null) {
         const r = approveProposal(

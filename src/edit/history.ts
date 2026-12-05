@@ -188,6 +188,29 @@ export function listVersions(
     return { versions: rows.map(toVersion), total };
 }
 
+/**
+ * Removed words: the newest version removed the word and nothing brought it back. Most recently
+ * removed first; each version is the removal itself (who, when, why).
+ */
+export function listRemoved(
+    db: Db,
+    opts: { limit: number; offset: number },
+): { versions: Version[]; total: number } {
+    const clause = and(
+        eq(entry_versions.kind, "remove"),
+        sql`${entry_versions.n} = (select max(v2.n) from entry_versions v2 where v2.entry_id = ${entry_versions.entry_id})`,
+        sql`not exists (select 1 from entries e where e.id = ${entry_versions.entry_id})`,
+    );
+    const rows = versionRows(db)
+        .where(clause)
+        .orderBy(desc(entry_versions.at))
+        .limit(opts.limit)
+        .offset(opts.offset)
+        .all();
+    const total = db.select({ n: count() }).from(entry_versions).where(clause).get()?.n ?? 0;
+    return { versions: rows.map(toVersion), total };
+}
+
 export function getVersion(db: Db, entryId: string, n: number): Version | null {
     const row = versionRows(db)
         .where(and(eq(entry_versions.entry_id, entryId), eq(entry_versions.n, n)))

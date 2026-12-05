@@ -1,28 +1,69 @@
 ---
 import Search from "../components/Search.astro";
 import Base from "../layouts/Base.astro";
-import { entryTotal, wordOfTheDay } from "../lib/db";
+import { entryTotal, letters, moreWords, wordOfTheDay } from "../lib/db";
 import { num } from "../lib/text";
 
 const total = entryTotal();
 const featured = wordOfTheDay();
+const more = moreWords(6);
+const all = letters();
 const deleted = Astro.url.searchParams.get("deleted") === "1";
 ---
 <Base title={t("home.title")} description={t("home.description")} current="search">
     {deleted && <p class="notice" role="status">{t("account.deleted")}</p>}
-    <p class="home-intro">{t("home.intro", { count: num(total) })}</p>
-    <Search />
-    {
-        featured !== null && (
-            <section class="prose" aria-labelledby="featured">
-                <h2 id="featured">{t("home.wordOfTheDay")}</h2>
-                <p>
-                    <a class="definition" href={`/word/${featured.slug}/`} lang="bn">
-                        <strong>{featured.lemma}</strong>
-                    </a>
-                    <span class="gloss-en"> {featured.meaning}</span>
-                </p>
-            </section>
-        )
-    }
+    <section class="hero">
+        <h1>{t("home.title")}</h1>
+        <p class="home-intro">{t("home.intro", { count: num(total) })}</p>
+        <Search />
+    </section>
+    <div class="home-grid">
+        {
+            featured !== null && (
+                <section class="home-block" aria-labelledby="featured">
+                    <h2 class="card-title" id="featured">{t("home.wordOfTheDay")}</h2>
+                    <a class="featured-word" href={`/word/${featured.slug}/`} lang="bn">{featured.lemma}</a>
+                    <p class="featured-meaning">{featured.meaning}</p>
+                </section>
+            )
+        }
+        {
+            more.length > 0 && (
+                <section class="home-block" aria-labelledby="more">
+                    <h2 class="card-title" id="more">{t("home.moreWords")}</h2>
+                    <ul class="word-rows">
+                        {more.map((w) => (
+                            <li>
+                                <a href={`/word/${w.slug}/`}>
+                                    <span class="lemma" lang="bn">{w.lemma}</span>
+                                    <span class="gloss">{w.meaning}</span>
+                                </a>
+                            </li>
+                        ))}
+                    </ul>
+                </section>
+            )
+        }
+    </div>
+    <section class="home-letters" aria-labelledby="letters">
+        <div class="section-head">
+            <h2 class="card-title" id="letters">{t("browse.heading")}</h2>
+            <a href="/browse/">{t("home.allLetters")}</a>
+        </div>
+        <ul class="letters" lang="bn">
+            {all.map((l) => (
+                <li><a href={`/browse/${l.slug}/`} title={t("browse.count", { count: num(l.count) })}>{l.letter}</a></li>
+            ))}
+        </ul>
+    </section>
+    <section class="contribute">
+        <div>
+            <h2>{t("home.contributeTitle")}</h2>
+            <p>{t("home.contributeText")}</p>
+        </div>
+        <div class="contribute-actions">
+            <a class="btn" href="/word/new/">{t("editor.newTitle")}</a>
+            <a class="btn btn-quiet" href="/download/">{t("nav.download")}</a>
+        </div>
+    </section>
 </Base>

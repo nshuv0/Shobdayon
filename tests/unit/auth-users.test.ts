@@ -250,10 +250,12 @@ describe("deleteAccount", () => {
         expect(again.ok).toBe(true);
     });
 
-    test("the last super admin cannot delete their account", async () => {
+    test("a super admin cannot delete their account, even with the right password", async () => {
         const db = openDatabase(":memory:");
         const u = await makeUser(db, "root", "superadmin");
-        expect(await deleteAccount(db, u, PASSWORD)).toBe("last-superadmin");
+        await makeUser(db, "second", "superadmin");
+        expect(await deleteAccount(db, u, PASSWORD)).toBe("superadmin");
+        expect(await deleteAccount(db, u, "wrong password!")).toBe("superadmin");
     });
 
     test("a deleted account cannot be unblocked", async () => {

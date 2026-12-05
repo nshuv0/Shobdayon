@@ -9,9 +9,11 @@ import {
     setText,
     type TextResult,
 } from "../../../../../src/text/i18n";
+import Pagination from "../../../components/Pagination.astro";
 import Admin from "../../../layouts/Admin.astro";
 import { field, requireUser } from "../../../lib/auth";
 import { db } from "../../../lib/db";
+import { pageParam } from "../../../lib/edit";
 import { langOf, num, texts } from "../../../lib/text";
 
 const user = requireUser(Astro, "text.edit");
@@ -99,6 +101,9 @@ const shown = allKeys.filter((k) => {
         LANGS.some((l) => (store.row(k, l)?.text ?? "").toLowerCase().includes(q))
     );
 });
+const PAGE = 40;
+const page = pageParam(Astro.url);
+const visible = shown.slice((page - 1) * PAGE, page * PAGE);
 const here = Astro.url.pathname + Astro.url.search;
 ---
 <Admin title={t("admin.nav.text")} section="text">
@@ -173,7 +178,7 @@ const here = Astro.url.pathname + Astro.url.search;
         <table class="table text-table">
             <thead><tr><th>{t("admin.text.key")}</th>{LANGS.map((l) => <th>{l}</th>)}</tr></thead>
             <tbody>
-                {shown.map((key) => (
+                {visible.map((key) => (
                     <tr id={`k-${key}`}>
                         <td><code>{key}</code></td>
                         {LANGS.map((l) => {
@@ -181,7 +186,7 @@ const here = Astro.url.pathname + Astro.url.search;
                             const mine = saved !== null && saved.key === key && saved.lang === l;
                             return (
                                 <td>
-                                    <form method="post" action={`${here}#k-${key}`} class="text-cell">
+                                    <form method="post" action={here} class="text-cell">
                                         <input type="hidden" name="action" value="save" />
                                         <input type="hidden" name="key" value={key} />
                                         <input type="hidden" name="lang" value={l} />
@@ -200,4 +205,36 @@ const here = Astro.url.pathname + Astro.url.search;
             </tbody>
         </table>
     </div>
+    <Pagination page={page} total={shown.length} perPage={PAGE} />
+<script>
+    // Saving a text changes only that cell: the page keeps its place. Without this script (or if it
+    // fails) the form is posted normally.
+    document.addEventListener(
+        "submit",
+        async (event) => {
+            const form = event.target;
+            if (!(form instanceof HTMLFormElement) || !form.classList.contains("text-cell")) return;
+            event.preventDefault();
+            const field = (name: string) => form.querySelector<HTMLInputElement>(`[name=${name}]`)?.value;
+            const button = form.querySelector("button");
+            button?.setAttribute("disabled", "");
+            try {
+                // A field named "action" hides form.action, so read the attribute.
+                const response = await fetch(form.getAttribute("action") ?? location.href, { method: "POST", body: new FormData(form) });
+                const page = new DOMParser().parseFromString(await response.text(), "text/html");
+                const fresh = [...page.querySelectorAll<HTMLFormElement>("form.text-cell")].find(
+                    (f) =>
+                        f.querySelector<HTMLInputElement>("[name=key]")?.value === field("key") &&
+                        f.querySelector<HTMLInputElement>("[name=lang]")?.value === field("lang"),
+                );
+                if (!response.ok || !fresh) throw new Error("no cell");
+                form.replaceWith(document.importNode(fresh, true));
+            } catch {
+                button?.removeAttribute("disabled");
+                form.submit();
+            }
+        },
+        true,
+    );
+</script>
 </Admin>

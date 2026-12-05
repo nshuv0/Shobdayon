@@ -7,6 +7,7 @@ import {
     type Status,
 } from "../../../../../src/auth/permissions";
 import { listUsers } from "../../../../../src/auth/users";
+import Pagination from "../../../components/Pagination.astro";
 import Admin from "../../../layouts/Admin.astro";
 import { requireUser } from "../../../lib/auth";
 import { db } from "../../../lib/db";
@@ -30,11 +31,6 @@ const opts: Parameters<typeof listUsers>[1] = { q, limit: PAGE, offset: (page - 
 if (role !== undefined) opts.role = role;
 if (status !== undefined) opts.status = status;
 const { users, total } = listUsers(db(), opts);
-const pageUrl = (p: number) => {
-    const u = new URLSearchParams(params);
-    u.set("page", String(p));
-    return `?${u}`;
-};
 ---
 <Admin title={t("admin.nav.users")} section="users">
     <h1 class="title">{t("admin.nav.users")}</h1>
@@ -86,8 +82,5 @@ const pageUrl = (p: number) => {
             </tbody>
         </table>
     </div>
-    <p class="pager">
-        {page > 1 && <a href={pageUrl(page - 1)}>{t("admin.previous")}</a>}
-        {page * PAGE < total && <a href={pageUrl(page + 1)}>{t("admin.next")}</a>}
-    </p>
+    <Pagination page={page} total={total} perPage={PAGE} />
 </Admin>

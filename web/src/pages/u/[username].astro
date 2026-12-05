@@ -1,6 +1,7 @@
 ---
 import { getUserByUsername } from "../../../../src/auth/users";
 import { versionsByAuthor } from "../../../../src/edit/history";
+import Pagination from "../../components/Pagination.astro";
 import Base from "../../layouts/Base.astro";
 import { slugOf } from "../../lib/data";
 import { db } from "../../lib/db";
@@ -60,8 +61,5 @@ const joinedEn = joined.toLocaleDateString("en-GB", {
             </table>
         </div>
     )}
-    <p class="pager">
-        {page > 1 && <a href={`?page=${page - 1}`}>{t("admin.previous")}</a>}
-        {page * PAGE < total && <a href={`?page=${page + 1}`}>{t("admin.next")}</a>}
-    </p>
+    <Pagination page={page} total={total} perPage={PAGE} />
 </Base>

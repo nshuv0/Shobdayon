@@ -235,7 +235,8 @@ export function setStatus(
 }
 
 /**
- * Deletes the person's own account: erases email, password and username (replaced by
+ * Deletes the person's own account (never a super admin's: that role is handed over first, so
+ * the site always has someone in charge): erases email, password and username (replaced by
  * `deleted:<id>`, which registration cannot produce), blocks it, ends its sessions and email
  * tokens and withdraws its pending proposals. Its versions and comments stay, by "deleted user".
  */
@@ -244,9 +245,9 @@ export async function deleteAccount(
     user: User,
     password: string,
     now = new Date(),
-): Promise<"password" | "last-superadmin" | null> {
+): Promise<"password" | "superadmin" | null> {
+    if (user.role === "superadmin") return "superadmin";
     if (!(await verifyPassword(db, user.id, password))) return "password";
-    if (lastSuperadminGuard(db, user, null) !== null) return "last-superadmin";
     const at = now.toISOString();
     const placeholder = `deleted:${user.id}`;
     db.transaction(() => {

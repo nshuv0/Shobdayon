@@ -1,5 +1,6 @@
 ---
 import { listProposals } from "../../../../src/edit/proposals";
+import Pagination from "../../components/Pagination.astro";
 import Base from "../../layouts/Base.astro";
 import { requireUser } from "../../lib/auth";
 import { slugOf } from "../../lib/data";
@@ -54,8 +55,5 @@ const { proposals, total } = listProposals(db(), {
             </table>
         </div>
     )}
-    <p class="pager">
-        {page > 1 && <a href={`?page=${page - 1}`}>{t("admin.previous")}</a>}
-        {page * PAGE < total && <a href={`?page=${page + 1}`}>{t("admin.next")}</a>}
-    </p>
+    <Pagination page={page} total={total} perPage={PAGE} />
 </Base>

@@ -1,0 +1,53 @@
+---
+import { listPageVersions } from "../../../../../src/content/pages";
+import Pagination from "../../../components/Pagination.astro";
+import Base from "../../../layouts/Base.astro";
+import { db } from "../../../lib/db";
+import { pageParam } from "../../../lib/edit";
+import { shortTime } from "../../../lib/labels";
+import { num } from "../../../lib/text";
+
+const PAGE = 50;
+const page = pageParam(Astro.url);
+const { versions, total } = listPageVersions(db(), "language", {
+    limit: PAGE,
+    offset: (page - 1) * PAGE,
+});
+const person = (name: string | null, id: number | null) =>
+    id === null ? "–" : (name ?? t("history.deletedUser"));
+---
+<Base title={`${t("language.historyTitle")}: ${t("site.name")}`} current="bangla">
+    <h1 class="title">{t("language.historyTitle")}</h1>
+    <p class="search-hint"><a href="/language/">{t("language.back")}</a></p>
+    {total === 0 ? (
+        <p class="notice">{t("language.noHistory")}</p>
+    ) : (
+        <div class="table-wrap">
+            <table class="table">
+                <thead>
+                    <tr>
+                        <th>{t("history.version")}</th>
+                        <th>{t("history.kindLabel")}</th>
+                        <th>{t("review.author")}</th>
+                        <th>{t("history.reviewer")}</th>
+                        <th>{t("history.time")}</th>
+                        <th>{t("history.reason")}</th>
+                    </tr>
+                </thead>
+                <tbody>
+                    {versions.map((v) => (
+                        <tr>
+                            <td><a href={`/language/history/${v.n}/`}>{num(v.n)}</a></td>
+                            <td>{t(`language.kind.${v.kind}`)}</td>
+                            <td>{v.authorName !== null ? <a href={`/u/${encodeURIComponent(v.authorName)}/`}>{v.authorName}</a> : person(null, v.authorId)}</td>
+                            <td>{person(v.reviewerName, v.reviewerId)}</td>
+                            <td>{shortTime(v.at)}</td>
+                            <td>{v.reason ?? ""}</td>
+                        </tr>
+                    ))}
+                </tbody>
+            </table>
+        </div>
+    )}
+    <Pagination page={page} total={total} perPage={PAGE} />
+</Base>

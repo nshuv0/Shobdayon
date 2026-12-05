@@ -1,0 +1,57 @@
+---
+/** Page numbers for a long list, built on the `?page=` query. Shows nothing for a single page. */
+import { num } from "../lib/text";
+
+type Props = { page: number; total: number; perPage: number };
+const { page, total, perPage } = Astro.props;
+const pages = Math.max(1, Math.ceil(total / perPage));
+
+/** The current address with another page number; the other query parameters stay. */
+function href(p: number): string {
+    const u = new URL(Astro.url);
+    if (p <= 1) u.searchParams.delete("page");
+    else u.searchParams.set("page", String(p));
+    return `${u.pathname}${u.search}`;
+}
+
+// First, last and the neighbours of the current page; a gap (null) where numbers are skipped.
+const wanted = [...new Set([1, pages, ...[-2, -1, 0, 1, 2].map((d) => page + d)])]
+    .filter((p) => p >= 1 && p <= pages)
+    .sort((a, b) => a - b);
+const items: (number | null)[] = [];
+for (const p of wanted) {
+    const last = items.at(-1);
+    if (last !== undefined && last !== null && p - last > 1) items.push(null);
+    items.push(p);
+}
+---
+{pages > 1 && (
+    <nav class="pagination" aria-label={t("pager.label")}>
+        {page > 1 ? (
+            <a class="pg" rel="prev" href={href(page - 1)}>{t("admin.previous")}</a>
+        ) : (
+            <span class="pg" aria-disabled="true">{t("admin.previous")}</span>
+        )}
+        <ol>
+            {items.map((p) => (
+                <li>
+                    {p === null ? (
+                        <span class="pg-gap" aria-hidden="true">…</span>
+                    ) : (
+                        <a
+                            class="pg"
+                            href={href(p)}
+                            aria-current={p === page ? "page" : undefined}
+                            aria-label={t("pager.page", { page: num(p) })}
+                        >{num(p)}</a>
+                    )}
+                </li>
+            ))}
+        </ol>
+        {page < pages ? (
+            <a class="pg" rel="next" href={href(page + 1)}>{t("admin.next")}</a>
+        ) : (
+            <span class="pg" aria-disabled="true">{t("admin.next")}</span>
+        )}
+    </nav>
+)}

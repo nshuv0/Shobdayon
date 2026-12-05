@@ -9,6 +9,7 @@ import FormItem from "./editor/FormItem.astro";
 import PronunciationItem from "./editor/PronunciationItem.astro";
 import RelationItem from "./editor/RelationItem.astro";
 import SenseItem from "./editor/SenseItem.astro";
+import WordView from "./WordView.astro";
 
 /** The word editor form. Repeating parts are added, moved and removed by `scripts/editor.ts`. */
 type Props = { view: EditorView; opts: EditorOptions };
@@ -29,7 +30,20 @@ const submit = { publish: "editor.publish", propose: "editor.propose", approve: 
     view.mode
 ];
 ---
-<form class="form editor" method="post" id="entry-editor">
+{view.preview !== null && (
+    <section class="preview" id="preview" aria-labelledby="preview-title">
+        <p class="notice" role="status" id="preview-title">{t("editor.previewNotice")}</p>
+        <div id="preview-content"><WordView entry={view.preview} preview /></div>
+    </section>
+)}
+<dialog class="dialog" id="preview-dialog" aria-labelledby="preview-dialog-title" data-failed={t("editor.previewFailed")}>
+    <div class="dialog-head">
+        <p id="preview-dialog-title">{t("editor.previewNotice")}</p>
+        <form method="dialog"><button class="btn btn-quiet" type="submit">{t("editor.closePreview")}</button></form>
+    </div>
+    <div class="dialog-body" id="preview-body"></div>
+</dialog>
+<form class="form editor" method="post" action="#preview" id="entry-editor">
     {view.notice !== null && <p class="notice" role="status">{t(view.notice)}</p>}
     {view.findings.length > 0 && (
         <div class="errors" role="alert">
@@ -120,7 +134,10 @@ const submit = { publish: "editor.publish", propose: "editor.propose", approve: 
             <label class="check"><input type="checkbox" name="confirmChanged" value="1" /> {t("review.confirmChanged")}</label>
         )}
         <p class="hint">{t(view.mode === "propose" ? "editor.hint.propose" : "editor.hint.publish")}</p>
-        <div><button class="btn" type="submit">{t(submit)}</button></div>
+        <div class="form-actions">
+            <button class="btn" type="submit">{t(submit)}</button>
+            <button class="btn btn-quiet" type="submit" name="intent" value="preview" formnovalidate>{t("editor.preview")}</button>
+        </div>
     </fieldset>
 
     <template id="tpl-sense"><SenseItem fields={null} prefix="" errors={errors} opts={opts} /></template>
@@ -134,6 +151,9 @@ const submit = { publish: "editor.publish", propose: "editor.propose", approve: 
 <script>
     import { setUpEditor } from "../scripts/editor";
 
-    const form = document.getElementById("entry-editor");
-    if (form instanceof HTMLFormElement) setUpEditor(form);
+    // On the first load and after every page change, when the form is a new element.
+    document.addEventListener("astro:page-load", () => {
+        const form = document.getElementById("entry-editor");
+        if (form instanceof HTMLFormElement) setUpEditor(form);
+    });
 </script>

@@ -39,6 +39,7 @@ const MESSAGE_CODES = [
     "rank",
     "role",
     "last-superadmin",
+    "superadmin",
     "not-found",
     "until.invalid",
     "reason.missing",

@@ -97,14 +97,18 @@ if (Astro.request.method === "POST") {
             <button class="btn" type="submit">{t("form.changePassword")}</button>
         </form>
         <h2 class="pos-heading">{t("account.delete")}</h2>
-        <form class="form" method="post">
-            <input type="hidden" name="action" value="delete" />
-            <p class="hint">{t("account.deleteWarning")}</p>
-            <div class="field">
-                <label for="delete-password">{t("account.currentPassword")}</label>
-                <input class="input" id="delete-password" name="password" type="password" required autocomplete="current-password" />
-            </div>
-            <button class="btn btn-quiet" type="submit">{t("account.delete")}</button>
-        </form>
+        {user.role === "superadmin" ? (
+            <p class="hint">{t("account.deleteBlocked")}</p>
+        ) : (
+            <form class="form" method="post">
+                <input type="hidden" name="action" value="delete" />
+                <p class="hint">{t("account.deleteWarning")}</p>
+                <div class="field">
+                    <label for="delete-password">{t("account.currentPassword")}</label>
+                    <input class="input" id="delete-password" name="password" type="password" required autocomplete="current-password" />
+                </div>
+                <button class="btn btn-quiet" type="submit">{t("account.delete")}</button>
+            </form>
+        )}
     </div>
 </Base>

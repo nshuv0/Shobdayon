@@ -1,0 +1,44 @@
+---
+/** The rich text editor for a page. Starts from `doc`; the text goes to the server as JSON in the field `doc`. */
+import type { Doc } from "../../../src/content/doc";
+
+type Props = { doc: Doc };
+const { doc } = Astro.props;
+const tools = [
+    ["bold", "rich.bold", "B"],
+    ["italic", "rich.italic", "I"],
+    ["underline", "rich.underline", "U"],
+    ["h2", "rich.h2", "H2"],
+    ["h3", "rich.h3", "H3"],
+    ["bulletList", "rich.bulletList", "•"],
+    ["orderedList", "rich.orderedList", "1."],
+    ["quote", "rich.quote", "❝"],
+    ["link", "rich.link", "↗"],
+    ["undo", "rich.undo", "↶"],
+    ["redo", "rich.redo", "↷"],
+] as const;
+---
+<div class="rich" id="rich-editor" data-label={t("rich.editorLabel")}>
+    <div class="rich-toolbar" role="toolbar" aria-label={t("rich.toolbar")}>
+        {tools.map(([cmd, key, glyph]) => (
+            <button type="button" class={`rich-btn rich-${cmd}`} data-cmd={cmd} aria-label={t(key)} title={t(key)} aria-pressed={cmd === "undo" || cmd === "redo" ? undefined : "false"}>{glyph}</button>
+        ))}
+    </div>
+    <div class="rich-linkbar" hidden>
+        <input class="input" type="text" inputmode="url" autocomplete="off" aria-label={t("rich.linkLabel")} placeholder={t("rich.linkLabel")} />
+        <button type="button" class="btn" data-link="apply">{t("rich.linkApply")}</button>
+        <button type="button" class="btn btn-quiet" data-link="remove">{t("rich.linkRemove")}</button>
+    </div>
+    <div class="rich-surface"></div>
+    <input type="hidden" name="doc" value={JSON.stringify(doc)} />
+    <noscript><p class="notice">{t("rich.needsScript")}</p></noscript>
+</div>
+<script>
+    import { setUpRichEditor } from "../scripts/rich-editor";
+
+    // On the first load and after every page change, when the editor is a new element.
+    document.addEventListener("astro:page-load", () => {
+        const root = document.getElementById("rich-editor");
+        if (root) setUpRichEditor(root);
+    });
+</script>

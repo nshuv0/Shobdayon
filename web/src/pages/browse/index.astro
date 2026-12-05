@@ -4,12 +4,32 @@ import { letters } from "../../lib/db";
 import { num } from "../../lib/text";
 
 const all = letters();
+// Bangla vowels; every other first letter is a consonant sign.
+const VOWELS = new Set([..."অআইঈউঊঋৠঌৡএঐওঔ"]);
+const groups = [
+    { key: "browse.vowels", items: all.filter((l) => VOWELS.has(l.letter)) },
+    { key: "browse.consonants", items: all.filter((l) => !VOWELS.has(l.letter)) },
+];
+const total = all.reduce((sum, l) => sum + l.count, 0);
+const biggest = Math.max(1, ...all.map((l) => l.count));
 ---
 <Base title={`${t("nav.browse")}: ${t("site.name")}`} current="browse">
     <h1 class="title">{t("browse.heading")}</h1>
-    <ul class="letters" lang="bn">
-        {all.map((l) => (
-            <li><a href={`/browse/${l.slug}/`} title={t("browse.count", { count: num(l.count) })}>{l.letter}</a></li>
-        ))}
-    </ul>
+    <p class="home-intro">{t("browse.count", { count: num(total) })}</p>
+    {groups.map((g) => g.items.length > 0 && (
+        <section class="tile-group" aria-labelledby={g.key}>
+            <h2 class="card-title" id={g.key}>{t(g.key)}</h2>
+            <ul class="tiles" lang="bn">
+                {g.items.map((l) => (
+                    <li>
+                        <a class="tile" href={`/browse/${l.slug}/`} title={t("browse.count", { count: num(l.count) })}>
+                            <span class="tile-letter">{l.letter}</span>
+                            <span class="tile-count" lang={Astro.locals.lang}>{num(l.count)}</span>
+                            <span class="tile-bar" style={`--w: ${Math.max(4, Math.round((l.count / biggest) * 100))}%`}></span>
+                        </a>
+                    </li>
+                ))}
+            </ul>
+        </section>
+    ))}
 </Base>

@@ -3,6 +3,7 @@ import { can } from "../../../../../../src/auth/permissions";
 import { currentVersion, getVersion, listVersions } from "../../../../../../src/edit/history";
 import { listProposals } from "../../../../../../src/edit/proposals";
 import { removeWord } from "../../../../../../src/edit/words";
+import Pagination from "../../../../components/Pagination.astro";
 import Base from "../../../../layouts/Base.astro";
 import { field } from "../../../../lib/auth";
 import { idOfSlug, slugOf } from "../../../../lib/data";
@@ -73,10 +74,7 @@ const person = (name: string | null, userId: number | null) =>
             </table>
         </div>
     )}
-    <p class="pager">
-        {page > 1 && <a href={`?page=${page - 1}`}>{t("admin.previous")}</a>}
-        {page * PAGE < total && <a href={`?page=${page + 1}`}>{t("admin.next")}</a>}
-    </p>
+    <Pagination page={page} total={total} perPage={PAGE} />
     {proposals.length > 0 && (
         <section id="proposals">
             <h2 class="pos-heading">{t("review.tab.proposals")}</h2>

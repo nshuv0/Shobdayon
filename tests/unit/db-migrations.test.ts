@@ -31,6 +31,31 @@ function baselineStatements(): string[] {
         .filter((s) => s !== "");
 }
 
+/** Every migration's statements, in order: the schema a new database ends up with. */
+function allStatements(): string[] {
+    return readdirSync(MIGRATIONS_DIR)
+        .filter((f) => /^\d{4}_.*\.sql$/u.test(f))
+        .sort()
+        .flatMap((f) =>
+            readFileSync(join(MIGRATIONS_DIR, f), "utf8")
+                .split("--> statement-breakpoint")
+                .map((x) => x.trim())
+                .filter((x) => x !== ""),
+        );
+}
+
+function migrationCount(): number {
+    return readdirSync(MIGRATIONS_DIR).filter((f) => /^\d{4}_.*\.sql$/u.test(f)).length;
+}
+
+/** The dump of the tables that existed before; tables added since must still be empty. */
+function onlyOldTables(after: Record<string, string>, before: Record<string, string>) {
+    for (const [name, rows] of Object.entries(after)) {
+        if (!(name in before)) expect([name, rows]).toEqual([name, "[]"]);
+    }
+    return Object.fromEntries(Object.entries(after).filter(([name]) => name in before));
+}
+
 /** A database as the code before Drizzle left it: version 4, no migrations table, some rows. */
 function makeLegacyDb(path: string): void {
     const client = new Database(path, { create: true });
@@ -93,9 +118,9 @@ type TableShape = {
 };
 
 describe("schema.ts", () => {
-    test("describes the same tables as the baseline migration", async () => {
+    test("describes the same tables as the migrations", async () => {
         const fromBaseline = new Database(":memory:");
-        for (const s of baselineStatements()) fromBaseline.run(s);
+        for (const s of allStatements()) fromBaseline.run(s);
 
         const fromSchema = new Database(":memory:");
         const empty = await api.generateSQLiteDrizzleJson({});
@@ -106,7 +131,7 @@ describe("schema.ts", () => {
         const b = shapes(fromSchema);
         expect(Object.keys(b).sort()).toEqual(Object.keys(a).sort());
         for (const table of Object.keys(a)) expect([table, b[table]]).toEqual([table, a[table]]);
-        expect(Object.keys(a)).toHaveLength(24);
+        expect(Object.keys(a)).toHaveLength(27);
     });
 
     test("has no change waiting to be generated (run `bun run db:generate`)", async () => {
@@ -264,11 +289,11 @@ describe("opening a database", () => {
         before.close();
 
         const db = openDatabase(path);
-        expect(dumpAll(db.$client)).toEqual(dumpBefore);
+        expect(onlyOldTables(dumpAll(db.$client), dumpBefore)).toEqual(dumpBefore);
         const recorded = db.$client
             .query<{ n: number }, []>("SELECT count(*) AS n FROM __drizzle_migrations")
             .get();
-        expect(recorded?.n).toBe(1);
+        expect(recorded?.n).toBe(migrationCount());
         // English search still finds the existing term through the existing index.
         const hit = db.$client
             .query<{ entry_id: string }, []>(
@@ -313,7 +338,7 @@ describe("opening a database", () => {
         const n = again.$client
             .query<{ n: number }, []>("SELECT count(*) AS n FROM __drizzle_migrations")
             .get();
-        expect(n?.n).toBe(1);
+        expect(n?.n).toBe(migrationCount());
         again.$client.close();
         expect(readdirSync(dir).filter((f) => f.includes(".backup-"))).toHaveLength(1);
     });

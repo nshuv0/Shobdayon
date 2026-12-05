@@ -79,6 +79,35 @@ export function wordOfTheDay(): { lemma: string; slug: string; meaning: string }
     return { lemma, slug: slugOf(row.id), meaning: meanings([row.id]).get(row.id) ?? "" };
 }
 
+/** A few more words that change each day, for the home page (only words that have a meaning). */
+export function moreWords(count: number): { lemma: string; slug: string; meaning: string }[] {
+    const total = entryTotal();
+    if (total === 0) return [];
+    const day = Math.floor(Date.now() / 86_400_000);
+    const ids: string[] = [];
+    // Spread the picks over the dictionary with two primes, so each day's list differs.
+    for (let i = 0; i < count * 4 && ids.length < count; i++) {
+        const row = db()
+            .select({ id: entries.id })
+            .from(entries)
+            .orderBy(asc(entries.id))
+            .limit(1)
+            .offset(((day + 1) * 7919 + i * 104729) % total)
+            .get();
+        if (row !== undefined && !ids.includes(row.id)) ids.push(row.id);
+    }
+    const lemmas = lemmasOf(ids);
+    const meaning = meanings(ids);
+    return ids
+        .map((id) => ({
+            lemma: lemmas.get(id) ?? "",
+            slug: slugOf(id),
+            meaning: meaning.get(id) ?? "",
+        }))
+        .filter((w) => w.meaning !== "")
+        .slice(0, count);
+}
+
 /** Bengali first letters with their word counts, in Bangla alphabetical order. Cached a minute. */
 export function letters(): LetterCount[] {
     if (letterCache !== undefined && Date.now() - letterCache.at < 60_000) {

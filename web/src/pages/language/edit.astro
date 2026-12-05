@@ -1,0 +1,75 @@
+---
+import { can } from "../../../../src/auth/permissions";
+import { parseDocJson } from "../../../../src/content/doc";
+import {
+    pendingProposalFor,
+    proposePage,
+    publishPage,
+    readPage,
+} from "../../../../src/content/pages";
+import RichEditor from "../../components/RichEditor.astro";
+import Base from "../../layouts/Base.astro";
+import { field, requireUser } from "../../lib/auth";
+import { db } from "../../lib/db";
+
+const user = requireUser(Astro, "changes.suggest");
+if (user instanceof Response) return user;
+const verified = user.emailVerifiedAt !== null;
+// Trusted people and above publish at once; contributors send a suggestion for review.
+const publishes = can(user.role, "changes.publish");
+const page = readPage(db(), "language");
+const pending = publishes ? null : pendingProposalFor(db(), user.id, "language");
+let doc = pending?.doc ?? page.doc;
+let summary = pending?.summary ?? "";
+let baseN = pending?.baseN ?? page.n;
+let refusal: string | null = null;
+
+if (verified && Astro.request.method === "POST") {
+    const form = await Astro.request.formData();
+    const sent = parseDocJson(field(form, "doc"));
+    summary = field(form, "summary");
+    baseN = Number.parseInt(field(form, "baseN"), 10) || 0;
+    if (sent === null) refusal = "invalid";
+    else {
+        doc = sent;
+        const input = { baseN, doc: sent, summary };
+        if (publishes) {
+            const r = publishPage(db(), user, "language", input);
+            if (r.ok) return Astro.redirect("/language/", 303);
+            refusal = r.reason;
+        } else {
+            const r = proposePage(db(), user, "language", input);
+            if (r.ok) return Astro.redirect(`/language/proposals/${r.proposal.id}/`, 303);
+            refusal = r.reason;
+        }
+    }
+}
+const submit = publishes ? "editor.publish" : "editor.propose";
+---
+<Base title={`${t("language.editTitle")}: ${t("site.name")}`} current="bangla">
+    <h1 class="title">{t("language.editTitle")}</h1>
+    <p class="search-hint">
+        <a href="/language/">{t("language.back")}</a> ·
+        <a href="/language/history/">{t("word.history")}</a>
+        {pending !== null && <> · <a href={`/language/proposals/${pending.id}/`}>{t("editor.openProposal")}</a></>}
+    </p>
+    {!verified ? (
+        <p class="notice">{t("editor.verifyFirst")} <a href="/account/">{t("nav.account")}</a></p>
+    ) : (
+        <form class="form editor" method="post">
+            {refusal !== null && <p class="errors" role="alert">{t(`language.result.${refusal}`)}</p>}
+            <input type="hidden" name="baseN" value={String(baseN)} />
+            <RichEditor doc={doc} />
+            <fieldset class="ed-section">
+                <legend>{t(submit)}</legend>
+                <label class="field">
+                    <span class="label">{t("editor.summary")}</span>
+                    <input class="input" name="summary" value={summary} required maxlength="200" />
+                    <span class="hint">{t("editor.hint.summary")}</span>
+                </label>
+                <p class="hint">{t(publishes ? "editor.hint.publish" : "editor.hint.propose")}</p>
+                <div class="form-actions"><button class="btn" type="submit">{t(submit)}</button></div>
+            </fieldset>
+        </form>
+    )}
+</Base>

@@ -1,0 +1,52 @@
+---
+import { can } from "../../../../../src/auth/permissions";
+import { renderDoc } from "../../../../../src/content/doc";
+import { getVersion, readPage, revertPage } from "../../../../../src/content/pages";
+import Base from "../../../layouts/Base.astro";
+import { field } from "../../../lib/auth";
+import { db } from "../../../lib/db";
+import { shortTime } from "../../../lib/labels";
+import { num } from "../../../lib/text";
+
+const n = Number.parseInt(Astro.params["n"] ?? "", 10);
+const version = Number.isInteger(n) ? getVersion(db(), "language", n) : null;
+if (version === null) return Astro.rewrite("/404/");
+const user = Astro.locals.user;
+const reviewer = user !== null && can(user.role, "changes.review");
+const current = readPage(db(), "language").n;
+
+let refusal: string | null = null;
+if (Astro.request.method === "POST") {
+    if (user === null || !reviewer) return new Response("Forbidden", { status: 403 });
+    const form = await Astro.request.formData();
+    const r = revertPage(db(), user, "language", {
+        toN: n,
+        baseN: Number.parseInt(field(form, "baseN"), 10),
+        reason: field(form, "reason"),
+    });
+    if (r.ok) return Astro.redirect("/language/history/", 303);
+    refusal = r.reason;
+}
+---
+<Base title={`${t("language.versionTitle", { n: num(n) })}: ${t("site.name")}`} current="bangla">
+    <h1 class="title">{t("language.versionTitle", { n: num(n) })}</h1>
+    <p class="search-hint"><a href="/language/history/">{t("language.historyTitle")}</a></p>
+    <dl class="facts">
+        <dt>{t("history.kindLabel")}</dt>
+        <dd>{t(`language.kind.${version.kind}`)}</dd>
+        <dt>{t("review.author")}</dt>
+        <dd>{version.authorName ?? (version.authorId === null ? "–" : t("history.deletedUser"))}</dd>
+        <dt>{t("history.time")}</dt>
+        <dd>{shortTime(version.at)}</dd>
+        {version.reason !== null && (<><dt>{t("history.reason")}</dt><dd>{version.reason}</dd></>)}
+    </dl>
+    <div class="doc" set:html={renderDoc(version.doc)} />
+    {reviewer && n !== current && (
+        <form class="form form-page" method="post">
+            {refusal !== null && <p class="errors" role="alert">{t(`language.result.${refusal}`)}</p>}
+            <input type="hidden" name="baseN" value={String(current)} />
+            <label class="field"><span class="label">{t("history.reason")}</span><input class="input" name="reason" required maxlength="200" /></label>
+            <div><button class="btn btn-quiet" type="submit">{t("history.revert")}</button></div>
+        </form>
+    )}
+</Base>

@@ -1,0 +1,95 @@
+---
+import { can } from "../../../../../src/auth/permissions";
+import { renderDoc } from "../../../../../src/content/doc";
+import {
+    approvePageProposal,
+    getProposal,
+    readPage,
+    rejectPageProposal,
+    withdrawPageProposal,
+} from "../../../../../src/content/pages";
+import Base from "../../../layouts/Base.astro";
+import { field, requireUser } from "../../../lib/auth";
+import { db } from "../../../lib/db";
+import { shortTime } from "../../../lib/labels";
+
+const user = requireUser(Astro);
+if (user instanceof Response) return user;
+const id = Number.parseInt(Astro.params["id"] ?? "", 10);
+const proposal = Number.isInteger(id) ? getProposal(db(), id) : null;
+const reviewer = can(user.role, "changes.review");
+// Only its author and reviewers may see a suggestion.
+if (proposal === null || (proposal.authorId !== user.id && !reviewer))
+    return Astro.rewrite("/404/");
+
+const current = readPage(db(), proposal.page);
+const changed = current.n !== proposal.baseN;
+const pending = proposal.status === "pending";
+let refusal: string | null = null;
+if (Astro.request.method === "POST") {
+    const form = await Astro.request.formData();
+    const action = field(form, "action");
+    if (action === "withdraw") {
+        const r = withdrawPageProposal(db(), user, id);
+        if (r.ok) return Astro.redirect("/language/", 303);
+        refusal = r.reason;
+    } else if (action === "approve") {
+        const r = approvePageProposal(db(), user, id, {
+            note: field(form, "note") || null,
+            confirmChanged: field(form, "confirmChanged") === "1",
+        });
+        if (r.ok) return Astro.redirect("/language/", 303);
+        refusal = r.reason;
+    } else if (action === "reject") {
+        const r = rejectPageProposal(db(), user, id, field(form, "note"));
+        if (r.ok) return Astro.redirect("/admin/review/?tab=pages", 303);
+        refusal = r.reason;
+    }
+}
+---
+<Base title={`${t("language.proposalTitle")}: ${t("site.name")}`} current="bangla">
+    <h1 class="title">{t("language.proposalTitle")}</h1>
+    <p class="search-hint"><a href="/language/">{t("language.back")}</a></p>
+    {refusal !== null && <p class="errors" role="alert">{t(`language.result.${refusal}`)}</p>}
+    <dl class="facts">
+        <dt>{t("review.author")}</dt>
+        <dd>{proposal.authorName ?? t("history.deletedUser")}</dd>
+        <dt>{t("editor.summary")}</dt>
+        <dd>{proposal.summary}</dd>
+        <dt>{t("proposal.status")}</dt>
+        <dd>{t(`proposal.statuses.${proposal.status}`)}</dd>
+        <dt>{t("review.created")}</dt>
+        <dd>{shortTime(proposal.createdAt)}</dd>
+        {proposal.reviewNote !== null && (<><dt>{t("review.note")}</dt><dd>{proposal.reviewNote}</dd></>)}
+    </dl>
+    {pending && changed && <p class="notice">{t("language.changedSince")}</p>}
+    <h2 class="pos-heading">{t("language.proposed")}</h2>
+    <div class="doc" set:html={renderDoc(proposal.doc)} />
+    {reviewer && (
+        <details class="compare-current">
+            <summary>{t("language.currentText")}</summary>
+            <div class="doc" set:html={renderDoc(current.doc)} />
+        </details>
+    )}
+    {pending && proposal.authorId === user.id && (
+        <form class="form form-page" method="post">
+            <input type="hidden" name="action" value="withdraw" />
+            <div><button class="btn btn-quiet" type="submit">{t("language.withdraw")}</button></div>
+        </form>
+    )}
+    {pending && reviewer && (
+        <div class="review-forms">
+            <form class="form" method="post">
+                <input type="hidden" name="action" value="approve" />
+                <label class="field"><span class="label">{t("review.note")}</span><input class="input" name="note" maxlength="500" /></label>
+                {changed && <label class="check"><input type="checkbox" name="confirmChanged" value="1" /> {t("language.confirmChanged")}</label>}
+                <div><button class="btn" type="submit">{t("editor.approve")}</button></div>
+            </form>
+            <form class="form" method="post">
+                <input type="hidden" name="action" value="reject" />
+                <label class="field"><span class="label">{t("review.note")}</span><input class="input" name="note" required maxlength="500" /></label>
+                <div><button class="btn btn-quiet" type="submit">{t("language.reject")}</button></div>
+            </form>
+        </div>
+    )}
+</Base>

@@ -1,0 +1,201 @@
+---
+import type { Citation, LexicalEntry, Relation, Sense } from "../../../src/schema/entry";
+import { slugOf } from "../lib/data";
+import { lemmasOf, sourcesById } from "../lib/db";
+import { bnNumber } from "../lib/labels";
+import { codeName, num } from "../lib/text";
+import FormList from "./FormList.astro";
+
+/** One word as readers see it. `preview` (the editor's preview) hides the links to the live word. */
+type Props = { entry: LexicalEntry; preview?: boolean };
+const { entry, preview = false } = Astro.props;
+const lang = Astro.locals.lang;
+const sources = sourcesById();
+// Each source record carries its own copy of a pronunciation; show each one once.
+const pronunciations = [
+    ...new Map(
+        entry.pronunciations.map((p) => [`${p.ipa ?? p.phonetic_bn}|${p.region}`, p]),
+    ).values(),
+];
+// Lemmas of the entries that relations point to, for their links.
+const targetLemmas = lemmasOf(
+    entry.senses.flatMap((s) =>
+        s.relations.flatMap((r) => ("entry" in r.target ? [r.target.entry] : [])),
+    ),
+);
+
+// Senses grouped by part of speech, in order of first appearance; numbering restarts per group.
+const groups = new Map<string, Sense[]>();
+for (const s of entry.senses)
+    groups.set(s.part_of_speech, [...(groups.get(s.part_of_speech) ?? []), s]);
+
+const relationsOf = (type: Relation["type"]) =>
+    entry.senses.flatMap((s) => s.relations.filter((r) => r.type === type));
+const synonyms = relationsOf("synonym");
+const antonyms = relationsOf("antonym");
+const contributing = [...new Set(entry.sources.map((c) => c.source))];
+const isDraft = entry.review.status !== "approved";
+// One item per spelling, with all its grammatical features.
+const FORMS_SHOWN = 12;
+const featuresBySpelling = new Map<string, Set<string>>();
+for (const f of entry.forms) {
+    const set = featuresBySpelling.get(f.text) ?? new Set<string>();
+    for (const x of f.features) set.add(x);
+    featuresBySpelling.set(f.text, set);
+}
+const forms = [...featuresBySpelling].map(([text, features]) => ({
+    text,
+    features: [...features],
+}));
+const citeName = (c: Citation) => codeName("sources", c.source);
+// Per-sense source links only matter when senses come from different sources.
+// The page each source cites for this word, for the "Sources" line.
+const pageUrl = new Map<string, string>();
+for (const c of [
+    ...entry.senses,
+    ...entry.forms,
+    ...entry.pronunciations,
+    ...entry.etymologies,
+].flatMap((x) => x.sources)) {
+    if (c.url !== undefined && !pageUrl.has(c.source)) pageUrl.set(c.source, c.url);
+}
+const mixedSources = new Set(entry.senses.flatMap((s) => s.sources.map((c) => c.source))).size > 1;
+---
+<article class="word-view" lang="bn">
+    <div class="word-head">
+        <h1 class="headword">{entry.lemma}</h1>
+        {isDraft && !preview && (
+            <span class="badge-draft" title={t("word.unreviewedTitle")} lang={lang}>{t("word.unreviewed")}</span>
+        )}
+        {!preview && <span class="word-actions" lang={lang}>
+            <a href={`/word/${slugOf(entry.id)}/edit/`}>{t("word.edit")}</a>
+            <a href={`/word/${slugOf(entry.id)}/history/`}>{t("word.history")}</a>
+        </span>}
+    </div>
+
+    {pronunciations.length > 0 && (
+        <p class="pron">
+            {pronunciations.map((p) => (
+                <span class="pron-item">
+                    {p.ipa ?? p.phonetic_bn}
+                    {p.region !== null && <span> ({codeName("regions", p.region)})</span>}
+                </span>
+            ))}
+        </p>
+    )}
+
+    <div class="word-layout">
+    <div class="word-main">
+    {[...groups].map(([pos, senses]) => (
+        <section>
+            <h2 class="pos-heading" lang={lang}>{codeName("pos", pos)}</h2>
+            <ol class="senses">
+                {senses.map((s, i) => (
+                    <li class="sense" id={s.id.split(":").pop()}>
+                        <span class="sense-no" aria-hidden="true">{bnNumber(i + 1)}</span>
+                        <div>
+                            {s.definition_bn !== null && (
+                                <p class="definition">
+                                    {s.labels.map((l) => <span class="labels">({codeName("labels", l)})</span>)}
+                                    {s.definition_bn}
+                                </p>
+                            )}
+                            {(s.definition_en !== null || s.glosses_en.length > 0) && (
+                                <p class="gloss-en" lang="en">
+                                    {s.definition_bn === null && s.labels.map((l) => <span class="labels">({codeName("labels", l, "en")})</span>)}
+                                    {[s.definition_en, ...s.glosses_en].filter((g) => g !== null).join("; ")}
+                                </p>
+                            )}
+                            {s.examples.map((ex) => (
+                                <div class="example">
+                                    <p class="bn">{ex.text_bn}</p>
+                                    {ex.translation_en !== null && <p class="meta" lang="en">{ex.translation_en}</p>}
+                                    {ex.sources[0]?.note !== undefined && <p class="meta">{ex.sources[0].note}</p>}
+                                </div>
+                            ))}
+                            {mixedSources && <p class="cite">
+                                {s.sources.map((c) =>
+                                    c.url !== undefined ? <a href={c.url} rel="external">{citeName(c)}</a> : citeName(c),
+                                )}
+                            </p>}
+                        </div>
+                    </li>
+                ))}
+            </ol>
+        </section>
+    ))}
+    </div>
+
+    <dl class="facts facts-side">
+        {[["synonym", synonyms, t("word.synonyms")], ["antonym", antonyms, t("word.antonyms")]].map(
+            ([, list, heading]) =>
+                (list as Relation[]).length > 0 && (
+                    <>
+                        <dt lang={lang}>{heading as string}</dt>
+                        <dd>
+                            {(list as Relation[]).map((r, i) => {
+                                const targetId = "entry" in r.target && targetLemmas.has(r.target.entry) ? r.target.entry : undefined;
+                                const text = "lemma" in r.target ? r.target.lemma : (targetId !== undefined ? (targetLemmas.get(targetId) ?? "") : "");
+                                return (
+                                    <>
+                                        {i > 0 && ", "}
+                                        {targetId !== undefined ? <a href={`/word/${slugOf(targetId)}/`}>{text}</a> : text}
+                                    </>
+                                );
+                            })}
+                        </dd>
+                    </>
+                ),
+        )}
+        {forms.length > 0 && (
+            <>
+                <dt lang={lang}>{t("word.forms")}</dt>
+                <dd>
+                    {forms.length <= FORMS_SHOWN ? (
+                        <FormList forms={forms} />
+                    ) : (
+                        <details>
+                            <summary>
+                                <span lang={lang}>{t("word.showForms", { count: num(forms.length) })}</span>
+                            </summary>
+                            <FormList forms={forms} />
+                        </details>
+                    )}
+                </dd>
+            </>
+        )}
+        {entry.etymologies.length > 0 && (
+            <>
+                <dt lang={lang}>{t("word.origin")}</dt>
+                <dd>
+                    {entry.etymologies.map((y) => (
+                        <p style="margin:0">
+                            {y.text_bn !== null && <span>{y.text_bn} </span>}
+                            {y.text_en !== null && <span lang="en">{y.text_en}</span>}
+                        </p>
+                    ))}
+                </dd>
+            </>
+        )}
+        <dt lang={lang}>{t("word.sources")}</dt>
+        <dd class="cite">
+            {contributing.map((id, i) => {
+                const src = sources.get(id);
+                return (
+                    <>
+                        {i > 0 && "; "}
+                        {pageUrl.has(id) ? <a href={pageUrl.get(id)} rel="external">{codeName("sources", id)}</a> : codeName("sources", id)}
+                        {src !== undefined && (
+                            <>
+                                {" ("}
+                                {src.license.url !== null ? <a href={src.license.url}>{src.license.spdx ?? src.license.name}</a> : src.license.name}
+                                {")"}
+                            </>
+                        )}
+                    </>
+                );
+            })}
+        </dd>
+    </dl>
+    </div>
+</article>
