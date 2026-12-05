@@ -1,8 +1,11 @@
-import type { Database } from "bun:sqlite";
+import { and, asc, count, desc, eq, inArray, type SQL, sql } from "drizzle-orm";
+import { alias } from "drizzle-orm/sqlite-core";
 import { logAudit } from "../auth/audit";
 import { can } from "../auth/permissions";
 import type { User } from "../auth/users";
 import { readEntry } from "../db/entries";
+import type { Db } from "../db/open";
+import { entries, proposal_comments, proposals, users } from "../db/schema";
 import type { LexicalEntry } from "../schema/entry";
 import type { Finding } from "../validation/types";
 import { checkEntryValue, type EntryDeps } from "../validation/validate";
@@ -47,7 +50,7 @@ type ProposalRow = {
     summary: string;
     author_id: number;
     author_name: string | null;
-    status: ProposalStatus;
+    status: string;
     warnings: number;
     created_at: string;
     updated_at: string;
@@ -63,14 +66,37 @@ export const NEW_ENTRY_ID = "bn:000000";
 export const PENDING_LIMIT = 20;
 export const SUMMARY_MAX = 200;
 
-const PROPOSAL_SELECT = `
-SELECT p.id, p.entry_id, p.base_n, p.json, p.summary, p.author_id, p.status, p.warnings,
-       p.created_at, p.updated_at, p.reviewer_id, p.reviewed_at, p.review_note,
-       CASE WHEN a.deleted_at IS NULL THEN a.username END AS author_name,
-       CASE WHEN r.deleted_at IS NULL THEN r.username END AS reviewer_name
-FROM proposals p
-JOIN users a ON a.id = p.author_id
-LEFT JOIN users r ON r.id = p.reviewer_id`;
+const author = alias(users, "a");
+const reviewer = alias(users, "r");
+
+/** Names are null for deleted accounts, so pages can say "deleted user". */
+function proposalRows(db: Db) {
+    return db
+        .select({
+            id: proposals.id,
+            entry_id: proposals.entry_id,
+            base_n: proposals.base_n,
+            json: proposals.json,
+            summary: proposals.summary,
+            author_id: proposals.author_id,
+            status: proposals.status,
+            warnings: proposals.warnings,
+            created_at: proposals.created_at,
+            updated_at: proposals.updated_at,
+            reviewer_id: proposals.reviewer_id,
+            reviewed_at: proposals.reviewed_at,
+            review_note: proposals.review_note,
+            author_name: sql<
+                string | null
+            >`CASE WHEN ${author.deleted_at} IS NULL THEN ${author.username} END`,
+            reviewer_name: sql<
+                string | null
+            >`CASE WHEN ${reviewer.deleted_at} IS NULL THEN ${reviewer.username} END`,
+        })
+        .from(proposals)
+        .innerJoin(author, eq(author.id, proposals.author_id))
+        .leftJoin(reviewer, eq(reviewer.id, proposals.reviewer_id));
+}
 
 /**
  * Saves a contributor's change for review. Updates the author's open (pending or rejected)
@@ -78,7 +104,7 @@ LEFT JOIN users r ON r.id = p.reviewer_id`;
  * otherwise starts a new one. Errors block the save; warnings are kept for the reviewer.
  */
 export function saveProposal(
-    db: Database,
+    db: Db,
     deps: EntryDeps,
     author: User,
     input: {
@@ -125,49 +151,58 @@ export function saveProposal(
     let id: number;
     if (existing === null) {
         const row = db
-            .query<
-                { id: number },
-                [string | null, number | null, string, string, number, number, string, string]
-            >(
-                `INSERT INTO proposals (entry_id, base_n, json, summary, author_id, status, warnings, created_at, updated_at)
-                 VALUES (?, ?, ?, ?, ?, 'pending', ?, ?, ?) RETURNING id`,
-            )
-            .get(
-                entryId,
-                entryId === null ? null : input.baseN,
-                storedJson(entry),
+            .insert(proposals)
+            .values({
+                entry_id: entryId,
+                base_n: entryId === null ? null : input.baseN,
+                json: storedJson(entry),
                 summary,
-                author.id,
+                author_id: author.id,
+                status: "pending",
                 warnings,
-                at,
-                at,
-            );
-        if (row === null) throw new Error("proposal insert returned nothing");
+                created_at: at,
+                updated_at: at,
+            })
+            .returning({ id: proposals.id })
+            .get();
+        if (row === undefined) throw new Error("proposal insert returned nothing");
         id = row.id;
     } else {
         id = existing.id;
-        db.query(
-            `UPDATE proposals SET base_n = ?, json = ?, summary = ?, warnings = ?, status = 'pending',
-             updated_at = ?, reviewer_id = NULL, reviewed_at = NULL, review_note = NULL WHERE id = ?`,
-        ).run(entryId === null ? null : input.baseN, storedJson(entry), summary, warnings, at, id);
+        db.update(proposals)
+            .set({
+                base_n: entryId === null ? null : input.baseN,
+                json: storedJson(entry),
+                summary,
+                warnings,
+                status: "pending",
+                updated_at: at,
+                reviewer_id: null,
+                reviewed_at: null,
+                review_note: null,
+            })
+            .where(eq(proposals.id, id))
+            .run();
     }
     const proposal = getProposal(db, id);
     if (proposal === null) throw new Error(`proposal ${id} vanished`);
     return { ok: true, proposal, findings };
 }
 
-export function withdrawProposal(
-    db: Database,
-    author: User,
-    id: number,
-    now = new Date(),
-): boolean {
+export function withdrawProposal(db: Db, author: User, id: number, now = new Date()): boolean {
     const r = db
-        .query(
-            "UPDATE proposals SET status = 'withdrawn', updated_at = ? WHERE id = ? AND author_id = ? AND status = 'pending'",
+        .update(proposals)
+        .set({ status: "withdrawn", updated_at: now.toISOString() })
+        .where(
+            and(
+                eq(proposals.id, id),
+                eq(proposals.author_id, author.id),
+                eq(proposals.status, "pending"),
+            ),
         )
-        .run(now.toISOString(), id, author.id);
-    return r.changes === 1;
+        .returning({ id: proposals.id })
+        .all();
+    return r.length === 1;
 }
 
 /**
@@ -175,7 +210,7 @@ export function withdrawProposal(
  * `changed` when the word moved on since the proposal started, unless `confirmChanged`.
  */
 export function approveProposal(
-    db: Database,
+    db: Db,
     reviewer: User,
     id: number,
     opts: { entry?: LexicalEntry; note: string | null; checked: boolean; confirmChanged: boolean },
@@ -233,10 +268,18 @@ export function approveProposal(
             },
             now,
         );
-        db.query(
-            `UPDATE proposals SET status = 'approved', entry_id = ?, json = ?, reviewer_id = ?,
-             reviewed_at = ?, review_note = ?, updated_at = ? WHERE id = ?`,
-        ).run(entryId, storedJson(entry), reviewer.id, at, note === "" ? null : note, at, p.id);
+        db.update(proposals)
+            .set({
+                status: "approved",
+                entry_id: entryId,
+                json: storedJson(entry),
+                reviewer_id: reviewer.id,
+                reviewed_at: at,
+                review_note: note === "" ? null : note,
+                updated_at: at,
+            })
+            .where(eq(proposals.id, p.id))
+            .run();
         logAudit(
             db,
             {
@@ -248,12 +291,12 @@ export function approveProposal(
             now,
         );
         return { ok: true, n, entryId };
-    })();
+    });
 }
 
 /** Turns a pending proposal down. The note is required; the author may edit and resubmit. */
 export function rejectProposal(
-    db: Database,
+    db: Db,
     reviewer: User,
     id: number,
     note: string,
@@ -264,12 +307,18 @@ export function rejectProposal(
     return db.transaction((): boolean => {
         const at = now.toISOString();
         const r = db
-            .query(
-                `UPDATE proposals SET status = 'rejected', reviewer_id = ?, reviewed_at = ?,
-                 review_note = ?, updated_at = ? WHERE id = ? AND status = 'pending'`,
-            )
-            .run(reviewer.id, at, text, at, id);
-        if (r.changes !== 1) return false;
+            .update(proposals)
+            .set({
+                status: "rejected",
+                reviewer_id: reviewer.id,
+                reviewed_at: at,
+                review_note: text,
+                updated_at: at,
+            })
+            .where(and(eq(proposals.id, id), eq(proposals.status, "pending")))
+            .returning({ id: proposals.id })
+            .all();
+        if (r.length !== 1) return false;
         const p = getProposal(db, id);
         logAudit(
             db,
@@ -282,45 +331,47 @@ export function rejectProposal(
             now,
         );
         return true;
-    })();
+    });
 }
 
 /** Withdraws every pending proposal for a word or by a person, with a note. */
 export function withdrawAll(
-    db: Database,
+    db: Db,
     where: { entryId: string } | { authorId: number },
     note: string,
     now = new Date(),
 ): void {
-    const [column, value] =
-        "entryId" in where ? ["entry_id", where.entryId] : ["author_id", where.authorId];
-    db.query(
-        `UPDATE proposals SET status = 'withdrawn', review_note = ?, updated_at = ?
-         WHERE ${column} = ? AND status = 'pending'`,
-    ).run(note, now.toISOString(), value);
+    const match =
+        "entryId" in where
+            ? eq(proposals.entry_id, where.entryId)
+            : eq(proposals.author_id, where.authorId);
+    db.update(proposals)
+        .set({ status: "withdrawn", review_note: note, updated_at: now.toISOString() })
+        .where(and(match, eq(proposals.status, "pending")))
+        .run();
 }
 
-export function getProposal(db: Database, id: number): Proposal | null {
-    const row = db.query<ProposalRow, [number]>(`${PROPOSAL_SELECT} WHERE p.id = ?`).get(id);
-    return row === null ? null : toProposal(row);
+export function getProposal(db: Db, id: number): Proposal | null {
+    const row = proposalRows(db).where(eq(proposals.id, id)).get();
+    return row === undefined ? null : toProposal(row);
 }
 
 /** The person's pending proposal for a word, if any. */
-export function pendingProposalFor(
-    db: Database,
-    authorId: number,
-    entryId: string,
-): Proposal | null {
-    const row = db
-        .query<ProposalRow, [number, string]>(
-            `${PROPOSAL_SELECT} WHERE p.author_id = ? AND p.entry_id = ? AND p.status = 'pending'`,
+export function pendingProposalFor(db: Db, authorId: number, entryId: string): Proposal | null {
+    const row = proposalRows(db)
+        .where(
+            and(
+                eq(proposals.author_id, authorId),
+                eq(proposals.entry_id, entryId),
+                eq(proposals.status, "pending"),
+            ),
         )
-        .get(authorId, entryId);
-    return row === null ? null : toProposal(row);
+        .get();
+    return row === undefined ? null : toProposal(row);
 }
 
 /** Whether the word changed after the proposal started from it. */
-export function isChanged(db: Database, p: Proposal | null): boolean {
+export function isChanged(db: Db, p: Proposal | null): boolean {
     if (p === null || p.entryId === null || p.baseN === null) return false;
     return currentVersion(db, p.entryId) !== p.baseN;
 }
@@ -330,7 +381,7 @@ export function isChanged(db: Database, p: Proposal | null): boolean {
  * baseline stored before the first change (or the live word if nothing changed since). Null for
  * a new word.
  */
-export function proposalBase(db: Database, p: Proposal): LexicalEntry | null {
+export function proposalBase(db: Db, p: Proposal): LexicalEntry | null {
     if (p.entryId === null || p.baseN === null) return null;
     if (p.baseN > 0) return getVersion(db, p.entryId, p.baseN)?.entry ?? null;
     const first = getVersion(db, p.entryId, 1);
@@ -339,7 +390,7 @@ export function proposalBase(db: Database, p: Proposal): LexicalEntry | null {
 
 /** Pending proposals oldest first; others newest first. */
 export function listProposals(
-    db: Database,
+    db: Db,
     opts: {
         status?: ProposalStatus;
         authorId?: number;
@@ -348,33 +399,22 @@ export function listProposals(
         offset: number;
     },
 ): { proposals: Proposal[]; total: number } {
-    const where: string[] = [];
-    const params: (string | number)[] = [];
-    if (opts.status !== undefined) {
-        where.push("p.status = ?");
-        params.push(opts.status);
-    }
-    if (opts.authorId !== undefined) {
-        where.push("p.author_id = ?");
-        params.push(opts.authorId);
-    }
-    if (opts.entryId !== undefined) {
-        where.push("p.entry_id = ?");
-        params.push(opts.entryId);
-    }
-    const clause = where.length > 0 ? `WHERE ${where.join(" AND ")}` : "";
-    const order = opts.status === "pending" ? "p.created_at, p.id" : "p.updated_at DESC, p.id DESC";
-    const rows = db
-        .query<ProposalRow, (string | number)[]>(
-            `${PROPOSAL_SELECT} ${clause} ORDER BY ${order} LIMIT ? OFFSET ?`,
-        )
-        .all(...params, opts.limit, opts.offset);
-    const total =
-        db
-            .query<{ n: number }, (string | number)[]>(
-                `SELECT count(*) AS n FROM proposals p ${clause}`,
-            )
-            .get(...params)?.n ?? 0;
+    const where: (SQL | undefined)[] = [];
+    if (opts.status !== undefined) where.push(eq(proposals.status, opts.status));
+    if (opts.authorId !== undefined) where.push(eq(proposals.author_id, opts.authorId));
+    if (opts.entryId !== undefined) where.push(eq(proposals.entry_id, opts.entryId));
+    const clause = and(...where);
+    const order =
+        opts.status === "pending"
+            ? [asc(proposals.created_at), asc(proposals.id)]
+            : [desc(proposals.updated_at), desc(proposals.id)];
+    const rows = proposalRows(db)
+        .where(clause)
+        .orderBy(...order)
+        .limit(opts.limit)
+        .offset(opts.offset)
+        .all();
+    const total = db.select({ n: count() }).from(proposals).where(clause).get()?.n ?? 0;
     return { proposals: rows.map(toProposal), total };
 }
 
@@ -385,7 +425,7 @@ export function canSeeProposal(user: User | null, p: Proposal | null): boolean {
 }
 
 export function addComment(
-    db: Database,
+    db: Db,
     author: User,
     proposalId: number,
     body: string,
@@ -394,25 +434,34 @@ export function addComment(
     const text = cleanText(body);
     if (text === "" || author.emailVerifiedAt === null) return false;
     if (!canSeeProposal(author, getProposal(db, proposalId))) return false;
-    db.query(
-        "INSERT INTO proposal_comments (proposal_id, author_id, at, body) VALUES (?, ?, ?, ?)",
-    ).run(proposalId, author.id, now.toISOString(), text);
+    db.insert(proposal_comments)
+        .values({
+            proposal_id: proposalId,
+            author_id: author.id,
+            at: now.toISOString(),
+            body: text,
+        })
+        .run();
     return true;
 }
 
 /** Oldest first. */
-export function listComments(db: Database, proposalId: number): Comment[] {
+export function listComments(db: Db, proposalId: number): Comment[] {
     return db
-        .query<
-            { id: number; author_id: number; author_name: string | null; at: string; body: string },
-            [number]
-        >(
-            `SELECT c.id, c.author_id, c.at, c.body,
-                    CASE WHEN u.deleted_at IS NULL THEN u.username END AS author_name
-             FROM proposal_comments c JOIN users u ON u.id = c.author_id
-             WHERE c.proposal_id = ? ORDER BY c.at, c.id`,
-        )
-        .all(proposalId)
+        .select({
+            id: proposal_comments.id,
+            author_id: proposal_comments.author_id,
+            at: proposal_comments.at,
+            body: proposal_comments.body,
+            author_name: sql<
+                string | null
+            >`CASE WHEN ${users.deleted_at} IS NULL THEN ${users.username} END`,
+        })
+        .from(proposal_comments)
+        .innerJoin(users, eq(users.id, proposal_comments.author_id))
+        .where(eq(proposal_comments.proposal_id, proposalId))
+        .orderBy(asc(proposal_comments.at), asc(proposal_comments.id))
+        .all()
         .map((r) => ({
             id: r.id,
             authorId: r.author_id,
@@ -424,43 +473,48 @@ export function listComments(db: Database, proposalId: number): Comment[] {
 
 /** Words never checked: `review` before `draft`, then alphabetically by search key. */
 export function unchecked(
-    db: Database,
+    db: Db,
     opts: { letter?: string; withProposal?: boolean; limit: number; offset: number },
 ): { rows: UncheckedRow[]; total: number } {
-    const where = ["e.review_status IN ('draft', 'review')"];
-    const params: (string | number)[] = [];
-    if (opts.letter !== undefined) {
-        where.push("substr(e.lemma, 1, 1) = ?");
-        params.push(opts.letter);
-    }
-    const pending =
-        "(SELECT count(*) FROM proposals p WHERE p.entry_id = e.id AND p.status = 'pending')";
-    if (opts.withProposal === true) where.push(`${pending} > 0`);
-    const clause = `WHERE ${where.join(" AND ")}`;
+    const pending = sql<number>`(${db
+        .select({ n: count() })
+        .from(proposals)
+        .where(and(eq(proposals.entry_id, entries.id), eq(proposals.status, "pending")))})`;
+    const clause = and(
+        inArray(entries.review_status, ["draft", "review"]),
+        opts.letter === undefined
+            ? undefined
+            : sql`substr(${entries.lemma}, 1, 1) = ${opts.letter}`,
+        opts.withProposal === true ? sql`${pending} > 0` : undefined,
+    );
     const rows = db
-        .query<UncheckedRow, (string | number)[]>(
-            `SELECT e.id, e.lemma, e.review_status AS status, ${pending} AS proposals
-             FROM entries e ${clause}
-             ORDER BY e.review_status = 'draft', e.search_key, e.id LIMIT ? OFFSET ?`,
-        )
-        .all(...params, opts.limit, opts.offset);
-    const total =
-        db
-            .query<{ n: number }, (string | number)[]>(
-                `SELECT count(*) AS n FROM entries e ${clause}`,
-            )
-            .get(...params)?.n ?? 0;
-    return { rows, total };
+        .select({
+            id: entries.id,
+            lemma: entries.lemma,
+            status: entries.review_status,
+            proposals: pending,
+        })
+        .from(entries)
+        .where(clause)
+        .orderBy(sql`${entries.review_status} = 'draft'`, asc(entries.search_key), asc(entries.id))
+        .limit(opts.limit)
+        .offset(opts.offset)
+        .all();
+    const total = db.select({ n: count() }).from(entries).where(clause).get()?.n ?? 0;
+    return { rows: rows.map((r) => ({ ...r, status: r.status as UncheckedRow["status"] })), total };
 }
 
-export function queueCounts(db: Database): { proposals: number; unchecked: number } {
-    const row = db
-        .query<{ proposals: number; unchecked: number }, []>(
-            `SELECT (SELECT count(*) FROM proposals WHERE status = 'pending') AS proposals,
-                    (SELECT count(*) FROM entries WHERE review_status IN ('draft', 'review')) AS unchecked`,
-        )
-        .get();
-    return { proposals: row?.proposals ?? 0, unchecked: row?.unchecked ?? 0 };
+export function queueCounts(db: Db): { proposals: number; unchecked: number } {
+    const pending =
+        db.select({ n: count() }).from(proposals).where(eq(proposals.status, "pending")).get()?.n ??
+        0;
+    const unchecked =
+        db
+            .select({ n: count() })
+            .from(entries)
+            .where(inArray(entries.review_status, ["draft", "review"]))
+            .get()?.n ?? 0;
+    return { proposals: pending, unchecked };
 }
 
 /**
@@ -469,7 +523,7 @@ export function queueCounts(db: Database): { proposals: number; unchecked: numbe
  * `review`.
  */
 export function prepareEntry(
-    db: Database,
+    db: Db,
     input: LexicalEntry,
     entryId: string,
     live: LexicalEntry | null,
@@ -483,24 +537,28 @@ export function prepareEntry(
     return assignItemIds(db, entry);
 }
 
-function openProposalFor(db: Database, authorId: number, entryId: string): Proposal | null {
-    const row = db
-        .query<ProposalRow, [number, string]>(
-            `${PROPOSAL_SELECT} WHERE p.author_id = ? AND p.entry_id = ?
-             AND p.status IN ('pending', 'rejected')
-             ORDER BY p.status = 'rejected', p.updated_at DESC LIMIT 1`,
+function openProposalFor(db: Db, authorId: number, entryId: string): Proposal | null {
+    const row = proposalRows(db)
+        .where(
+            and(
+                eq(proposals.author_id, authorId),
+                eq(proposals.entry_id, entryId),
+                inArray(proposals.status, ["pending", "rejected"]),
+            ),
         )
-        .get(authorId, entryId);
-    return row === null ? null : toProposal(row);
+        .orderBy(sql`${proposals.status} = 'rejected'`, desc(proposals.updated_at))
+        .limit(1)
+        .get();
+    return row === undefined ? null : toProposal(row);
 }
 
-function pendingCount(db: Database, authorId: number): number {
+function pendingCount(db: Db, authorId: number): number {
     return (
         db
-            .query<{ n: number }, [number]>(
-                "SELECT count(*) AS n FROM proposals WHERE author_id = ? AND status = 'pending'",
-            )
-            .get(authorId)?.n ?? 0
+            .select({ n: count() })
+            .from(proposals)
+            .where(and(eq(proposals.author_id, authorId), eq(proposals.status, "pending")))
+            .get()?.n ?? 0
     );
 }
 
@@ -513,7 +571,7 @@ function toProposal(row: ProposalRow): Proposal {
         summary: row.summary,
         authorId: row.author_id,
         authorName: row.author_name,
-        status: row.status,
+        status: row.status as ProposalStatus,
         warnings: row.warnings,
         createdAt: row.created_at,
         updatedAt: row.updated_at,

@@ -28,8 +28,9 @@ is never deleted while citations may point to it).
 
 ## Database
 
-`bun:sqlite`, built into Bun, so there is no extra dependency. WAL mode lets the website read while
-an import writes; foreign keys are on.
+SQLite through `bun:sqlite` (built into Bun) with [Drizzle ORM](https://orm.drizzle.team): the
+tables are described once in TypeScript (`src/db/schema.ts`) and queries are typed from that
+description. WAL mode lets the website read while an import writes; foreign keys are on.
 
 - **Tables** mirror the data model one to one (see [data-model.md](data-model.md)): `entries`,
   `senses`, `sense_glosses`, `sense_labels`, `examples`, `relations`, `images`, `forms`,
@@ -41,17 +42,25 @@ an import writes; foreign keys are on.
   glosses and definitions (`search_terms` feeding `search_en` through triggers).
 - **Import memory:** `import_records` and `import_items` remember which entry and item each source
   record became, with a content hash, so re-imports reuse IDs and never overwrite human edits.
-- **Migrations:** `src/db/migrations.ts` is a list of SQL scripts; `PRAGMA user_version` counts the
-  ones applied, and writers apply the rest when they open the database. A shipped migration is never
-  edited; a change is a new entry. The website opens the database read-only and refuses a version it
-  does not know.
-- **History and proposals** (migration 4): `entry_versions`, `proposals`, `proposal_comments`, and
+- **Migrations:** `src/db/schema.ts` is the model. `bun run db:generate` compares it with the last
+  snapshot and writes the next migration into `drizzle/` (committed, never edited by hand). Writers
+  apply pending migrations when they open the database (`src/db/open.ts`); the website opens it
+  read-only and refuses a database that is not fully migrated. `drizzle/0000_baseline.sql` is the
+  schema as it stood before Drizzle (four hand-written scripts), so `STRICT`, `WITHOUT ROWID`, the
+  English search index and its triggers come from it; Drizzle cannot express those. A database
+  from before Drizzle (`PRAGMA user_version` 4) is taken over without touching its data, after a
+  copy (`<db>.backup-<time>`). Tables added later, and tables Drizzle rebuilds, are not `STRICT`.
+  Migrations run with foreign keys off (a table rebuild would otherwise cascade-delete the child
+  rows) and fail if they leave new rows pointing at missing rows; a migration that rebuilds
+  `search_terms` is refused, because that would drop the search triggers.
+- **History and proposals:** `entry_versions`, `proposals`, `proposal_comments`, and
   `users.deleted_at`. See [Editing, review and history](#editing-review-and-history).
 
 `src/db/entries.ts` converts between the `LexicalEntry` shape (used by validation, export and the
 website) and the tables: `writeEntry` replaces an entry's rows, `readEntry` and `readAllEntries`
 assemble entries back. Reading everything takes one query per table, so the full dataset loads in
-seconds.
+seconds. Writing and reading use statements prepared once per connection; building a Drizzle query
+per row made `load` over 50% slower.
 
 ## Website
 
@@ -157,7 +166,8 @@ chosen, because it is a public contract that is costly to change after publicati
 |---|---|
 | `src/schema/` | TypeBox definitions, controlled vocabularies, schema generation |
 | `src/text/` | Unicode and Bengali text helpers |
-| `src/db/` | Database: migrations, entries, sources, import memory |
+| `src/db/` | Database: schema, opening and migrating, entries, sources, import memory |
+| `drizzle/` | Generated migrations and snapshots (never edited by hand) |
 | `src/auth/` | Accounts, roles, sessions, audit log |
 | `src/edit/` | Versions, proposals, word actions, comparison, editor form |
 | `src/store/` | JSON decoding, canonical serialisation, export file names |
@@ -177,11 +187,12 @@ collisions such as duplicate IDs on the submission.
 One language for the data tooling, the website and the backend, so types and validators are shared.
 Bun provides the test runner, fast file IO and `bun:sqlite`. The CLI can be compiled to a single
 binary with `bun build --compile src/cli/main.ts`. The compiled binary validates against schemas
-embedded at build time. `schema build` and `schema check` need the repository's `schema/`
+embedded at build time, but it reads migrations from a `drizzle/` directory next to it (or in the
+repository), so ship that folder with it. `schema build` and `schema check` need the repository's `schema/`
 directory, so run them from a checkout.
 
-Dependencies are kept minimal: `typebox`, `ajv` and `ajv-formats` at runtime, plus Biome, TypeScript
-and `@types/bun` for development. The website adds Astro, `@astrojs/node` and two font packages.
+Dependencies are kept minimal: `typebox`, `ajv`, `ajv-formats`, `nodemailer` and `drizzle-orm` at
+runtime, plus Biome, TypeScript, `drizzle-kit` and `@types/bun` for development. The website adds Astro, `@astrojs/node` and two font packages.
 
 ## Hosting and CI
 

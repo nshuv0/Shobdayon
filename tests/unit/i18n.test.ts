@@ -1,8 +1,7 @@
-import type { Database } from "bun:sqlite";
 import { describe, expect, test } from "bun:test";
 import { listAudit } from "../../src/auth/audit";
 import { registerUser, type User } from "../../src/auth/users";
-import { openDatabase } from "../../src/db/open";
+import { type Connection, openDatabase } from "../../src/db/open";
 import {
     applyImport,
     exportTexts,
@@ -13,7 +12,7 @@ import {
     TextStore,
 } from "../../src/text/i18n";
 
-async function setup(): Promise<{ db: Database; user: User }> {
+async function setup(): Promise<{ db: Connection; user: User }> {
     const db = openDatabase(":memory:");
     const r = await registerUser(db, {
         username: "editor",
@@ -24,7 +23,7 @@ async function setup(): Promise<{ db: Database; user: User }> {
     return { db, user: r.user };
 }
 
-function load(db: Database, lang: Lang, json: unknown, user: User | null = null): TextStore {
+function load(db: Connection, lang: Lang, json: unknown, user: User | null = null): TextStore {
     const planned = planImport(db, lang, json);
     if (!planned.ok) throw new Error(JSON.stringify(planned.errors));
     applyImport(db, null, planned.plan, user);

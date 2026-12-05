@@ -1,10 +1,12 @@
 import { afterEach, describe, expect, test } from "bun:test";
 import { readFileSync } from "node:fs";
 import { join } from "node:path";
+import { count, eq, ne } from "drizzle-orm";
 import { runImport } from "../../src/cli/commands/import";
 import { entryCount, readEntry } from "../../src/db/entries";
 import { loadIdMap } from "../../src/db/id-maps";
 import { openDatabase } from "../../src/db/open";
+import { entries as entriesTable, entry_versions } from "../../src/db/schema";
 import { commitChange, currentVersion, getVersion } from "../../src/edit/history";
 import type { ValidationReport } from "../../src/validation/types";
 import { validateDatabase } from "../../src/validation/validate";
@@ -21,7 +23,7 @@ function withDb<T>(data: string, fn: (db: ReturnType<typeof openDatabase>) => T)
     try {
         return fn(db);
     } finally {
-        db.close();
+        db.$client.close();
     }
 }
 
@@ -186,9 +188,11 @@ describe("imports and word history", () => {
         // A person edits the first sense of মাথা.
         const id = withDb(data, (d) => {
             const row = d
-                .query<{ id: string }, [string]>("SELECT id FROM entries WHERE lemma = ?")
-                .get("মাথা");
-            if (row === null) throw new Error("মাথা not imported");
+                .select({ id: entriesTable.id })
+                .from(entriesTable)
+                .where(eq(entriesTable.lemma, "মাথা"))
+                .get();
+            if (row === undefined) throw new Error("মাথা not imported");
             const entry = readEntry(d, row.id);
             if (entry === null) throw new Error("missing");
             const sense = entry.senses[0];
@@ -233,10 +237,10 @@ describe("imports and word history", () => {
             expect(last?.entry).toEqual(entry ?? undefined);
             // Words nobody edited get no history.
             const others = d
-                .query<{ n: number }, [string]>(
-                    "SELECT count(*) AS n FROM entry_versions WHERE entry_id != ?",
-                )
-                .get(id);
+                .select({ n: count() })
+                .from(entry_versions)
+                .where(ne(entry_versions.entry_id, id))
+                .get();
             expect(others?.n).toBe(0);
         });
     });

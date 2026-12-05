@@ -1,4 +1,6 @@
-import type { Database } from "bun:sqlite";
+import { and, count, desc, eq, like, ne, or, type SQL, sql } from "drizzle-orm";
+import type { Db } from "../db/open";
+import { email_tokens, proposals, sessions, users } from "../db/schema";
 import { searchKey } from "../text/unicode";
 import { logAudit } from "./audit";
 import { canManageUser, type Refusal, type Role, type Status } from "./permissions";
@@ -45,12 +47,24 @@ const USERNAME_RE = /^[A-Za-z0-9_\-\p{Script=Bengali}]{3,30}$/u;
 const EMAIL_RE = /^[^\s@]+@[^\s@]+\.[^\s@]+$/u;
 const PASSWORD_MIN = 10;
 const PASSWORD_MAX = 200;
-const COLUMNS =
-    "id, username, email, role, status, suspended_until, email_verified_at, created_at, last_login_at, deleted_at";
+
+// The columns of `User`; never `password_hash` or the lookup keys.
+const COLUMNS = {
+    id: users.id,
+    username: users.username,
+    email: users.email,
+    role: users.role,
+    status: users.status,
+    suspended_until: users.suspended_until,
+    email_verified_at: users.email_verified_at,
+    created_at: users.created_at,
+    last_login_at: users.last_login_at,
+    deleted_at: users.deleted_at,
+};
 
 /** Creates an active, unverified contributor account. */
 export async function registerUser(
-    db: Database,
+    db: Db,
     input: { username: string; email: string; password: string },
     now = new Date(),
 ): Promise<{ ok: true; user: User } | { ok: false; errors: FieldError[] }> {
@@ -66,12 +80,20 @@ export async function registerUser(
 
     const hash = await hashPassword(input.password);
     const row = db
-        .query<{ id: number }, [string, string, string, string, string, string]>(
-            `INSERT INTO users (username, username_key, email, email_key, password_hash, role, status, created_at)
-             VALUES (?, ?, ?, ?, ?, 'contributor', 'active', ?) RETURNING id`,
-        )
-        .get(username, searchKey(username), email, emailKey(email), hash, now.toISOString());
-    const user = row === null ? null : getUser(db, row.id);
+        .insert(users)
+        .values({
+            username,
+            username_key: searchKey(username),
+            email,
+            email_key: emailKey(email),
+            password_hash: hash,
+            role: "contributor",
+            status: "active",
+            created_at: now.toISOString(),
+        })
+        .returning({ id: users.id })
+        .get();
+    const user = row === undefined ? null : getUser(db, row.id);
     if (user === null) throw new Error("User insert returned no row");
     return { ok: true, user };
 }
@@ -85,50 +107,46 @@ export function passwordErrors(password: string, username: string, email: string
     return [];
 }
 
-export function getUser(db: Database, id: number): User | null {
-    const row = db.query<UserRow, [number]>(`SELECT ${COLUMNS} FROM users WHERE id = ?`).get(id);
-    return row === null ? null : toUser(row);
+export function getUser(db: Db, id: number): User | null {
+    const row = db.select(COLUMNS).from(users).where(eq(users.id, id)).get();
+    return row === undefined ? null : toUser(row);
 }
 
 /** Case- and joiner-insensitive, like the uniqueness rule. */
-export function getUserByUsername(db: Database, username: string): User | null {
+export function getUserByUsername(db: Db, username: string): User | null {
     const row = db
-        .query<UserRow, [string]>(`SELECT ${COLUMNS} FROM users WHERE username_key = ?`)
-        .get(searchKey(username.normalize("NFC")));
-    return row === null ? null : toUser(row);
+        .select(COLUMNS)
+        .from(users)
+        .where(eq(users.username_key, searchKey(username.normalize("NFC"))))
+        .get();
+    return row === undefined ? null : toUser(row);
 }
 
 /** Sign-in accepts a username or an email address. */
-export function findUserByLogin(db: Database, login: string): User | null {
+export function findUserByLogin(db: Db, login: string): User | null {
     const trimmed = login.trim();
     return trimmed.includes("@") ? findByEmail(db, trimmed) : getUserByUsername(db, trimmed);
 }
 
-export async function verifyPassword(
-    db: Database,
-    userId: number,
-    password: string,
-): Promise<boolean> {
+export async function verifyPassword(db: Db, userId: number, password: string): Promise<boolean> {
     const row = db
-        .query<{ password_hash: string }, [number]>("SELECT password_hash FROM users WHERE id = ?")
-        .get(userId);
+        .select({ password_hash: users.password_hash })
+        .from(users)
+        .where(eq(users.id, userId))
+        .get();
     // A deleted account has no password hash.
-    if (row === null || row.password_hash === "") return false;
+    if (row === undefined || row.password_hash === "") return false;
     return Bun.password.verify(password, row.password_hash);
 }
 
 /** Sets a new password if it passes the rules; returns the problems otherwise. */
-export async function setPassword(
-    db: Database,
-    user: User,
-    password: string,
-): Promise<FieldError[]> {
+export async function setPassword(db: Db, user: User, password: string): Promise<FieldError[]> {
     const errors = passwordErrors(password, user.username, user.email);
     if (errors.length > 0) return errors;
-    db.query("UPDATE users SET password_hash = ? WHERE id = ?").run(
-        await hashPassword(password),
-        user.id,
-    );
+    db.update(users)
+        .set({ password_hash: await hashPassword(password) })
+        .where(eq(users.id, user.id))
+        .run();
     return [];
 }
 
@@ -144,7 +162,7 @@ export function isUsable(user: User, now = new Date()): boolean {
 
 /** Changes a role as `actor`. Returns a refusal code, or null when done (and logged). */
 export function changeRole(
-    db: Database,
+    db: Db,
     actor: User,
     targetId: number,
     role: Role,
@@ -161,7 +179,7 @@ export function changeRole(
 
 /** For the CLI's emergency use: no actor checks, but still never removes the last super admin. */
 export function forceRole(
-    db: Database,
+    db: Db,
     targetId: number,
     role: Role,
 ): "not-found" | "last-superadmin" | null {
@@ -178,7 +196,7 @@ export function forceRole(
  * signs the person out everywhere. Returns a refusal code, or null when done (and logged).
  */
 export function setStatus(
-    db: Database,
+    db: Db,
     actor: User,
     targetId: number,
     change: { status: "active" } | { status: "blocked" } | { status: "suspended"; until: Date },
@@ -193,13 +211,12 @@ export function setStatus(
     if (refusal !== null) return refusal;
     const until = change.status === "suspended" ? change.until.toISOString() : null;
     db.transaction(() => {
-        db.query("UPDATE users SET status = ?, suspended_until = ? WHERE id = ?").run(
-            change.status,
-            until,
-            target.id,
-        );
+        db.update(users)
+            .set({ status: change.status, suspended_until: until })
+            .where(eq(users.id, target.id))
+            .run();
         if (change.status !== "active") {
-            db.query("DELETE FROM sessions WHERE user_id = ?").run(target.id);
+            db.delete(sessions).where(eq(sessions.user_id, target.id)).run();
         }
         logAudit(db, {
             action:
@@ -213,7 +230,7 @@ export function setStatus(
             ip,
             details: { from: target.status, to: change.status, until, reason },
         });
-    })();
+    });
     return null;
 }
 
@@ -223,7 +240,7 @@ export function setStatus(
  * tokens and withdraws its pending proposals. Its versions and comments stay, by "deleted user".
  */
 export async function deleteAccount(
-    db: Database,
+    db: Db,
     user: User,
     password: string,
     now = new Date(),
@@ -233,66 +250,66 @@ export async function deleteAccount(
     const at = now.toISOString();
     const placeholder = `deleted:${user.id}`;
     db.transaction(() => {
-        db.query(
-            `UPDATE users SET username = ?, username_key = ?, email = '', email_key = ?,
-             password_hash = '', status = 'blocked', suspended_until = NULL, deleted_at = ?
-             WHERE id = ?`,
-        ).run(placeholder, placeholder, placeholder, at, user.id);
-        db.query("DELETE FROM sessions WHERE user_id = ?").run(user.id);
-        db.query("DELETE FROM email_tokens WHERE user_id = ?").run(user.id);
-        db.query(
-            `UPDATE proposals SET status = 'withdrawn', review_note = 'account deleted',
-             updated_at = ? WHERE author_id = ? AND status = 'pending'`,
-        ).run(at, user.id);
+        db.update(users)
+            .set({
+                username: placeholder,
+                username_key: placeholder,
+                email: "",
+                email_key: placeholder,
+                password_hash: "",
+                status: "blocked",
+                suspended_until: null,
+                deleted_at: at,
+            })
+            .where(eq(users.id, user.id))
+            .run();
+        db.delete(sessions).where(eq(sessions.user_id, user.id)).run();
+        db.delete(email_tokens).where(eq(email_tokens.user_id, user.id)).run();
+        db.update(proposals)
+            .set({ status: "withdrawn", review_note: "account deleted", updated_at: at })
+            .where(and(eq(proposals.author_id, user.id), eq(proposals.status, "pending")))
+            .run();
         logAudit(db, { action: "user.delete", actorId: user.id, targetUserId: user.id }, now);
-    })();
+    });
     return null;
 }
 
 /** One page of users, newest first; `q` matches username or email. */
 export function listUsers(
-    db: Database,
+    db: Db,
     opts: { q?: string; role?: Role; status?: Status; limit: number; offset: number },
 ): { users: User[]; total: number } {
-    const where: string[] = [];
-    const params: (string | number)[] = [];
+    const where: (SQL | undefined)[] = [];
     if (opts.q !== undefined && opts.q.trim() !== "") {
-        where.push("(username_key LIKE ? OR email_key LIKE ?)");
-        const like = `%${searchKey(opts.q)}%`;
-        params.push(like, like);
+        const pattern = `%${searchKey(opts.q)}%`;
+        where.push(or(like(users.username_key, pattern), like(users.email_key, pattern)));
     }
-    if (opts.role !== undefined) {
-        where.push("role = ?");
-        params.push(opts.role);
-    }
-    if (opts.status !== undefined) {
-        where.push("status = ?");
-        params.push(opts.status);
-    }
-    const clause = where.length > 0 ? `WHERE ${where.join(" AND ")}` : "";
-    const total =
-        db
-            .query<{ n: number }, (string | number)[]>(`SELECT count(*) AS n FROM users ${clause}`)
-            .get(...params)?.n ?? 0;
+    if (opts.role !== undefined) where.push(eq(users.role, opts.role));
+    if (opts.status !== undefined) where.push(eq(users.status, opts.status));
+    const clause = and(...where);
+    const total = db.select({ n: count() }).from(users).where(clause).get()?.n ?? 0;
     const rows = db
-        .query<UserRow, (string | number)[]>(
-            `SELECT ${COLUMNS} FROM users ${clause} ORDER BY id DESC LIMIT ? OFFSET ?`,
-        )
-        .all(...params, opts.limit, opts.offset);
+        .select(COLUMNS)
+        .from(users)
+        .where(clause)
+        .orderBy(desc(users.id))
+        .limit(opts.limit)
+        .offset(opts.offset)
+        .all();
     return { users: rows.map(toUser), total };
 }
 
 /** Accounts per role and per status, for the admin dashboard. */
-export function userCounts(db: Database): {
+export function userCounts(db: Db): {
     byRole: Map<string, number>;
     byStatus: Map<string, number>;
 } {
     const byRole = new Map<string, number>();
     const byStatus = new Map<string, number>();
     for (const r of db
-        .query<{ role: string; status: string; n: number }, []>(
-            "SELECT role, status, count(*) AS n FROM users GROUP BY role, status",
-        )
+        .select({ role: users.role, status: users.status, n: count() })
+        .from(users)
+        .groupBy(users.role, users.status)
         .all()) {
         byRole.set(r.role, (byRole.get(r.role) ?? 0) + r.n);
         byStatus.set(r.status, (byStatus.get(r.status) ?? 0) + r.n);
@@ -300,23 +317,26 @@ export function userCounts(db: Database): {
     return { byRole, byStatus };
 }
 
-export function markVerified(db: Database, userId: number, now = new Date()): void {
-    db.query(
-        "UPDATE users SET email_verified_at = coalesce(email_verified_at, ?) WHERE id = ?",
-    ).run(now.toISOString(), userId);
+export function markVerified(db: Db, userId: number, now = new Date()): void {
+    db.update(users)
+        .set({ email_verified_at: sql`coalesce(${users.email_verified_at}, ${now.toISOString()})` })
+        .where(eq(users.id, userId))
+        .run();
 }
 
-export function markLogin(db: Database, userId: number, now = new Date()): void {
-    db.query("UPDATE users SET last_login_at = ? WHERE id = ?").run(now.toISOString(), userId);
+export function markLogin(db: Db, userId: number, now = new Date()): void {
+    db.update(users).set({ last_login_at: now.toISOString() }).where(eq(users.id, userId)).run();
 }
 
 // Private helpers
 
-function findByEmail(db: Database, email: string): User | null {
+function findByEmail(db: Db, email: string): User | null {
     const row = db
-        .query<UserRow, [string]>(`SELECT ${COLUMNS} FROM users WHERE email_key = ?`)
-        .get(emailKey(email));
-    return row === null ? null : toUser(row);
+        .select(COLUMNS)
+        .from(users)
+        .where(eq(users.email_key, emailKey(email)))
+        .get();
+    return row === undefined ? null : toUser(row);
 }
 
 function emailKey(email: string): string {
@@ -328,29 +348,31 @@ function hashPassword(password: string): Promise<string> {
 }
 
 /** Refuses to leave no usable super admin (`newRole` null means the account is being disabled). */
-function lastSuperadminGuard(
-    db: Database,
-    target: User,
-    newRole: Role | null,
-): "last-superadmin" | null {
+function lastSuperadminGuard(db: Db, target: User, newRole: Role | null): "last-superadmin" | null {
     if (target.role !== "superadmin" || newRole === "superadmin") return null;
     const others =
         db
-            .query<{ n: number }, [number]>(
-                "SELECT count(*) AS n FROM users WHERE role = 'superadmin' AND status = 'active' AND id != ?",
+            .select({ n: count() })
+            .from(users)
+            .where(
+                and(
+                    eq(users.role, "superadmin"),
+                    eq(users.status, "active"),
+                    ne(users.id, target.id),
+                ),
             )
-            .get(target.id)?.n ?? 0;
+            .get()?.n ?? 0;
     return others === 0 ? "last-superadmin" : null;
 }
 
 function applyRole(
-    db: Database,
+    db: Db,
     target: User,
     role: Role,
     by: { actorId: number | null; ip: string | null; reason: string | null; via?: string },
 ): void {
     db.transaction(() => {
-        db.query("UPDATE users SET role = ? WHERE id = ?").run(role, target.id);
+        db.update(users).set({ role }).where(eq(users.id, target.id)).run();
         logAudit(db, {
             action: "user.role_change",
             actorId: by.actorId,
@@ -363,7 +385,7 @@ function applyRole(
                 ...(by.via === undefined ? {} : { via: by.via }),
             },
         });
-    })();
+    });
 }
 
 function toUser(r: UserRow): User {

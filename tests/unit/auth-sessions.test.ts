@@ -1,5 +1,5 @@
-import type { Database } from "bun:sqlite";
 import { describe, expect, test } from "bun:test";
+import { eq } from "drizzle-orm";
 import { RateLimiter } from "../../src/auth/rate-limit";
 import {
     createSession,
@@ -9,12 +9,13 @@ import {
 } from "../../src/auth/sessions";
 import { createEmailToken, useEmailToken } from "../../src/auth/tokens";
 import { registerUser } from "../../src/auth/users";
-import { openDatabase } from "../../src/db/open";
+import { type Connection, openDatabase } from "../../src/db/open";
+import { sessions, users } from "../../src/db/schema";
 
 const T0 = new Date("2026-01-01T00:00:00Z");
 const at = (days: number) => new Date(T0.getTime() + days * 86_400_000);
 
-async function setup(): Promise<{ db: Database; userId: number }> {
+async function setup(): Promise<{ db: Connection; userId: number }> {
     const db = openDatabase(":memory:");
     const r = await registerUser(db, {
         username: "nayef",
@@ -29,7 +30,7 @@ describe("sessions", () => {
     test("only the hash is stored, and the token finds the user", async () => {
         const { db, userId } = await setup();
         const token = createSession(db, userId, T0);
-        const row = db.query<{ id_hash: string }, []>("SELECT id_hash FROM sessions").get();
+        const row = db.select({ id_hash: sessions.id_hash }).from(sessions).get();
         expect(row?.id_hash).not.toBe(token);
         expect(row?.id_hash).toMatch(/^[0-9a-f]{64}$/u);
         expect(sessionUser(db, token, at(1))?.id).toBe(userId);
@@ -50,10 +51,10 @@ describe("sessions", () => {
         const { db, userId } = await setup();
         const a = createSession(db, userId, T0);
         const b = createSession(db, userId, T0);
-        db.query("UPDATE users SET status = 'suspended', suspended_until = ? WHERE id = ?").run(
-            at(5).toISOString(),
-            userId,
-        );
+        db.update(users)
+            .set({ status: "suspended", suspended_until: at(5).toISOString() })
+            .where(eq(users.id, userId))
+            .run();
         expect(sessionUser(db, a, at(1))).toBeNull();
         expect(sessionUser(db, a, at(6))?.id).toBe(userId);
         deleteSession(db, a);

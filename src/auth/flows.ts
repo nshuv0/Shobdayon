@@ -1,4 +1,6 @@
-import type { Database } from "bun:sqlite";
+import { eq } from "drizzle-orm";
+import type { Db } from "../db/open";
+import { users } from "../db/schema";
 import type { Mailer } from "../mail/mail";
 import type { TextFn } from "../text/i18n";
 import { logAudit } from "./audit";
@@ -27,7 +29,7 @@ const DUMMY_HASH = Bun.password.hash("not a real password", { algorithm: "argon2
 
 /** Registers an account and emails a verification link. */
 export async function startRegistration(
-    db: Database,
+    db: Db,
     mailer: Mailer,
     text: TextFn,
     input: { username: string; email: string; password: string },
@@ -51,7 +53,7 @@ export async function startRegistration(
  * the wording in the language of the page that asked.
  */
 export async function sendVerification(
-    db: Database,
+    db: Db,
     mailer: Mailer,
     text: TextFn,
     user: User,
@@ -67,7 +69,7 @@ export async function sendVerification(
 }
 
 /** Marks the email verified; false if the link is unknown, used or expired. */
-export function verifyEmail(db: Database, token: string, now = new Date()): boolean {
+export function verifyEmail(db: Db, token: string, now = new Date()): boolean {
     const userId = useEmailToken(db, token, "verify", now);
     if (userId === null) return false;
     markVerified(db, userId, now);
@@ -77,7 +79,7 @@ export function verifyEmail(db: Database, token: string, now = new Date()): bool
 
 /** Checks the password and starts a session. Status is revealed only after a correct password. */
 export async function login(
-    db: Database,
+    db: Db,
     loginName: string,
     password: string,
     ip: string | null,
@@ -110,9 +112,10 @@ export async function login(
         return { ok: false, code: user.status === "blocked" ? "blocked" : "suspended" };
     if (user.status === "suspended") {
         // The suspension has ended: reactivate the account.
-        db.query("UPDATE users SET status = 'active', suspended_until = NULL WHERE id = ?").run(
-            user.id,
-        );
+        db.update(users)
+            .set({ status: "active", suspended_until: null })
+            .where(eq(users.id, user.id))
+            .run();
     }
     const token = createSession(db, user.id, now);
     markLogin(db, user.id, now);
@@ -125,7 +128,7 @@ export async function login(
  * form cannot be used to find out which addresses have accounts.
  */
 export async function requestReset(
-    db: Database,
+    db: Db,
     mailer: Mailer,
     text: TextFn,
     email: string,
@@ -150,7 +153,7 @@ export async function requestReset(
 
 /** Sets a new password from a reset link and signs the person out everywhere. */
 export async function resetPassword(
-    db: Database,
+    db: Db,
     token: string,
     password: string,
     ip: string | null,
@@ -174,7 +177,7 @@ export async function resetPassword(
 
 /** Changes the password after checking the current one. Other sessions are signed out. */
 export async function changePassword(
-    db: Database,
+    db: Db,
     user: User,
     current: string,
     next: string,

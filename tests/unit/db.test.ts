@@ -1,9 +1,9 @@
-import type { Database } from "bun:sqlite";
 import { afterEach, describe, expect, test } from "bun:test";
 import { readdirSync } from "node:fs";
 import { mkdtemp, rm } from "node:fs/promises";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
+import { count, sql } from "drizzle-orm";
 import {
     deleteEntry,
     entryCount,
@@ -12,8 +12,21 @@ import {
     writeEntry,
 } from "../../src/db/entries";
 import { loadIdMap, saveIdMap } from "../../src/db/id-maps";
-import { MIGRATIONS } from "../../src/db/migrations";
-import { DatabaseVersionError, openDatabase } from "../../src/db/open";
+import { type Connection, openDatabase } from "../../src/db/open";
+import {
+    citations,
+    etymologies,
+    examples,
+    form_features,
+    forms,
+    images,
+    pronunciations,
+    relations,
+    search_terms,
+    sense_glosses,
+    sense_labels,
+    senses,
+} from "../../src/db/schema";
 import { readSources, syncSources } from "../../src/db/sources";
 import type { LexicalEntry } from "../../src/schema/entry";
 import { canonicalizeEntry } from "../../src/store/canonical";
@@ -24,7 +37,7 @@ afterEach(async () => {
     await Promise.all(dirs.splice(0).map((d) => rm(d, { recursive: true, force: true })));
 });
 
-async function freshDb(): Promise<{ db: Database; path: string }> {
+async function freshDb(): Promise<{ db: Connection; path: string }> {
     const dir = await mkdtemp(join(tmpdir(), "shobdayon-db-"));
     dirs.push(dir);
     const path = join(dir, "test.db");
@@ -73,23 +86,6 @@ function richEntry(): LexicalEntry {
     });
 }
 
-describe("migrations", () => {
-    test("a new database is at the latest schema version", async () => {
-        const { db } = await freshDb();
-        const row = db.query<{ user_version: number }, []>("PRAGMA user_version").get();
-        expect(row?.user_version).toBe(MIGRATIONS.length);
-    });
-
-    test("read-only open refuses a database at an older version", async () => {
-        const dir = await mkdtemp(join(tmpdir(), "shobdayon-db-"));
-        dirs.push(dir);
-        const path = join(dir, "empty.db");
-        const { Database } = await import("bun:sqlite");
-        new Database(path, { create: true }).close();
-        expect(() => openDatabase(path, { readonly: true })).toThrow(DatabaseVersionError);
-    });
-});
-
 describe("entries round-trip", () => {
     for (const name of readdirSync(join(import.meta.dir, "..", "fixtures", "entries"))) {
         test(`fixture ${name}`, async () => {
@@ -130,26 +126,21 @@ describe("entries round-trip", () => {
 
 describe("rewrites and deletes", () => {
     const childTables = [
-        "senses",
-        "sense_glosses",
-        "sense_labels",
-        "examples",
-        "relations",
-        "images",
-        "forms",
-        "form_features",
-        "pronunciations",
-        "etymologies",
-        "citations",
-        "search_terms",
+        senses,
+        sense_glosses,
+        sense_labels,
+        examples,
+        relations,
+        images,
+        forms,
+        form_features,
+        pronunciations,
+        etymologies,
+        citations,
+        search_terms,
     ];
-    const counts = (db: Database): Record<string, number> =>
-        Object.fromEntries(
-            childTables.map((t) => [
-                t,
-                db.query<{ n: number }, []>(`SELECT count(*) AS n FROM ${t}`).get()?.n ?? 0,
-            ]),
-        );
+    const counts = (db: Connection): number[] =>
+        childTables.map((t) => db.select({ n: count() }).from(t).get()?.n ?? 0);
 
     test("rewriting an entry with fewer items leaves no old rows", async () => {
         const { db } = await freshDb();
@@ -172,8 +163,8 @@ describe("rewrites and deletes", () => {
         writeEntry(db, entry);
         deleteEntry(db, entry.id);
         expect(entryCount(db)).toBe(0);
-        for (const n of Object.values(counts(db))) expect(n).toBe(0);
-        const hits = db.query("SELECT rowid FROM search_en WHERE search_en MATCH 'head'").all();
+        for (const n of counts(db)) expect(n).toBe(0);
+        const hits = db.all(sql`SELECT rowid FROM search_en WHERE search_en MATCH 'head'`);
         expect(hits).toEqual([]);
     });
 
@@ -183,11 +174,9 @@ describe("rewrites and deletes", () => {
         writeEntry(db, entry);
         const gloss = entry.senses[0]?.glosses_en[0] ?? "";
         const word = gloss.split(/\W+/u).find((w) => w.length > 2) ?? "";
-        const rows = db
-            .query<{ entry_id: string }, [string]>(
-                "SELECT t.entry_id FROM search_en JOIN search_terms t ON t.id = search_en.rowid WHERE search_en MATCH ?",
-            )
-            .all(`"${word.slice(0, 3)}"*`);
+        const rows = db.all<{ entry_id: string }>(
+            sql`SELECT t.entry_id FROM search_en JOIN search_terms t ON t.id = search_en.rowid WHERE search_en MATCH ${`"${word.slice(0, 3)}"*`}`,
+        );
         expect(rows.map((r) => r.entry_id)).toContain(entry.id);
     });
 

@@ -32,7 +32,7 @@ export async function runExport(opts: { db: string; out: string }): Promise<numb
             process.stdout.write(`Exported ${entries.length} entries to ${opts.out}\n`);
             return 0;
         } finally {
-            db.close();
+            db.$client.close();
         }
     } catch (e) {
         if (e instanceof DatasetIOError || (e instanceof Error && "code" in e)) {

@@ -1,8 +1,8 @@
-import type { Database } from "bun:sqlite";
 import { logAudit } from "../auth/audit";
 import { can } from "../auth/permissions";
 import type { User } from "../auth/users";
 import { readEntry } from "../db/entries";
+import type { Db } from "../db/open";
 import type { LexicalEntry } from "../schema/entry";
 import type { Finding } from "../validation/types";
 import { checkEntryValue, type EntryDeps } from "../validation/validate";
@@ -30,7 +30,7 @@ export type WordRefusal = "forbidden" | "stale" | "reason" | "not-found";
  * the queue (`review`).
  */
 export function publishEdit(
-    db: Database,
+    db: Db,
     deps: EntryDeps,
     editor: User,
     input: {
@@ -92,12 +92,12 @@ export function publishEdit(
             if (e instanceof StaleError) return { ok: false, reason: "stale" };
             throw e;
         }
-    })();
+    });
 }
 
 /** Removes a live word, keeping it in history, and withdraws its pending proposals. */
 export function removeWord(
-    db: Database,
+    db: Db,
     actor: User,
     entryId: string,
     baseN: number,
@@ -126,7 +126,7 @@ export function removeWord(
 
 /** Writes a removed word back as it was when removed. */
 export function restoreWord(
-    db: Database,
+    db: Db,
     actor: User,
     entryId: string,
     reason: string,
@@ -159,7 +159,7 @@ export function restoreWord(
  * review status stays as it is now: reverting is itself a reviewer's decision.
  */
 export function revertWord(
-    db: Database,
+    db: Db,
     actor: User,
     entryId: string,
     toN: number,
@@ -190,7 +190,7 @@ export function revertWord(
 }
 
 /** No live word, and the last version removed it. */
-export function isRemoved(db: Database, entryId: string): boolean {
+export function isRemoved(db: Db, entryId: string): boolean {
     if (readEntry(db, entryId) !== null) return false;
     const last = getVersion(db, entryId, currentVersion(db, entryId));
     return last?.kind === "remove";
@@ -198,7 +198,7 @@ export function isRemoved(db: Database, entryId: string): boolean {
 
 /** Shared checks and the transaction for remove, restore and revert. */
 function wordAction(
-    db: Database,
+    db: Db,
     actor: User,
     reason: string,
     run: () => WordRefusal | null,
@@ -206,7 +206,7 @@ function wordAction(
     if (!can(actor.role, "changes.review")) return "forbidden";
     if (cleanText(reason) === "") return "reason";
     try {
-        return db.transaction(run)();
+        return db.transaction(run);
     } catch (e) {
         if (e instanceof StaleError) return "stale";
         throw e;
@@ -214,7 +214,7 @@ function wordAction(
 }
 
 function audit(
-    db: Database,
+    db: Db,
     action: "entry.remove" | "entry.restore" | "entry.revert",
     actor: User,
     details: Record<string, unknown>,

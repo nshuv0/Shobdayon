@@ -1,8 +1,9 @@
-import type { Database } from "bun:sqlite";
 import { describe, expect, test } from "bun:test";
 import { listAudit } from "../../src/auth/audit";
 import type { User } from "../../src/auth/users";
 import { readEntry, writeEntry } from "../../src/db/entries";
+import type { Connection } from "../../src/db/open";
+import { proposals } from "../../src/db/schema";
 import { commitChange, currentVersion, getVersion } from "../../src/edit/history";
 import {
     addComment,
@@ -31,7 +32,7 @@ function fail(): never {
 }
 
 async function setup(): Promise<{
-    db: Database;
+    db: Connection;
     alice: User;
     maint: User;
 }> {
@@ -51,7 +52,7 @@ function edited(lemma = "মাথা"): LexicalEntry {
     });
 }
 
-function propose(db: Database, author: User, entry = edited(), summary = "fix") {
+function propose(db: Connection, author: User, entry = edited(), summary = "fix") {
     return saveProposal(db, deps, author, { entryId: "bn:000001", baseN: 0, entry, summary });
 }
 
@@ -116,9 +117,18 @@ describe("saveProposal", () => {
     test("the 21st pending proposal is refused with limit", async () => {
         const { db, alice } = await setup();
         for (let i = 2; i <= 21; i++) {
-            db.query(
-                "INSERT INTO proposals (entry_id, base_n, json, summary, author_id, status, created_at, updated_at) VALUES (?, 0, '{}', 's', ?, 'pending', 'x', 'x')",
-            ).run(`bn:${String(i).padStart(6, "0")}`, alice.id);
+            db.insert(proposals)
+                .values({
+                    entry_id: `bn:${String(i).padStart(6, "0")}`,
+                    base_n: 0,
+                    json: "{}",
+                    summary: "s",
+                    author_id: alice.id,
+                    status: "pending",
+                    created_at: "x",
+                    updated_at: "x",
+                })
+                .run();
         }
         expect(propose(db, alice)).toEqual({ ok: false, refusal: "limit" });
     });

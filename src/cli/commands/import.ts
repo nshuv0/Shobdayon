@@ -103,7 +103,7 @@ export async function runImport(source: SourceId, opts: ImportOptions): Promise<
                         }
                     }
                     saveIdMap(db, result.idMap);
-                })();
+                });
             }
             const reportDir = join(opts.root, dirname(FETCH_PLANS[source].output));
             mkdirSync(reportDir, { recursive: true });
@@ -114,7 +114,7 @@ export async function runImport(source: SourceId, opts: ImportOptions): Promise<
             process.stdout.write(renderImportReport(report));
             return 0;
         } finally {
-            db.close();
+            db.$client.close();
         }
     } catch (e) {
         if (e instanceof DatasetIOError || (e instanceof Error && "code" in e)) {

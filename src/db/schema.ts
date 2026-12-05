@@ -1,0 +1,480 @@
+import { sql } from "drizzle-orm";
+import {
+    check,
+    index,
+    integer,
+    primaryKey,
+    sqliteTable,
+    text,
+    unique,
+    uniqueIndex,
+} from "drizzle-orm/sqlite-core";
+
+// The database model, described once. `bun run db:generate` compares this file with the last
+// snapshot in drizzle/ and writes the next migration. Property names equal column names.
+//
+// Not described here (Drizzle cannot): STRICT and WITHOUT ROWID, which the first migration
+// (drizzle/0000_*.sql) gives the tables that existed then, and the English search index
+// `search_en` with its two triggers on `search_terms`.
+
+// #region Word data
+
+export const sources = sqliteTable(
+    "sources",
+    {
+        id: text().primaryKey(),
+        name: text().notNull(),
+        url: text(),
+        publisher: text(),
+        license_name: text().notNull(),
+        license_spdx: text(),
+        license_url: text(),
+        attribution_required: integer().notNull(),
+        attribution_text: text(),
+        share_alike: integer().notNull(),
+        commercial_use: text().notNull(),
+        redistribution: text().notNull(),
+        category: text().notNull(),
+        accessed_at: text(),
+        importer_name: text(),
+        importer_version: text(),
+        notes: text(),
+    },
+    (t) => [
+        check("sources_attribution_required_check", sql`${t.attribution_required} IN (0, 1)`),
+        check("sources_share_alike_check", sql`${t.share_alike} IN (0, 1)`),
+    ],
+);
+
+export const entries = sqliteTable(
+    "entries",
+    {
+        id: text().primaryKey(),
+        lemma: text().notNull(),
+        language: text().notNull(),
+        homograph: integer(),
+        search_key: text().notNull(),
+        review_status: text().notNull(),
+        reviewed_by: text(),
+        reviewed_at: text(),
+        review_note: text(),
+        editorial_note: text(),
+        extensions: text(),
+    },
+    (t) => [
+        check("entries_language_check", sql`${t.language} = 'bn'`),
+        check("entries_homograph_check", sql`${t.homograph} >= 1`),
+        check(
+            "entries_extensions_check",
+            sql`${t.extensions} IS NULL OR json_valid(${t.extensions})`,
+        ),
+        index("entries_lemma").on(t.lemma),
+        index("entries_search_key").on(t.search_key),
+    ],
+);
+
+export const senses = sqliteTable(
+    "senses",
+    {
+        id: text().primaryKey(),
+        entry_id: text()
+            .notNull()
+            .references(() => entries.id, { onDelete: "cascade" }),
+        position: integer().notNull(),
+        part_of_speech: text().notNull(),
+        definition_bn: text(),
+        definition_en: text(),
+    },
+    (t) => [unique("senses_entry_id_position_unique").on(t.entry_id, t.position)],
+);
+
+export const sense_glosses = sqliteTable(
+    "sense_glosses",
+    {
+        sense_id: text()
+            .notNull()
+            .references(() => senses.id, { onDelete: "cascade" }),
+        position: integer().notNull(),
+        text: text().notNull(),
+    },
+    (t) => [primaryKey({ columns: [t.sense_id, t.position] })],
+);
+
+export const sense_labels = sqliteTable(
+    "sense_labels",
+    {
+        sense_id: text()
+            .notNull()
+            .references(() => senses.id, { onDelete: "cascade" }),
+        position: integer().notNull(),
+        label: text().notNull(),
+    },
+    (t) => [primaryKey({ columns: [t.sense_id, t.position] })],
+);
+
+export const examples = sqliteTable(
+    "examples",
+    {
+        id: text().primaryKey(),
+        sense_id: text()
+            .notNull()
+            .references(() => senses.id, { onDelete: "cascade" }),
+        position: integer().notNull(),
+        text_bn: text().notNull(),
+        translation_en: text(),
+        origin: text().notNull(),
+    },
+    (t) => [unique("examples_sense_id_position_unique").on(t.sense_id, t.position)],
+);
+
+// Relations have no ID in the data model; a target is either an entry (and sense) or a lemma.
+export const relations = sqliteTable(
+    "relations",
+    {
+        sense_id: text()
+            .notNull()
+            .references(() => senses.id, { onDelete: "cascade" }),
+        position: integer().notNull(),
+        type: text().notNull(),
+        target_entry: text(),
+        target_sense: text(),
+        target_lemma: text(),
+    },
+    (t) => [
+        primaryKey({ columns: [t.sense_id, t.position] }),
+        check(
+            "relations_target_check",
+            sql`(${t.target_entry} IS NULL) <> (${t.target_lemma} IS NULL)`,
+        ),
+        check(
+            "relations_sense_check",
+            sql`${t.target_sense} IS NULL OR ${t.target_entry} IS NOT NULL`,
+        ),
+        index("relations_target_entry").on(t.target_entry),
+    ],
+);
+
+export const images = sqliteTable(
+    "images",
+    {
+        id: text().primaryKey(),
+        sense_id: text()
+            .notNull()
+            .references(() => senses.id, { onDelete: "cascade" }),
+        position: integer().notNull(),
+        file: text().notNull(),
+        caption_bn: text(),
+        author: text(),
+        license_name: text().notNull(),
+        license_spdx: text(),
+        license_url: text(),
+        original_url: text(),
+    },
+    (t) => [unique("images_sense_id_position_unique").on(t.sense_id, t.position)],
+);
+
+export const forms = sqliteTable(
+    "forms",
+    {
+        id: text().primaryKey(),
+        entry_id: text()
+            .notNull()
+            .references(() => entries.id, { onDelete: "cascade" }),
+        position: integer().notNull(),
+        text: text().notNull(),
+        type: text().notNull(),
+    },
+    (t) => [
+        unique("forms_entry_id_position_unique").on(t.entry_id, t.position),
+        index("forms_text").on(t.text),
+    ],
+);
+
+export const form_features = sqliteTable(
+    "form_features",
+    {
+        form_id: text()
+            .notNull()
+            .references(() => forms.id, { onDelete: "cascade" }),
+        position: integer().notNull(),
+        feature: text().notNull(),
+    },
+    (t) => [primaryKey({ columns: [t.form_id, t.position] })],
+);
+
+// Audio is present exactly when audio_file is set (its "file" is never blank).
+export const pronunciations = sqliteTable(
+    "pronunciations",
+    {
+        id: text().primaryKey(),
+        entry_id: text()
+            .notNull()
+            .references(() => entries.id, { onDelete: "cascade" }),
+        position: integer().notNull(),
+        ipa: text(),
+        phonetic_bn: text(),
+        region: text(),
+        audio_file: text(),
+        audio_contributor: text(),
+    },
+    (t) => [
+        unique("pronunciations_entry_id_position_unique").on(t.entry_id, t.position),
+        check(
+            "pronunciations_audio_check",
+            sql`${t.audio_contributor} IS NULL OR ${t.audio_file} IS NOT NULL`,
+        ),
+    ],
+);
+
+export const etymologies = sqliteTable(
+    "etymologies",
+    {
+        id: text().primaryKey(),
+        entry_id: text()
+            .notNull()
+            .references(() => entries.id, { onDelete: "cascade" }),
+        position: integer().notNull(),
+        text_bn: text(),
+        text_en: text(),
+    },
+    (t) => [unique("etymologies_entry_id_position_unique").on(t.entry_id, t.position)],
+);
+
+// "owner" is the entry ID or the ID of the item the citation belongs to. Items without an ID use
+// "<sense id>#r<position>" (relations) and "<pronunciation id>#audio" (audio).
+export const citations = sqliteTable(
+    "citations",
+    {
+        entry_id: text()
+            .notNull()
+            .references(() => entries.id, { onDelete: "cascade" }),
+        owner: text().notNull(),
+        position: integer().notNull(),
+        source: text()
+            .notNull()
+            .references(() => sources.id),
+        ref: text(),
+        url: text(),
+        note: text(),
+    },
+    (t) => [
+        primaryKey({ columns: [t.owner, t.position] }),
+        index("citations_entry").on(t.entry_id),
+        index("citations_source").on(t.source),
+    ],
+);
+
+// English search: one row per distinct gloss or English definition of an entry. The FTS5 table
+// `search_en` indexes it, kept in step by triggers (see the first migration).
+export const search_terms = sqliteTable(
+    "search_terms",
+    {
+        id: integer().primaryKey(),
+        entry_id: text()
+            .notNull()
+            .references(() => entries.id, { onDelete: "cascade" }),
+        term: text().notNull(),
+    },
+    (t) => [index("search_terms_entry").on(t.entry_id)],
+);
+
+// Import memory: which entry a source record became, and each imported item's ID and content
+// hash, so re-imports reuse IDs and can tell when a human edited an item.
+export const import_records = sqliteTable(
+    "import_records",
+    {
+        source: text().notNull(),
+        record_key: text().notNull(),
+        entry_id: text().notNull(),
+    },
+    (t) => [primaryKey({ columns: [t.source, t.record_key] })],
+);
+
+export const import_items = sqliteTable(
+    "import_items",
+    {
+        source: text().notNull(),
+        item_key: text().notNull(),
+        item_id: text().notNull(),
+        hash: text().notNull(),
+    },
+    (t) => [primaryKey({ columns: [t.source, t.item_key] })],
+);
+
+// #endregion
+
+// #region Accounts, text and editing
+
+export const users = sqliteTable(
+    "users",
+    {
+        id: integer().primaryKey(),
+        username: text().notNull(),
+        username_key: text().notNull().unique(),
+        email: text().notNull(),
+        email_key: text().notNull().unique(),
+        password_hash: text().notNull(),
+        role: text().notNull(),
+        status: text().notNull(),
+        suspended_until: text(),
+        email_verified_at: text(),
+        created_at: text().notNull(),
+        last_login_at: text(),
+        deleted_at: text(),
+    },
+    (t) => [
+        check(
+            "users_role_check",
+            sql`${t.role} IN ('contributor', 'trusted', 'maintainer', 'admin', 'superadmin')`,
+        ),
+        check("users_status_check", sql`${t.status} IN ('active', 'suspended', 'blocked')`),
+        check(
+            "users_suspended_check",
+            sql`(${t.status} = 'suspended') = (${t.suspended_until} IS NOT NULL)`,
+        ),
+    ],
+);
+
+// Only the SHA-256 of a session or email token is stored, never the token itself.
+export const sessions = sqliteTable(
+    "sessions",
+    {
+        id_hash: text().primaryKey(),
+        user_id: integer()
+            .notNull()
+            .references(() => users.id, { onDelete: "cascade" }),
+        created_at: text().notNull(),
+        last_seen_at: text().notNull(),
+        expires_at: text().notNull(),
+    },
+    (t) => [index("sessions_user").on(t.user_id)],
+);
+
+export const email_tokens = sqliteTable(
+    "email_tokens",
+    {
+        token_hash: text().primaryKey(),
+        user_id: integer()
+            .notNull()
+            .references(() => users.id, { onDelete: "cascade" }),
+        purpose: text().notNull(),
+        expires_at: text().notNull(),
+        used_at: text(),
+    },
+    (t) => [check("email_tokens_purpose_check", sql`${t.purpose} IN ('verify', 'reset')`)],
+);
+
+export const audit_log = sqliteTable(
+    "audit_log",
+    {
+        id: integer().primaryKey(),
+        at: text().notNull(),
+        actor_id: integer().references(() => users.id),
+        action: text().notNull(),
+        target_user_id: integer().references(() => users.id),
+        ip: text(),
+        details: text(),
+    },
+    (t) => [
+        check("audit_log_details_check", sql`${t.details} IS NULL OR json_valid(${t.details})`),
+        index("audit_log_at").on(t.at),
+        index("audit_log_target").on(t.target_user_id),
+    ],
+);
+
+// Interface text. The database is the master copy; JSON files move it in and out.
+export const localizations = sqliteTable(
+    "localizations",
+    {
+        lang: text().notNull(),
+        key: text().notNull(),
+        text: text().notNull(),
+        updated_at: text().notNull(),
+        updated_by: integer().references(() => users.id),
+    },
+    (t) => [
+        primaryKey({ columns: [t.lang, t.key] }),
+        check("localizations_lang_check", sql`${t.lang} IN ('bn', 'en')`),
+        index("localizations_updated_by").on(t.updated_by).where(sql`${t.updated_by} IS NOT NULL`),
+    ],
+);
+
+export const proposals = sqliteTable(
+    "proposals",
+    {
+        id: integer().primaryKey(),
+        entry_id: text(),
+        base_n: integer(),
+        json: text().notNull(),
+        summary: text().notNull(),
+        author_id: integer()
+            .notNull()
+            .references(() => users.id),
+        status: text().notNull(),
+        warnings: integer().notNull().default(0),
+        created_at: text().notNull(),
+        updated_at: text().notNull(),
+        reviewer_id: integer().references(() => users.id),
+        reviewed_at: text(),
+        review_note: text(),
+    },
+    (t) => [
+        check("proposals_json_check", sql`json_valid(${t.json})`),
+        check(
+            "proposals_status_check",
+            sql`${t.status} IN ('pending', 'approved', 'rejected', 'withdrawn')`,
+        ),
+        index("proposals_status").on(t.status, t.created_at),
+        index("proposals_entry").on(t.entry_id, t.status),
+        index("proposals_author").on(t.author_id),
+        // One pending proposal per person per word.
+        uniqueIndex("proposals_one_pending")
+            .on(t.author_id, t.entry_id)
+            .where(sql`${t.status} = 'pending' AND ${t.entry_id} IS NOT NULL`),
+    ],
+);
+
+export const proposal_comments = sqliteTable(
+    "proposal_comments",
+    {
+        id: integer().primaryKey(),
+        proposal_id: integer()
+            .notNull()
+            .references(() => proposals.id, { onDelete: "cascade" }),
+        author_id: integer()
+            .notNull()
+            .references(() => users.id),
+        at: text().notNull(),
+        body: text().notNull(),
+    },
+    (t) => [index("proposal_comments_proposal").on(t.proposal_id)],
+);
+
+// Versions are full copies of the canonical entry JSON and are never updated or deleted. Entry IDs
+// are not foreign keys: removed words keep their history.
+export const entry_versions = sqliteTable(
+    "entry_versions",
+    {
+        entry_id: text().notNull(),
+        n: integer().notNull(),
+        json: text().notNull(),
+        at: text().notNull(),
+        author_id: integer().references(() => users.id),
+        reviewer_id: integer().references(() => users.id),
+        kind: text().notNull(),
+        reason: text(),
+        proposal_id: integer().references(() => proposals.id),
+    },
+    (t) => [
+        primaryKey({ columns: [t.entry_id, t.n] }),
+        check("entry_versions_n_check", sql`${t.n} >= 1`),
+        check("entry_versions_json_check", sql`json_valid(${t.json})`),
+        check(
+            "entry_versions_kind_check",
+            sql`${t.kind} IN ('baseline', 'edit', 'proposal', 'check', 'revert', 'import', 'remove', 'restore')`,
+        ),
+        index("entry_versions_author").on(t.author_id).where(sql`${t.author_id} IS NOT NULL`),
+    ],
+);
+
+// #endregion

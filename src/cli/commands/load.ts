@@ -69,11 +69,11 @@ export async function runLoad(file: string, opts: { db: string; data: string }):
             db.transaction(() => {
                 syncSources(db, [...sources.values()]);
                 for (const entry of entries) writeEntry(db, entry);
-            })();
+            });
             process.stdout.write(`Loaded ${entries.length} entries into ${opts.db}\n`);
             return 0;
         } finally {
-            db.close();
+            db.$client.close();
         }
     } catch (e) {
         if (e instanceof DatasetIOError || (e instanceof Error && "code" in e)) {

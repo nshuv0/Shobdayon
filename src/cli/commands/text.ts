@@ -41,7 +41,7 @@ export function runTextImport(opts: { db: string; dir: string }): number {
                     warnings.add(key);
                 }
             }
-        })();
+        });
         for (const p of plans) {
             process.stdout.write(
                 `${p.lang}: ${p.added.length} added, ${p.changed.length} changed, ${p.removed.length} removed\n`,
@@ -53,7 +53,7 @@ export function runTextImport(opts: { db: string; dir: string }): number {
         process.stdout.write("Restart the website to show the new text.\n");
         return 0;
     } finally {
-        db.close();
+        db.$client.close();
     }
 }
 
@@ -70,6 +70,6 @@ export function runTextExport(opts: { db: string; dir: string }): number {
         process.stdout.write(`Exported interface text to ${opts.dir}\n`);
         return 0;
     } finally {
-        db.close();
+        db.$client.close();
     }
 }

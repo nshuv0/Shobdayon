@@ -1,4 +1,6 @@
-import type { Database } from "bun:sqlite";
+import { eq } from "drizzle-orm";
+import type { Db } from "../db/open";
+import { sessions } from "../db/schema";
 import { getUser, isUsable, type User } from "./users";
 
 /** Session lifetime; using a session that is more than a day old extends it. */
@@ -7,46 +9,57 @@ export const SESSION_DAYS = 30;
 const DAY_MS = 86_400_000;
 
 /** Starts a session and returns the raw token for the cookie (only its hash is stored). */
-export function createSession(db: Database, userId: number, now = new Date()): string {
+export function createSession(db: Db, userId: number, now = new Date()): string {
     const token = randomToken();
-    db.query(
-        "INSERT INTO sessions (id_hash, user_id, created_at, last_seen_at, expires_at) VALUES (?, ?, ?, ?, ?)",
-    ).run(hashToken(token), userId, now.toISOString(), now.toISOString(), expiry(now));
+    db.insert(sessions)
+        .values({
+            id_hash: hashToken(token),
+            user_id: userId,
+            created_at: now.toISOString(),
+            last_seen_at: now.toISOString(),
+            expires_at: expiry(now),
+        })
+        .run();
     return token;
 }
 
 /** The signed-in user, or null if the session is unknown, expired, or the account is not usable. */
-export function sessionUser(db: Database, token: string, now = new Date()): User | null {
+export function sessionUser(db: Db, token: string, now = new Date()): User | null {
     const id = hashToken(token);
     const row = db
-        .query<{ user_id: number; last_seen_at: string; expires_at: string }, [string]>(
-            "SELECT user_id, last_seen_at, expires_at FROM sessions WHERE id_hash = ?",
-        )
-        .get(id);
-    if (row === null) return null;
+        .select({
+            user_id: sessions.user_id,
+            last_seen_at: sessions.last_seen_at,
+            expires_at: sessions.expires_at,
+        })
+        .from(sessions)
+        .where(eq(sessions.id_hash, id))
+        .get();
+    if (row === undefined) return null;
     if (row.expires_at <= now.toISOString()) {
-        db.query("DELETE FROM sessions WHERE id_hash = ?").run(id);
+        db.delete(sessions).where(eq(sessions.id_hash, id)).run();
         return null;
     }
     const user = getUser(db, row.user_id);
     if (user === null || !isUsable(user, now)) return null;
     if (now.getTime() - Date.parse(row.last_seen_at) > DAY_MS) {
-        db.query("UPDATE sessions SET last_seen_at = ?, expires_at = ? WHERE id_hash = ?").run(
-            now.toISOString(),
-            expiry(now),
-            id,
-        );
+        db.update(sessions)
+            .set({ last_seen_at: now.toISOString(), expires_at: expiry(now) })
+            .where(eq(sessions.id_hash, id))
+            .run();
     }
     return user;
 }
 
-export function deleteSession(db: Database, token: string): void {
-    db.query("DELETE FROM sessions WHERE id_hash = ?").run(hashToken(token));
+export function deleteSession(db: Db, token: string): void {
+    db.delete(sessions)
+        .where(eq(sessions.id_hash, hashToken(token)))
+        .run();
 }
 
 /** Signs a person out everywhere. */
-export function deleteUserSessions(db: Database, userId: number): void {
-    db.query("DELETE FROM sessions WHERE user_id = ?").run(userId);
+export function deleteUserSessions(db: Db, userId: number): void {
+    db.delete(sessions).where(eq(sessions.user_id, userId)).run();
 }
 
 /** 32 random bytes, base64url. */

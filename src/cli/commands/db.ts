@@ -1,7 +1,6 @@
-import type { Database } from "bun:sqlite";
 import { readFileSync } from "node:fs";
 import { join } from "node:path";
-import { DatabaseVersionError, openDatabase } from "../../db/open";
+import { type Connection, DatabaseVersionError, openDatabase } from "../../db/open";
 import type { Source } from "../../schema/source";
 import { isFile } from "../../store/fs";
 import { decodeEntry } from "../../store/read";
@@ -9,7 +8,7 @@ import type { SchemaValidators } from "../../validation/schema-validator";
 import { DatasetIOError } from "../../validation/validate";
 
 /** Opens a database that must already exist (validate, export); problems are IO errors. */
-export function openExisting(path: string): Database {
+export function openExisting(path: string): Connection {
     if (!isFile(path)) {
         throw new DatasetIOError(
             `Database not found: ${path} (create it with \`shobdayon load\` or \`shobdayon import\`)`,
@@ -19,7 +18,7 @@ export function openExisting(path: string): Database {
 }
 
 /** Opens or creates the database and applies migrations; problems are IO errors. */
-export function openOrCreate(path: string): Database {
+export function openOrCreate(path: string): Connection {
     try {
         return openDatabase(path);
     } catch (e) {

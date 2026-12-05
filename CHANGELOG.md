@@ -18,6 +18,12 @@ All notable changes to this project are documented here. The format follows
 
 ### Changed
 
+- Database access moved to [Drizzle ORM](https://orm.drizzle.team) (`drizzle-orm` 0.45.4, dev-only
+  `drizzle-kit` 0.31.11). The tables are described in `src/db/schema.ts`, migrations are generated
+  into `drizzle/` (`bun run db:generate`) and queries are typed. Existing databases (schema version
+  4) are taken over without changing any data, after a backup copy next to the file.
+  `src/db/migrations.ts` and `PRAGMA user_version` are no longer used. Deployment needs `drizzle/`
+  next to the code (the Dockerfile copies it).
 - Settings moved from environment variables (`SHOBDAYON_DATA`, `SHOBDAYON_DB`, `SHOBDAYON_DOMAIN`,
   `SMTP_URL`, `MAIL_FROM`) to `config/settings.json` and `config/settings.<Environment>.json`,
   chosen by `SHOBDAYON_ENV`. All settings files are gitignored except an example.

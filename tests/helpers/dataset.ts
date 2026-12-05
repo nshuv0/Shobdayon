@@ -37,8 +37,8 @@ export async function makeDataset(
     syncSources(db, registry);
     db.transaction(() => {
         for (const e of entries) writeEntry(db, e);
-    })();
-    db.close();
+    });
+    db.$client.close();
     return dir;
 }
 

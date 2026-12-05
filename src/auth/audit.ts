@@ -1,4 +1,7 @@
-import type { Database } from "bun:sqlite";
+import { and, count, desc, eq, or, type SQL, sql } from "drizzle-orm";
+import { alias } from "drizzle-orm/sqlite-core";
+import type { Db } from "../db/open";
+import { audit_log, users } from "../db/schema";
 
 export type AuditAction = (typeof AUDIT_ACTIONS)[number];
 
@@ -45,69 +48,63 @@ export const AUDIT_ACTIONS = [
     "proposal.reject",
 ] as const;
 
-export function logAudit(db: Database, entry: AuditInput, now = new Date()): void {
-    db.query(
-        "INSERT INTO audit_log (at, actor_id, action, target_user_id, ip, details) VALUES (?, ?, ?, ?, ?, ?)",
-    ).run(
-        now.toISOString(),
-        entry.actorId ?? null,
-        entry.action,
-        entry.targetUserId ?? null,
-        entry.ip ?? null,
-        entry.details === undefined || entry.details === null
-            ? null
-            : JSON.stringify(entry.details),
-    );
+export function logAudit(db: Db, entry: AuditInput, now = new Date()): void {
+    db.insert(audit_log)
+        .values({
+            at: now.toISOString(),
+            actor_id: entry.actorId ?? null,
+            action: entry.action,
+            target_user_id: entry.targetUserId ?? null,
+            ip: entry.ip ?? null,
+            details:
+                entry.details === undefined || entry.details === null
+                    ? null
+                    : JSON.stringify(entry.details),
+        })
+        .run();
 }
 
 /** Newest first. `userId` matches entries by or about that user. */
 export function listAudit(
-    db: Database,
+    db: Db,
     opts: { action?: string; userId?: number; limit: number; offset: number },
 ): { entries: AuditEntry[]; total: number } {
-    const where: string[] = [];
-    const params: (string | number)[] = [];
-    if (opts.action !== undefined) {
-        where.push("a.action = ?");
-        params.push(opts.action);
-    }
+    const where: (SQL | undefined)[] = [];
+    if (opts.action !== undefined) where.push(eq(audit_log.action, opts.action));
     if (opts.userId !== undefined) {
-        where.push("(a.actor_id = ? OR a.target_user_id = ?)");
-        params.push(opts.userId, opts.userId);
+        where.push(
+            or(eq(audit_log.actor_id, opts.userId), eq(audit_log.target_user_id, opts.userId)),
+        );
     }
-    const clause = where.length > 0 ? `WHERE ${where.join(" AND ")}` : "";
-    const total =
-        db
-            .query<{ n: number }, (string | number)[]>(
-                `SELECT count(*) AS n FROM audit_log a ${clause}`,
-            )
-            .get(...params)?.n ?? 0;
+    const clause = and(...where);
+    const total = db.select({ n: count() }).from(audit_log).where(clause).get()?.n ?? 0;
+    const actor = alias(users, "u1");
+    const target = alias(users, "u2");
     const rows = db
-        .query<
-            {
-                id: number;
-                at: string;
-                action: string;
-                actor_id: number | null;
-                actor_name: string | null;
-                target_user_id: number | null;
-                target_name: string | null;
-                ip: string | null;
-                details: string | null;
-            },
-            (string | number)[]
-        >(
-            `SELECT a.id, a.at, a.action, a.actor_id,
-                CASE WHEN u1.deleted_at IS NULL THEN u1.username END AS actor_name,
-                a.target_user_id,
-                CASE WHEN u2.deleted_at IS NULL THEN u2.username END AS target_name,
-                a.ip, a.details
-             FROM audit_log a
-             LEFT JOIN users u1 ON u1.id = a.actor_id
-             LEFT JOIN users u2 ON u2.id = a.target_user_id
-             ${clause} ORDER BY a.id DESC LIMIT ? OFFSET ?`,
-        )
-        .all(...params, opts.limit, opts.offset);
+        .select({
+            id: audit_log.id,
+            at: audit_log.at,
+            action: audit_log.action,
+            actor_id: audit_log.actor_id,
+            // A deleted account's name is not shown.
+            actor_name: sql<
+                string | null
+            >`CASE WHEN ${actor.deleted_at} IS NULL THEN ${actor.username} END`,
+            target_user_id: audit_log.target_user_id,
+            target_name: sql<
+                string | null
+            >`CASE WHEN ${target.deleted_at} IS NULL THEN ${target.username} END`,
+            ip: audit_log.ip,
+            details: audit_log.details,
+        })
+        .from(audit_log)
+        .leftJoin(actor, eq(actor.id, audit_log.actor_id))
+        .leftJoin(target, eq(target.id, audit_log.target_user_id))
+        .where(clause)
+        .orderBy(desc(audit_log.id))
+        .limit(opts.limit)
+        .offset(opts.offset)
+        .all();
     return {
         total,
         entries: rows.map((r) => ({

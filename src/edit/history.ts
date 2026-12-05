@@ -1,5 +1,8 @@
-import type { Database } from "bun:sqlite";
+import { and, count, desc, eq, sql } from "drizzle-orm";
+import { alias, type SQLiteColumn } from "drizzle-orm/sqlite-core";
 import { deleteEntry, readEntry, writeEntry } from "../db/entries";
+import type { Db } from "../db/open";
+import { entries, entry_versions, import_records, users } from "../db/schema";
 import type { LexicalEntry } from "../schema/entry";
 import { canonicalizeEntry } from "../store/canonical";
 import type { Version, VersionKind } from "./types";
@@ -38,19 +41,38 @@ type VersionRow = {
     author_name: string | null;
     reviewer_id: number | null;
     reviewer_name: string | null;
-    kind: VersionKind;
+    kind: string;
     reason: string | null;
     proposal_id: number | null;
 };
 
+const author = alias(users, "a");
+const reviewer = alias(users, "r");
+
 /** Names are null for deleted accounts, so pages can say "deleted user". */
-const VERSION_SELECT = `
-SELECT v.entry_id, v.n, v.json, v.at, v.author_id, v.reviewer_id, v.kind, v.reason, v.proposal_id,
-       CASE WHEN a.deleted_at IS NULL THEN a.username END AS author_name,
-       CASE WHEN r.deleted_at IS NULL THEN r.username END AS reviewer_name
-FROM entry_versions v
-LEFT JOIN users a ON a.id = v.author_id
-LEFT JOIN users r ON r.id = v.reviewer_id`;
+function versionRows(db: Db) {
+    return db
+        .select({
+            entry_id: entry_versions.entry_id,
+            n: entry_versions.n,
+            json: entry_versions.json,
+            at: entry_versions.at,
+            author_id: entry_versions.author_id,
+            reviewer_id: entry_versions.reviewer_id,
+            kind: entry_versions.kind,
+            reason: entry_versions.reason,
+            proposal_id: entry_versions.proposal_id,
+            author_name: sql<
+                string | null
+            >`CASE WHEN ${author.deleted_at} IS NULL THEN ${author.username} END`,
+            reviewer_name: sql<
+                string | null
+            >`CASE WHEN ${reviewer.deleted_at} IS NULL THEN ${reviewer.username} END`,
+        })
+        .from(entry_versions)
+        .leftJoin(author, eq(author.id, entry_versions.author_id))
+        .leftJoin(reviewer, eq(reviewer.id, entry_versions.reviewer_id));
+}
 
 /** Prefixes of item IDs inside an entry ID: `s3`, `s3:e2`, `s3:i1`, `f1`, `p1`, `y1`. */
 const ITEM_ID = /^(s\d+:[ei]|[sfpy])(\d+)$/u;
@@ -64,13 +86,13 @@ export class StaleError extends Error {
 }
 
 /** Highest version number of a word, 0 when it has no history. */
-export function currentVersion(db: Database, entryId: string): number {
+export function currentVersion(db: Db, entryId: string): number {
     return (
         db
-            .query<{ n: number | null }, [string]>(
-                "SELECT max(n) AS n FROM entry_versions WHERE entry_id = ?",
-            )
-            .get(entryId)?.n ?? 0
+            .select({ n: sql<number | null>`max(${entry_versions.n})` })
+            .from(entry_versions)
+            .where(eq(entry_versions.entry_id, entryId))
+            .get()?.n ?? 0
     );
 }
 
@@ -79,7 +101,7 @@ export function currentVersion(db: Database, entryId: string): number {
  * was the first time (`baseline`), writes or removes the live rows and appends the version, all
  * in one transaction. Returns the new version number. Throws {@link StaleError}.
  */
-export function commitChange(db: Database, change: Change, now = new Date()): number {
+export function commitChange(db: Db, change: Change, now = new Date()): number {
     return db.transaction((): number => {
         const found = currentVersion(db, change.entryId);
         if (found !== change.baseN) throw new StaleError(change.entryId, change.baseN, found);
@@ -125,85 +147,94 @@ export function commitChange(db: Database, change: Change, now = new Date()): nu
             proposalId: change.proposalId ?? null,
         });
         return n;
-    })();
+    });
 }
 
 /** Appends one version as given. Callers outside this file only use it inside a transaction. */
-export function appendVersion(db: Database, v: NewVersion): void {
-    db.query(
-        "INSERT INTO entry_versions (entry_id, n, json, at, author_id, reviewer_id, kind, reason, proposal_id) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?)",
-    ).run(
-        v.entryId,
-        v.n,
-        storedJson(v.entry),
-        v.at,
-        v.authorId,
-        v.reviewerId,
-        v.kind,
-        v.reason,
-        v.proposalId,
-    );
+export function appendVersion(db: Db, v: NewVersion): void {
+    db.insert(entry_versions)
+        .values({
+            entry_id: v.entryId,
+            n: v.n,
+            json: storedJson(v.entry),
+            at: v.at,
+            author_id: v.authorId,
+            reviewer_id: v.reviewerId,
+            kind: v.kind,
+            reason: v.reason,
+            proposal_id: v.proposalId,
+        })
+        .run();
 }
 
 /** Newest first. */
 export function listVersions(
-    db: Database,
+    db: Db,
     entryId: string,
     opts: { limit: number; offset: number },
 ): { versions: Version[]; total: number } {
-    const rows = db
-        .query<VersionRow, [string, number, number]>(
-            `${VERSION_SELECT} WHERE v.entry_id = ? ORDER BY v.n DESC LIMIT ? OFFSET ?`,
-        )
-        .all(entryId, opts.limit, opts.offset);
+    const rows = versionRows(db)
+        .where(eq(entry_versions.entry_id, entryId))
+        .orderBy(desc(entry_versions.n))
+        .limit(opts.limit)
+        .offset(opts.offset)
+        .all();
     const total =
         db
-            .query<{ n: number }, [string]>(
-                "SELECT count(*) AS n FROM entry_versions WHERE entry_id = ?",
-            )
-            .get(entryId)?.n ?? 0;
+            .select({ n: count() })
+            .from(entry_versions)
+            .where(eq(entry_versions.entry_id, entryId))
+            .get()?.n ?? 0;
     return { versions: rows.map(toVersion), total };
 }
 
-export function getVersion(db: Database, entryId: string, n: number): Version | null {
-    const row = db
-        .query<VersionRow, [string, number]>(`${VERSION_SELECT} WHERE v.entry_id = ? AND v.n = ?`)
-        .get(entryId, n);
-    return row === null ? null : toVersion(row);
+export function getVersion(db: Db, entryId: string, n: number): Version | null {
+    const row = versionRows(db)
+        .where(and(eq(entry_versions.entry_id, entryId), eq(entry_versions.n, n)))
+        .get();
+    return row === undefined ? null : toVersion(row);
 }
 
 /** Versions a person wrote, newest first. Baselines and imports have no author. */
 export function versionsByAuthor(
-    db: Database,
+    db: Db,
     userId: number,
     opts: { limit: number; offset: number },
 ): { versions: Version[]; total: number } {
-    const rows = db
-        .query<VersionRow, [number, number, number]>(
-            `${VERSION_SELECT} WHERE v.author_id = ? ORDER BY v.at DESC, v.entry_id, v.n DESC LIMIT ? OFFSET ?`,
-        )
-        .all(userId, opts.limit, opts.offset);
+    const rows = versionRows(db)
+        .where(eq(entry_versions.author_id, userId))
+        .orderBy(desc(entry_versions.at), entry_versions.entry_id, desc(entry_versions.n))
+        .limit(opts.limit)
+        .offset(opts.offset)
+        .all();
     const total =
         db
-            .query<{ n: number }, [number]>(
-                "SELECT count(*) AS n FROM entry_versions WHERE author_id = ?",
-            )
-            .get(userId)?.n ?? 0;
+            .select({ n: count() })
+            .from(entry_versions)
+            .where(eq(entry_versions.author_id, userId))
+            .get()?.n ?? 0;
     return { versions: rows.map(toVersion), total };
 }
 
 /** The next entry ID: above every number used live, in history or by an import. */
-export function nextEntryId(db: Database): string {
-    const row = db
-        .query<{ n: number | null }, []>(
-            `SELECT max(n) AS n FROM (
-                SELECT max(CAST(substr(id, 4) AS INTEGER)) AS n FROM entries
-                UNION ALL SELECT max(CAST(substr(entry_id, 4) AS INTEGER)) FROM entry_versions
-                UNION ALL SELECT max(CAST(substr(entry_id, 4) AS INTEGER)) FROM import_records
-            )`,
-        )
-        .get();
-    const next = (row?.n ?? 0) + 1;
+export function nextEntryId(db: Db): string {
+    const max = (id: SQLiteColumn) => sql<number | null>`max(CAST(substr(${id}, 4) AS INTEGER))`;
+    const live =
+        db
+            .select({ n: max(entries.id) })
+            .from(entries)
+            .get()?.n ?? 0;
+    const history =
+        db
+            .select({ n: max(entry_versions.entry_id) })
+            .from(entry_versions)
+            .get()?.n ?? 0;
+    const imported =
+        db
+            .select({ n: max(import_records.entry_id) })
+            .from(import_records)
+            .get()?.n ?? 0;
+    const next = Math.max(live, history, imported) + 1;
     return `bn:${String(next).padStart(6, "0")}`;
 }
 
@@ -211,7 +242,7 @@ export function nextEntryId(db: Database): string {
  * A copy of `entry` where every item with an empty `id` gets the next number above any used for
  * its kind in the entry and in all of its versions, so an item ID is never reused in a word.
  */
-export function assignItemIds(db: Database, entry: LexicalEntry): LexicalEntry {
+export function assignItemIds(db: Db, entry: LexicalEntry): LexicalEntry {
     const out = structuredClone(entry);
     const used = new Map<string, number>();
     const note = (id: string): void => {
@@ -223,10 +254,12 @@ export function assignItemIds(db: Database, entry: LexicalEntry): LexicalEntry {
         used.set(prefix, Math.max(used.get(prefix) ?? 0, Number(num)));
     };
     for (const id of itemIds(out)) note(id);
-    const history = db
-        .query<{ json: string }, [string]>("SELECT json FROM entry_versions WHERE entry_id = ?")
-        .all(entry.id);
-    for (const { json } of history) {
+    const past = db
+        .select({ json: entry_versions.json })
+        .from(entry_versions)
+        .where(eq(entry_versions.entry_id, entry.id))
+        .all();
+    for (const { json } of past) {
         for (const id of itemIds(JSON.parse(json) as LexicalEntry)) note(id);
     }
     const take = (prefix: string): string => {
@@ -296,7 +329,7 @@ function toVersion(row: VersionRow): Version {
         authorName: row.author_name,
         reviewerId: row.reviewer_id,
         reviewerName: row.reviewer_name,
-        kind: row.kind,
+        kind: row.kind as VersionKind,
         reason: row.reason,
         proposalId: row.proposal_id,
     };

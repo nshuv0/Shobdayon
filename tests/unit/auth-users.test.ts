@@ -1,5 +1,5 @@
-import type { Database } from "bun:sqlite";
 import { describe, expect, test } from "bun:test";
+import { count } from "drizzle-orm";
 import { listAudit } from "../../src/auth/audit";
 import type { Role } from "../../src/auth/permissions";
 import {
@@ -16,11 +16,16 @@ import {
     type User,
     verifyPassword,
 } from "../../src/auth/users";
-import { openDatabase } from "../../src/db/open";
+import { type Connection, openDatabase } from "../../src/db/open";
+import { proposals, sessions } from "../../src/db/schema";
 
 const PASSWORD = "correct horse battery";
 
-async function makeUser(db: Database, username: string, role: Role = "contributor"): Promise<User> {
+async function makeUser(
+    db: Connection,
+    username: string,
+    role: Role = "contributor",
+): Promise<User> {
     const r = await registerUser(db, {
         username,
         email: `${username}@example.org`,
@@ -153,9 +158,15 @@ describe("roles and statuses", () => {
         const db = openDatabase(":memory:");
         const admin = await makeUser(db, "admin1", "admin");
         const c = await makeUser(db, "contrib");
-        db.query(
-            "INSERT INTO sessions (id_hash, user_id, created_at, last_seen_at, expires_at) VALUES ('h', ?, '', '', '')",
-        ).run(c.id);
+        db.insert(sessions)
+            .values({
+                id_hash: "h",
+                user_id: c.id,
+                created_at: "",
+                last_seen_at: "",
+                expires_at: "",
+            })
+            .run();
         const until = new Date("2030-01-01T00:00:00Z");
         expect(setStatus(db, admin, c.id, { status: "suspended", until }, "spam")).toBeNull();
         const suspended = getUser(db, c.id);
@@ -163,7 +174,7 @@ describe("roles and statuses", () => {
         expect(suspended.status).toBe("suspended");
         expect(isUsable(suspended, new Date("2029-12-31T00:00:00Z"))).toBe(false);
         expect(isUsable(suspended, new Date("2030-01-02T00:00:00Z"))).toBe(true);
-        expect(db.query("SELECT count(*) AS n FROM sessions").get()).toEqual({ n: 0 });
+        expect(db.select({ n: count() }).from(sessions).get()).toEqual({ n: 0 });
         const actions = listAudit(db, { userId: c.id, limit: 10, offset: 0 }).entries.map(
             (e) => e.action,
         );
@@ -193,12 +204,27 @@ describe("deleteAccount", () => {
     test("erases the account and frees its username and email", async () => {
         const db = openDatabase(":memory:");
         const u = await makeUser(db, "nayef");
-        db.query(
-            "INSERT INTO sessions (id_hash, user_id, created_at, last_seen_at, expires_at) VALUES ('h', ?, '', '', '')",
-        ).run(u.id);
-        db.query(
-            "INSERT INTO proposals (entry_id, base_n, json, summary, author_id, status, created_at, updated_at) VALUES ('bn:000001', 0, '{}', 's', ?, 'pending', 'x', 'x')",
-        ).run(u.id);
+        db.insert(sessions)
+            .values({
+                id_hash: "h",
+                user_id: u.id,
+                created_at: "",
+                last_seen_at: "",
+                expires_at: "",
+            })
+            .run();
+        db.insert(proposals)
+            .values({
+                entry_id: "bn:000001",
+                base_n: 0,
+                json: "{}",
+                summary: "s",
+                author_id: u.id,
+                status: "pending",
+                created_at: "x",
+                updated_at: "x",
+            })
+            .run();
         const now = new Date("2026-12-05T10:00:00Z");
         expect(await deleteAccount(db, u, PASSWORD, now)).toBeNull();
         const gone = getUser(db, u.id);
@@ -211,8 +237,10 @@ describe("deleteAccount", () => {
         expect(findUserByLogin(db, "nayef")).toBeNull();
         expect(findUserByLogin(db, "nayef@example.org")).toBeNull();
         expect(await verifyPassword(db, u.id, "")).toBe(false);
-        expect(db.query("SELECT count(*) AS n FROM sessions").get()).toEqual({ n: 0 });
-        expect(db.query("SELECT status FROM proposals").get()).toEqual({ status: "withdrawn" });
+        expect(db.select({ n: count() }).from(sessions).get()).toEqual({ n: 0 });
+        expect(db.select({ status: proposals.status }).from(proposals).get()).toEqual({
+            status: "withdrawn",
+        });
         expect(listAudit(db, { action: "user.delete", limit: 5, offset: 0 }).total).toBe(1);
         const again = await registerUser(db, {
             username: "nayef",

@@ -2,10 +2,12 @@ import { afterEach, describe, expect, test } from "bun:test";
 import { chmod, cp, mkdir, mkdtemp, readFile, rm, symlink, writeFile } from "node:fs/promises";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
+import { count, sql } from "drizzle-orm";
 import { runSchema } from "../../src/cli/commands/schema";
 import { main } from "../../src/cli/main";
 import { entryCount } from "../../src/db/entries";
 import { openDatabase } from "../../src/db/open";
+import { localizations, users } from "../../src/db/schema";
 import type { LexicalEntry } from "../../src/schema/entry";
 import { buildSchemaFiles } from "../../src/schema/generate";
 import { cleanupDatasets, dbPath, makeDataset } from "../helpers/dataset";
@@ -332,7 +334,7 @@ describe("export and load", () => {
         expect(r.err).toContain("line 3: schema /language");
         const db = openDatabase(dbPath(target));
         expect(entryCount(db)).toBe(0);
-        db.close();
+        db.$client.close();
     });
 
     test("export of a missing database exits 2; load without a file exits 2", async () => {
@@ -374,11 +376,15 @@ describe("user", () => {
         expect((await run(["user", "role", "helper", "maintainer", "--data", dir])).code).toBe(0);
         const db = openDatabase(dbPath(dir));
         const rows = db
-            .query<{ username: string; role: string; verified: number }, []>(
-                "SELECT username, role, email_verified_at IS NOT NULL AS verified FROM users ORDER BY id",
-            )
+            .select({
+                username: users.username,
+                role: users.role,
+                verified: sql<number>`${users.email_verified_at} IS NOT NULL`,
+            })
+            .from(users)
+            .orderBy(users.id)
             .all();
-        db.close();
+        db.$client.close();
         expect(rows).toEqual([
             { username: "root", role: "superadmin", verified: 1 },
             { username: "helper", role: "maintainer", verified: 1 },
@@ -417,7 +423,7 @@ describe("text import and export", () => {
     test("import then export gives the same files", async () => {
         const dir = await makeDataset({}, []);
         const db = dbPath(dir);
-        openDatabase(db).close();
+        openDatabase(db).$client.close();
         const input = join(dir, "locales-in");
         await mkdir(input);
         const bn = '{\n    "login": {\n        "title": "প্রবেশ"\n    }\n}\n';
@@ -436,7 +442,7 @@ describe("text import and export", () => {
     test("a bad file exits 1 and changes nothing", async () => {
         const dir = await makeDataset({}, []);
         const db = dbPath(dir);
-        openDatabase(db).close();
+        openDatabase(db).$client.close();
         const input = join(dir, "locales-in");
         await mkdir(input);
         await writeFile(join(input, "bn.json"), '{"a": "ক"}');
@@ -445,7 +451,7 @@ describe("text import and export", () => {
         expect(r.code).toBe(1);
         expect(r.err).toContain("en.json /a: not-text");
         const check = openDatabase(db);
-        expect(check.query("SELECT count(*) AS n FROM localizations").get()).toEqual({ n: 0 });
-        check.close();
+        expect(check.select({ n: count() }).from(localizations).get()).toEqual({ n: 0 });
+        check.$client.close();
     });
 });

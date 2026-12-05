@@ -44,6 +44,14 @@ bun run shobdayon validate                        # check it
 bun run shobdayon export                          # write the download files to data/exports/
 ```
 
+## Changing the database schema
+
+Edit `src/db/schema.ts`, run `bun run db:generate`, read the SQL it wrote into `drizzle/` and commit
+both. Never edit a generated migration or snapshot by hand. Check two things in the SQL: a table
+rebuild (`__new_<table>`) must not touch `search_terms` (it would lose the English search
+triggers), and a rebuilt table loses `STRICT`/`WITHOUT ROWID`. `bun test` fails if `schema.ts` and
+the snapshot disagree.
+
 ## Commands
 
 ```sh

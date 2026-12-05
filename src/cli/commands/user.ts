@@ -44,7 +44,7 @@ export async function runUserCreate(opts: {
             process.stdout.write(`Created ${r.user.username} (${role}).\n`);
             return 0;
         } finally {
-            db.close();
+            db.$client.close();
         }
     } catch (e) {
         if (e instanceof DatasetIOError) {
@@ -79,7 +79,7 @@ export async function runUserRole(opts: {
             process.stdout.write(`${user.username} is now ${role}.\n`);
             return 0;
         } finally {
-            db.close();
+            db.$client.close();
         }
     } catch (e) {
         if (e instanceof DatasetIOError) {

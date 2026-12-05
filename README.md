@@ -22,7 +22,8 @@ download, because they are far too large for git.
 - **Website v1 (read-only):** search in Bangla or English, word pages, browse by letter, dataset
   download. Astro in `web/`, rendered by a Bun server on each request; Bangla interface with an
   English switch.
-- **SQLite:** the database (`data/shobdayon.db`) is the master copy of the words.
+- **SQLite:** the database (`data/shobdayon.db`) is the master copy of the words, accessed through
+  Drizzle ORM (`src/db/schema.ts`, migrations in `drizzle/`).
 - **Accounts (backend phase 1):** registration with email verification, sign-in, password reset,
   five roles (contributor, trusted contributor, maintainer, admin, super admin) and an admin portal
   with user management and an audit log.

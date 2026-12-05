@@ -1,5 +1,5 @@
-import type { Database } from "bun:sqlite";
 import { describe, expect, test } from "bun:test";
+import { eq } from "drizzle-orm";
 import { listAudit } from "../../src/auth/audit";
 import {
     changePassword,
@@ -12,7 +12,8 @@ import {
 import { RateLimiter } from "../../src/auth/rate-limit";
 import { createSession, sessionUser } from "../../src/auth/sessions";
 import { getUser } from "../../src/auth/users";
-import { openDatabase } from "../../src/db/open";
+import { type Connection, openDatabase } from "../../src/db/open";
+import { users } from "../../src/db/schema";
 import type { MailMessage } from "../../src/mail/mail";
 
 const BASE = "https://dict.example.org";
@@ -34,7 +35,7 @@ function tokenFrom(message: MailMessage | undefined, path: string): string {
     return token;
 }
 
-async function registered(): Promise<{ db: Database; userId: number; sent: MailMessage[] }> {
+async function registered(): Promise<{ db: Connection; userId: number; sent: MailMessage[] }> {
     const db = openDatabase(":memory:");
     const { sent, mailer } = fakeMailer();
     const r = await startRegistration(
@@ -114,7 +115,7 @@ describe("login", () => {
     test("blocked and suspended accounts say so only after a correct password", async () => {
         const { db, userId } = await registered();
         const limiter = new RateLimiter(100, 900_000);
-        db.query("UPDATE users SET status = 'blocked' WHERE id = ?").run(userId);
+        db.update(users).set({ status: "blocked" }).where(eq(users.id, userId)).run();
         expect(await login(db, "nayef", "wrong password!", null, limiter)).toEqual({
             ok: false,
             code: "invalid",
@@ -123,9 +124,10 @@ describe("login", () => {
             ok: false,
             code: "blocked",
         });
-        db.query(
-            "UPDATE users SET status = 'suspended', suspended_until = '2000-01-01T00:00:00.000Z' WHERE id = ?",
-        ).run(userId);
+        db.update(users)
+            .set({ status: "suspended", suspended_until: "2000-01-01T00:00:00.000Z" })
+            .where(eq(users.id, userId))
+            .run();
         const after = await login(db, "nayef", PASSWORD, null, limiter);
         expect(after.ok).toBe(true);
         expect(getUser(db, userId)?.status).toBe("active");

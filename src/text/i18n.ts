@@ -1,6 +1,8 @@
-import type { Database } from "bun:sqlite";
+import { and, eq, inArray, sql } from "drizzle-orm";
 import { logAudit } from "../auth/audit";
 import type { User } from "../auth/users";
+import type { Db } from "../db/open";
+import { localizations } from "../db/schema";
 
 export type Lang = (typeof LANGS)[number];
 export type TextParams = Readonly<Record<string, string>>;
@@ -25,6 +27,8 @@ type Row = { text: string; updatedAt: string };
 export const LANGS = ["bn", "en"] as const;
 
 const PLACEHOLDER = /\{(\w+)\}/gu;
+// Rows per statement (SQLite allows 32766 values in one).
+const CHUNK = 1000;
 
 /**
  * Interface text held in memory. The website loads it once and reads only from here; edits made
@@ -39,14 +43,10 @@ export class TextStore {
     ) {}
 
     /** `strict` makes a missing key throw (tests); otherwise the key itself is shown. */
-    static load(db: Database, opts: { strict?: boolean } = {}): TextStore {
+    static load(db: Db, opts: { strict?: boolean } = {}): TextStore {
         const rows = new Map<string, Map<Lang, Row>>();
-        for (const r of db
-            .query<{ key: string; lang: Lang; text: string; updated_at: string }, []>(
-                "SELECT key, lang, text, updated_at FROM localizations",
-            )
-            .all()) {
-            put(rows, r.key, r.lang, { text: r.text, updatedAt: r.updated_at });
+        for (const r of db.select().from(localizations).all()) {
+            put(rows, r.key, r.lang as Lang, { text: r.text, updatedAt: r.updated_at });
         }
         return new TextStore(rows, opts.strict === true);
     }
@@ -97,7 +97,7 @@ export function placeholders(text: string): string[] {
  * current version (`baseUpdatedAt`). Returns null when saved and logged.
  */
 export function setText(
-    db: Database,
+    db: Db,
     store: TextStore,
     user: User,
     input: { key: string; lang: Lang; text: string; baseUpdatedAt: string },
@@ -105,19 +105,20 @@ export function setText(
 ): TextResult {
     const text = input.text.normalize("NFC").trim();
     const current = db
-        .query<{ text: string; updated_at: string }, [string, string]>(
-            "SELECT text, updated_at FROM localizations WHERE key = ? AND lang = ?",
-        )
-        .get(input.key, input.lang);
-    if (current === null) return "unknown-key";
+        .select({ text: localizations.text, updated_at: localizations.updated_at })
+        .from(localizations)
+        .where(and(eq(localizations.key, input.key), eq(localizations.lang, input.lang)))
+        .get();
+    if (current === undefined) return "unknown-key";
     if (text === "") return "blank";
     if (placeholders(text).join() !== placeholders(current.text).join()) return "placeholders";
     if (current.updated_at !== input.baseUpdatedAt) return "stale";
     const at = now.toISOString();
     db.transaction(() => {
-        db.query(
-            "UPDATE localizations SET text = ?, updated_at = ?, updated_by = ? WHERE key = ? AND lang = ?",
-        ).run(text, at, user.id, input.key, input.lang);
+        db.update(localizations)
+            .set({ text, updated_at: at, updated_by: user.id })
+            .where(and(eq(localizations.key, input.key), eq(localizations.lang, input.lang)))
+            .run();
         logAudit(
             db,
             {
@@ -127,14 +128,14 @@ export function setText(
             },
             now,
         );
-    })();
+    });
     store.update(input.key, input.lang, { text, updatedAt: at });
     return null;
 }
 
 /** Checks a language file and works out what importing it would change. Writes nothing. */
 export function planImport(
-    db: Database,
+    db: Db,
     lang: Lang,
     json: unknown,
 ): { ok: true; plan: ImportPlan } | { ok: false; errors: ImportError[] } {
@@ -159,7 +160,7 @@ export function planImport(
  * Returns keys whose placeholders now differ from the other language.
  */
 export function applyImport(
-    db: Database,
+    db: Db,
     store: TextStore | null,
     plan: ImportPlan,
     user: User | null,
@@ -168,15 +169,35 @@ export function applyImport(
     const at = now.toISOString();
     const userId = user?.id ?? null;
     db.transaction(() => {
-        const remove = db.query("DELETE FROM localizations WHERE key = ? AND lang = ?");
-        for (const key of plan.removed) remove.run(key, plan.lang);
-        const upsert = db.query(
-            `INSERT INTO localizations (key, lang, text, updated_at, updated_by) VALUES (?, ?, ?, ?, ?)
-             ON CONFLICT (lang, key) DO UPDATE SET text = excluded.text,
-                 updated_at = excluded.updated_at, updated_by = excluded.updated_by`,
-        );
-        for (const key of [...plan.added, ...plan.changed]) {
-            upsert.run(key, plan.lang, plan.texts.get(key) ?? "", at, userId);
+        for (let i = 0; i < plan.removed.length; i += CHUNK) {
+            db.delete(localizations)
+                .where(
+                    and(
+                        eq(localizations.lang, plan.lang),
+                        inArray(localizations.key, plan.removed.slice(i, i + CHUNK)),
+                    ),
+                )
+                .run();
+        }
+        const rows = [...plan.added, ...plan.changed].map((key) => ({
+            key,
+            lang: plan.lang,
+            text: plan.texts.get(key) ?? "",
+            updated_at: at,
+            updated_by: userId,
+        }));
+        for (let i = 0; i < rows.length; i += CHUNK) {
+            db.insert(localizations)
+                .values(rows.slice(i, i + CHUNK))
+                .onConflictDoUpdate({
+                    target: [localizations.lang, localizations.key],
+                    set: {
+                        text: sql`excluded.text`,
+                        updated_at: sql`excluded.updated_at`,
+                        updated_by: sql`excluded.updated_by`,
+                    },
+                })
+                .run();
         }
         logAudit(
             db,
@@ -192,7 +213,7 @@ export function applyImport(
             },
             now,
         );
-    })();
+    });
     if (store !== null) {
         for (const key of plan.removed) store.update(key, plan.lang, null);
         for (const key of [...plan.added, ...plan.changed]) {
@@ -211,7 +232,7 @@ export function applyImport(
 }
 
 /** One language as a nested JSON file: keys sorted, 4-space indent, final newline. */
-export function exportTexts(db: Database, lang: Lang): string {
+export function exportTexts(db: Db, lang: Lang): string {
     const root: Record<string, unknown> = {};
     for (const [key, text] of [...currentTexts(db, lang)].sort(byKey)) {
         const parts = key.split(".");
@@ -239,12 +260,12 @@ function put(rows: Map<string, Map<Lang, Row>>, key: string, lang: Lang, row: Ro
     langs.set(lang, row);
 }
 
-function currentTexts(db: Database, lang: Lang): Map<string, string> {
+function currentTexts(db: Db, lang: Lang): Map<string, string> {
     const rows = db
-        .query<{ key: string; text: string }, [string]>(
-            "SELECT key, text FROM localizations WHERE lang = ?",
-        )
-        .all(lang);
+        .select({ key: localizations.key, text: localizations.text })
+        .from(localizations)
+        .where(eq(localizations.lang, lang))
+        .all();
     return new Map(rows.map((r) => [r.key, r.text]));
 }
 

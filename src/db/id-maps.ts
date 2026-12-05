@@ -1,31 +1,53 @@
-import type { Database } from "bun:sqlite";
+import { eq } from "drizzle-orm";
 import type { IdMap } from "../import/id-map";
 import type { SourceId } from "../import/types";
+import type { Db } from "./open";
+import { import_items, import_records } from "./schema";
+
+// SQLite allows 32766 values per statement; rows are written in chunks well under that.
+const CHUNK = 5000;
 
 /** The import memory of one source (empty if it never ran). */
-export function loadIdMap(db: Database, source: SourceId): IdMap {
+export function loadIdMap(db: Db, source: SourceId): IdMap {
     const map: IdMap = { source, records: {}, items: {} };
-    const records = db.query<{ record_key: string; entry_id: string }, [string]>(
-        "SELECT record_key, entry_id FROM import_records WHERE source = ?",
-    );
-    for (const r of records.all(source)) map.records[r.record_key] = r.entry_id;
-    const items = db.query<{ item_key: string; item_id: string; hash: string }, [string]>(
-        "SELECT item_key, item_id, hash FROM import_items WHERE source = ?",
-    );
-    for (const r of items.all(source)) map.items[r.item_key] = { id: r.item_id, hash: r.hash };
+    const records = db
+        .select({ key: import_records.record_key, entry: import_records.entry_id })
+        .from(import_records)
+        .where(eq(import_records.source, source))
+        .all();
+    for (const r of records) map.records[r.key] = r.entry;
+    const items = db
+        .select({ key: import_items.item_key, id: import_items.item_id, hash: import_items.hash })
+        .from(import_items)
+        .where(eq(import_items.source, source))
+        .all();
+    for (const r of items) map.items[r.key] = { id: r.id, hash: r.hash };
     return map;
 }
 
 /** Replaces the source's import memory. Call inside the import's transaction. */
-export function saveIdMap(db: Database, map: IdMap): void {
-    db.query("DELETE FROM import_records WHERE source = ?").run(map.source);
-    db.query("DELETE FROM import_items WHERE source = ?").run(map.source);
-    const record = db.query(
-        "INSERT INTO import_records (source, record_key, entry_id) VALUES (?, ?, ?)",
-    );
-    for (const [key, entryId] of Object.entries(map.records)) record.run(map.source, key, entryId);
-    const item = db.query(
-        "INSERT INTO import_items (source, item_key, item_id, hash) VALUES (?, ?, ?, ?)",
-    );
-    for (const [key, v] of Object.entries(map.items)) item.run(map.source, key, v.id, v.hash);
+export function saveIdMap(db: Db, map: IdMap): void {
+    db.delete(import_records).where(eq(import_records.source, map.source)).run();
+    db.delete(import_items).where(eq(import_items.source, map.source)).run();
+    const records = Object.entries(map.records).map(([record_key, entry_id]) => ({
+        source: map.source,
+        record_key,
+        entry_id,
+    }));
+    for (let i = 0; i < records.length; i += CHUNK) {
+        db.insert(import_records)
+            .values(records.slice(i, i + CHUNK))
+            .run();
+    }
+    const items = Object.entries(map.items).map(([item_key, v]) => ({
+        source: map.source,
+        item_key,
+        item_id: v.id,
+        hash: v.hash,
+    }));
+    for (let i = 0; i < items.length; i += CHUNK) {
+        db.insert(import_items)
+            .values(items.slice(i, i + CHUNK))
+            .run();
+    }
 }

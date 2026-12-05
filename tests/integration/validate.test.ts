@@ -1,9 +1,10 @@
-import type { Database } from "bun:sqlite";
 import { afterEach, describe, expect, test } from "bun:test";
 import { mkdtemp, rm } from "node:fs/promises";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
-import { openDatabase } from "../../src/db/open";
+import { eq } from "drizzle-orm";
+import { type Connection, openDatabase } from "../../src/db/open";
+import { senses, sources as sourcesTable } from "../../src/db/schema";
 import type { LexicalEntry } from "../../src/schema/entry";
 import { buildSchemaFiles } from "../../src/schema/generate";
 import { checkDataset } from "../../src/validation/dataset-rules";
@@ -29,7 +30,7 @@ function fixtures(): LexicalEntry[] {
 function validate(
     dir: string,
     opts: { strict?: boolean; schemaDir?: string } = {},
-    edit?: (db: Database) => void,
+    edit?: (db: Connection) => void,
 ): ValidationReport {
     const db = openDatabase(dbPath(dir));
     try {
@@ -41,7 +42,7 @@ function validate(
         if (opts.schemaDir !== undefined) o.schemaDir = opts.schemaDir;
         return validateDatabase(db, o);
     } finally {
-        db.close();
+        db.$client.close();
     }
 }
 
@@ -87,7 +88,10 @@ describe("validateDatabase", () => {
     test("a schema-invalid row edited into the database is a schema error", async () => {
         const dir = await makeDataset({}, [makeEntry()]);
         const report = validate(dir, {}, (db) => {
-            db.run("UPDATE senses SET part_of_speech = 'bogus' WHERE id = 'bn:000001:s1'");
+            db.update(senses)
+                .set({ part_of_speech: "bogus" })
+                .where(eq(senses.id, "bn:000001:s1"))
+                .run();
         });
         expect(report.findings.length).toBeGreaterThan(0);
         for (const f of report.findings) {
@@ -103,8 +107,8 @@ describe("validateDatabase", () => {
         await Bun.write(join(dir, "sources/sources.json"), JSON.stringify(changed));
         validate(dir);
         const db = openDatabase(dbPath(dir));
-        const row = db.query<{ notes: string }, []>("SELECT notes FROM sources").get();
-        db.close();
+        const row = db.select({ notes: sourcesTable.notes }).from(sourcesTable).get();
+        db.$client.close();
         expect(row?.notes).toBe("Changed.");
     });
 
@@ -172,7 +176,7 @@ describe("validateDatabase", () => {
                 `Data directory not found: ${missing}`,
             );
         } finally {
-            db.close();
+            db.$client.close();
         }
     });
 

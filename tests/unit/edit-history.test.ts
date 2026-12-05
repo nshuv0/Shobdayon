@@ -1,6 +1,6 @@
 import { describe, expect, test } from "bun:test";
 import { readEntry, writeEntry } from "../../src/db/entries";
-import { openDatabase } from "../../src/db/open";
+import { entry_versions, import_records } from "../../src/db/schema";
 import {
     assignItemIds,
     commitChange,
@@ -13,26 +13,6 @@ import {
 } from "../../src/edit/history";
 import { editDb, makeUser, plain } from "../helpers/edit";
 import { makeEntry } from "../helpers/factory";
-
-describe("migration 4", () => {
-    test("creates the editing tables", () => {
-        const db = openDatabase(":memory:");
-        const version = db.query<{ user_version: number }, []>("PRAGMA user_version").get();
-        expect(version?.user_version).toBe(4);
-        const tables = db
-            .query<{ name: string }, []>("SELECT name FROM sqlite_master WHERE type = 'table'")
-            .all()
-            .map((r) => r.name);
-        expect(tables).toEqual(
-            expect.arrayContaining(["entry_versions", "proposals", "proposal_comments"]),
-        );
-        const columns = db
-            .query<{ name: string }, []>("PRAGMA table_info(users)")
-            .all()
-            .map((r) => r.name);
-        expect(columns).toContain("deleted_at");
-    });
-});
 
 describe("commitChange", () => {
     test("first edit stores a baseline then the change", () => {
@@ -141,13 +121,13 @@ describe("nextEntryId", () => {
         const db = editDb();
         writeEntry(db, plain(makeEntry((e) => (e.id = "bn:000005"))));
         expect(nextEntryId(db)).toBe("bn:000006");
-        db.run(
-            "INSERT INTO entry_versions (entry_id, n, json, at, kind) VALUES ('bn:000009', 1, '{}', 'x', 'remove')",
-        );
+        db.insert(entry_versions)
+            .values({ entry_id: "bn:000009", n: 1, json: "{}", at: "x", kind: "remove" })
+            .run();
         expect(nextEntryId(db)).toBe("bn:000010");
-        db.run(
-            "INSERT INTO import_records (source, record_key, entry_id) VALUES ('x', 'k', 'bn:000012')",
-        );
+        db.insert(import_records)
+            .values({ source: "x", record_key: "k", entry_id: "bn:000012" })
+            .run();
         expect(nextEntryId(db)).toBe("bn:000013");
     });
 

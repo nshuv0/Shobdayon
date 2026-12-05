@@ -1,7 +1,7 @@
-import type { Database } from "bun:sqlite";
 import { existsSync, readFileSync } from "node:fs";
 import { join } from "node:path";
 import { readAllEntries } from "../db/entries";
+import type { Db } from "../db/open";
 import { syncSources } from "../db/sources";
 import type { LexicalEntry } from "../schema/entry";
 import type { Source } from "../schema/source";
@@ -40,7 +40,7 @@ const REGISTRY_FILE = "sources/sources.json";
  * the database first. `dataDir` holds the registry and the media files.
  */
 export function validateDatabase(
-    db: Database,
+    db: Db,
     opts: { strict: boolean; dataDir: string; schemaDir?: string },
 ): ValidationReport {
     const dataDir = opts.dataDir;

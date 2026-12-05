@@ -1,7 +1,6 @@
-import type { Database } from "bun:sqlite";
 import type { Role } from "../../src/auth/permissions";
 import { forceRole, getUser, markVerified, registerUser, type User } from "../../src/auth/users";
-import { openDatabase } from "../../src/db/open";
+import { type Connection, openDatabase } from "../../src/db/open";
 import { syncSources } from "../../src/db/sources";
 import type { LexicalEntry } from "../../src/schema/entry";
 import { createSchemaValidators } from "../../src/validation/schema-validator";
@@ -11,7 +10,7 @@ import { defaultSources, externalSource } from "./factory";
 export const PASSWORD = "correct horse battery";
 
 /** An in-memory database with the test sources registered. */
-export function editDb(): Database {
+export function editDb(): Connection {
     const db = openDatabase(":memory:");
     syncSources(db, [...defaultSources().values(), externalSource]);
     return db;
@@ -30,7 +29,7 @@ export function editDeps(): EntryDeps {
 
 /** A verified account with the given role. */
 export async function makeUser(
-    db: Database,
+    db: Connection,
     username: string,
     role: Role = "contributor",
     verified = true,

@@ -1,8 +1,8 @@
-import type { Database } from "bun:sqlite";
 import { describe, expect, test } from "bun:test";
 import { listAudit } from "../../src/auth/audit";
 import type { User } from "../../src/auth/users";
 import { readEntry, writeEntry } from "../../src/db/entries";
+import type { Connection } from "../../src/db/open";
 import { currentVersion, getVersion } from "../../src/edit/history";
 import { getProposal, saveProposal } from "../../src/edit/proposals";
 import { isRemoved, publishEdit, removeWord, restoreWord, revertWord } from "../../src/edit/words";
@@ -13,7 +13,7 @@ import { first, makeEntry } from "../helpers/factory";
 const deps = editDeps();
 
 async function setup(status: "draft" | "approved" = "draft"): Promise<{
-    db: Database;
+    db: Connection;
     alice: User;
     trusted: User;
     maint: User;
@@ -48,7 +48,7 @@ function edited(): LexicalEntry {
     });
 }
 
-function publish(db: Database, user: User, opts: { checked?: boolean; baseN?: number } = {}) {
+function publish(db: Connection, user: User, opts: { checked?: boolean; baseN?: number } = {}) {
     return publishEdit(db, deps, user, {
         entryId: "bn:000001",
         baseN: opts.baseN ?? 0,

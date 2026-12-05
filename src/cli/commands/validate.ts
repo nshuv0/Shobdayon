@@ -15,7 +15,7 @@ export async function runValidate(opts: {
             process.stdout.write(opts.format === "json" ? renderJson(report) : renderText(report));
             return hasErrors(report) ? 1 : 0;
         } finally {
-            db.close();
+            db.$client.close();
         }
     } catch (e) {
         if (e instanceof DatasetIOError) {

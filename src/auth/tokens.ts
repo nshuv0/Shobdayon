@@ -1,4 +1,6 @@
-import type { Database } from "bun:sqlite";
+import { and, eq, gt, isNull, type SQL } from "drizzle-orm";
+import type { Db } from "../db/open";
+import { email_tokens } from "../db/schema";
 import { hashToken, randomToken } from "./sessions";
 
 export type TokenPurpose = "verify" | "reset";
@@ -11,52 +13,60 @@ export const TOKEN_LIFETIME_MS: Readonly<Record<TokenPurpose, number>> = {
 
 /** A single-use token for an email link; returns the raw token (only its hash is stored). */
 export function createEmailToken(
-    db: Database,
+    db: Db,
     userId: number,
     purpose: TokenPurpose,
     now = new Date(),
 ): string {
     const token = randomToken();
-    db.query(
-        "INSERT INTO email_tokens (token_hash, user_id, purpose, expires_at) VALUES (?, ?, ?, ?)",
-    ).run(
-        hashToken(token),
-        userId,
-        purpose,
-        new Date(now.getTime() + TOKEN_LIFETIME_MS[purpose]).toISOString(),
-    );
+    db.insert(email_tokens)
+        .values({
+            token_hash: hashToken(token),
+            user_id: userId,
+            purpose,
+            expires_at: new Date(now.getTime() + TOKEN_LIFETIME_MS[purpose]).toISOString(),
+        })
+        .run();
     return token;
 }
 
 /** Uses a token: returns its user ID and marks it used, or null if unknown, used, expired or for another purpose. */
 export function useEmailToken(
-    db: Database,
+    db: Db,
     token: string,
     purpose: TokenPurpose,
     now = new Date(),
 ): number | null {
     const row = db
-        .query<{ user_id: number }, [string, string, string]>(
-            `UPDATE email_tokens SET used_at = ?3
-             WHERE token_hash = ?1 AND purpose = ?2 AND used_at IS NULL AND expires_at > ?3
-             RETURNING user_id`,
-        )
-        .get(hashToken(token), purpose, now.toISOString());
+        .update(email_tokens)
+        .set({ used_at: now.toISOString() })
+        .where(liveToken(token, purpose, now))
+        .returning({ user_id: email_tokens.user_id })
+        .get();
     return row?.user_id ?? null;
 }
 
 /** The token's user ID without using it up (to check a form before consuming the link). */
 export function peekEmailToken(
-    db: Database,
+    db: Db,
     token: string,
     purpose: TokenPurpose,
     now = new Date(),
 ): number | null {
     const row = db
-        .query<{ user_id: number }, [string, string, string]>(
-            `SELECT user_id FROM email_tokens
-             WHERE token_hash = ?1 AND purpose = ?2 AND used_at IS NULL AND expires_at > ?3`,
-        )
-        .get(hashToken(token), purpose, now.toISOString());
+        .select({ user_id: email_tokens.user_id })
+        .from(email_tokens)
+        .where(liveToken(token, purpose, now))
+        .get();
     return row?.user_id ?? null;
+}
+
+/** Matches a token that exists, is for this purpose, is unused and has not expired. */
+function liveToken(token: string, purpose: TokenPurpose, now: Date): SQL | undefined {
+    return and(
+        eq(email_tokens.token_hash, hashToken(token)),
+        eq(email_tokens.purpose, purpose),
+        isNull(email_tokens.used_at),
+        gt(email_tokens.expires_at, now.toISOString()),
+    );
 }
