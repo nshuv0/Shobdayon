@@ -15,6 +15,7 @@ data is open (CC BY-SA 4.0) and downloadable. Code is MIT.
 - **Latest dependencies**, pinned to exact versions (no `^`). `bun.lock` is committed.
 - **Private notes go in `.planning/`** (gitignored): design docs, plans, specs, scratch files. Never put them in `docs/`.
 - **Never invent data.** No made-up definitions, etymologies, citations or licence facts. AI-written text is never verified content, and sample entries belong only in `tests/fixtures/`.
+- **Schema changes go through Drizzle.** Edit `src/db/schema.ts`, run `bun run db:generate`, read the generated SQL, commit both. Drizzle cannot express `STRICT`, `WITHOUT ROWID` or the search index and triggers, so tables added later are not `STRICT`. Check the SQL for a rebuild (`__new_<table>`) of `search_terms`; `open.ts` refuses it. Back up before changing the real database.
 
 ## Commands
 
@@ -24,6 +25,7 @@ bun run check                     # typecheck, lint, tests, schema check
 bun test                          # tests only
 bun run shobdayon validate [--strict] [--format text|json]   # the database (errors fail; warnings are review work)
 bun run shobdayon schema build    # regenerate schema/*.json after editing src/schema/
+bun run db:generate               # after editing src/db/schema.ts: write the next migration into drizzle/ (read the SQL; never edit it)
 bun run shobdayon fetch <source>  # download + filter one source into sources/ (network)
 bun run shobdayon import <source> [--dry-run]  # sources: wiktionary-en, wikidata-lexemes, wiktionary-bn
 bun run shobdayon export          # public download (JSONL + sources.json) into data/exports/
@@ -47,7 +49,9 @@ Exit codes: 0 ok, 1 findings / refused load / out-of-date schema, 2 usage or IO 
 - `src/schema/`: TypeBox definitions (the data model), vocabularies, schema generation.
 - `src/config/settings.ts`: reads and checks the settings files.
 - `src/text/`: Unicode and Bengali text helpers, JSON pointer helper; `i18n.ts` holds interface text (table `localizations`, served from memory; import/export as JSON).
-- `src/db/`: the SQLite database, the master copy of the word data. `migrations.ts` (schema; append, never edit a shipped one), `entries.ts` (entry ↔ tables), `sources.ts`, `id-maps.ts`.
+- `src/db/`: the SQLite database (through Drizzle ORM), the master copy of the word data. `schema.ts` (every table in TypeScript, the model), `open.ts` (opens, backs up, takes over pre-Drizzle databases, migrates; exports `Db` and `Connection`), `entries.ts` (entry ↔ tables, prepared statements), `sources.ts`, `id-maps.ts`.
+- `drizzle/`: generated migrations and snapshots (`0000_baseline.sql` is the pre-Drizzle schema). In git, never edit by hand, like `schema/`. The Dockerfile copies it.
+- `src/content/`: editable site pages (the Bangla language page): `doc.ts` (safe rich-text JSON to HTML, never stored HTML), `pages.ts` (versions, proposals, review).
 - `src/auth/`: accounts. `permissions.ts` (the only place role rules live), `users.ts`, `sessions.ts`, `tokens.ts`, `flows.ts` (register, verify, login, reset), `audit.ts` (closed list of actions), `rate-limit.ts`. Shared by the CLI and the website.
 - `src/mail/`: SMTP via nodemailer when `mail.smtpUrl` is set, else the log.
 - `locales/`: `bn.json`, `en.json`, the exported copy of the interface text (the database is the master copy).
@@ -78,6 +82,7 @@ Exit codes: 0 ok, 1 findings / refused load / out-of-date schema, 2 usage or IO 
 - **Purity:** the validation core (`checkEntry`, `checkDataset`, `checkEntryValue`) is pure. No printing, no `process.exit`, and no filesystem access except through injected callbacks. Only `src/cli/` prints and picks exit codes.
 - **Comments:** short and concise. Explain why, not what. Exported functions get a one- or two-line doc comment when the name alone isn't enough.
 - **Unicode in source:** write invisible or encoding-sensitive characters (ZWJ/ZWNJ/ZWSP, BOM, precomposed য় ড় ঢ়) as `\uXXXX` escapes, never literally, and keep `.ts` files NFC. `tests/unit/style.test.ts` enforces this. Note for Claude: escapes typed into tool parameters arrive as literal characters; write them through a script with a doubled backslash, then run the style test.
+- **Database code:** use Drizzle's builder (`db.select()`, `insert`, `update`); `sql` only for small fragments Drizzle has no builder for (FTS5 search, `substr`, `json_valid`). Functions take `db: Db` (a transaction is also a `Db`). `.get()` returns `undefined` when there is no row, not `null`. Hot paths (`writeEntry`, `readEntries`) use prepared statements; time `load` and `validate` before changing them. Tests insert rows with Drizzle too.
 - **Errors:** IO and unexpected failures become `DatasetIOError` (CLI exit 2). Data problems are findings, and the finding codes in `src/validation/types.ts` are a closed list. Each code has its severity in `FINDING_SEVERITY` and is documented in `docs/contribution-guidelines.md`.
 - **Tests:** `bun test`. Assert the code, the JSON pointer path and the severity, not just "some error". Tests never write to the real `schema/` or `data/`; use temp dirs and databases (`tests/helpers/dataset.ts`).
 
