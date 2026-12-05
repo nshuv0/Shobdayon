@@ -1,0 +1,28 @@
+---
+import { getUserByUsername } from "../../../../src/auth/users";
+import T from "../../components/T.astro";
+import Base from "../../layouts/Base.astro";
+import { db } from "../../lib/db";
+import { bnNumber, label, ROLE_NAMES } from "../../lib/labels";
+
+const person = getUserByUsername(db(), decodeURIComponent(Astro.params["username"] ?? ""));
+if (person === null || person.status === "blocked") return Astro.rewrite("/404/");
+const joined = new Date(person.createdAt);
+const joinedBn = `${bnNumber(joined.getUTCDate())}/${bnNumber(joined.getUTCMonth() + 1)}/${bnNumber(joined.getUTCFullYear())}`;
+const joinedEn = joined.toLocaleDateString("en-GB", {
+    day: "numeric",
+    month: "long",
+    year: "numeric",
+    timeZone: "UTC",
+});
+---
+<Base title={`${person.username}: শব্দায়ন`}>
+    <h1 class="title">{person.username}</h1>
+    <dl class="facts">
+        <dt><T bn="ভূমিকা" en="Role" /></dt>
+        <dd><T {...label(ROLE_NAMES, person.role)} /></dd>
+        <dt><T bn="যোগ দিয়েছেন" en="Joined" /></dt>
+        <dd><T bn={joinedBn} en={joinedEn} /></dd>
+    </dl>
+    <p class="search-hint"><T bn="এই ব্যক্তির অবদানের তালিকা শিগগিরই এখানে দেখা যাবে।" en="This person's contributions will be listed here soon." /></p>
+</Base>

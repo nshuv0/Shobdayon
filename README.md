@@ -23,7 +23,11 @@ download, because they are far too large for git.
   download. Astro in `web/`, rendered by a Bun server on each request; Bangla interface with an
   English switch.
 - **SQLite:** the database (`data/shobdayon.db`) is the master copy of the words.
-- **Next:** accounts, contributions and moderation.
+- **Accounts (backend phase 1):** registration with email verification, sign-in, password reset,
+  five roles (contributor, trusted contributor, maintainer, admin, super admin) and an admin portal
+  with user management and an audit log.
+- **Next:** the word editor, review queue and word history (phase 2), then site settings,
+  vocabularies and design in the admin portal (phase 3).
 
 ## Getting the data
 
@@ -47,6 +51,20 @@ bun run shobdayon export # refresh the download files the site serves
 
 Set `SHOBDAYON_DATA=<dir>` or `SHOBDAYON_DB=<file>` to use another data directory or database.
 
+## Accounts
+
+Anyone can register on the site. Create the first super admin from the command line (it asks for
+the password; `SHOBDAYON_PASSWORD` can supply it in scripts):
+
+```sh
+bun run shobdayon user create <username> <email> --role superadmin
+bun run shobdayon user role <username> <role>   # emergency role change
+```
+
+Email (verification and password reset) is sent over SMTP when `SMTP_URL` is set, for example
+`smtps://user:password@smtp.example.org:465`, from `MAIL_FROM`. Without it, emails are printed to the
+server log, which is how development works.
+
 ## Deploying with Docker
 
 `compose.yaml` runs the site behind [Caddy](https://caddyserver.com/), which gets HTTPS
@@ -58,11 +76,15 @@ mkdir -p sources && sudo chown -R 1000:1000 data sources   # the container runs 
 # Put the database in place: copy data/shobdayon.db over, or load a download:
 docker compose run --rm web bun run shobdayon load data/shobdayon-entries.jsonl
 docker compose run --rm web bun run shobdayon export      # the files /download/ serves
-SHOBDAYON_DOMAIN=dict.example.org docker compose up -d --build
+# Settings, kept out of git: SHOBDAYON_DOMAIN, SMTP_URL, MAIL_FROM
+printf 'SHOBDAYON_DOMAIN=dict.example.org\nSMTP_URL=smtps://user:pass@smtp.example.org:465\nMAIL_FROM=Shobdayon <no-reply@dict.example.org>\n' > .env
+docker compose up -d --build
+docker compose run --rm web bun run shobdayon user create <you> <your-email> --role superadmin
 ```
 
 Everything the site keeps lives in `./data` on the host (database, exports, source registry,
-media), so rebuilding or updating the image never touches it. Every `shobdayon` command runs the
+media), so rebuilding or updating the image never touches it. The domain is built into the image,
+so changing it needs `docker compose up -d --build`. Every `shobdayon` command runs the
 same way, for example `docker compose run --rm web bun run shobdayon validate`. After an import,
 run `export` again to refresh the downloads. To update the code: `git pull`, then
 `docker compose up -d --build`.

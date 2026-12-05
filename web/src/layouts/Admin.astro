@@ -1,0 +1,30 @@
+---
+import T from "../components/T.astro";
+import Base from "./Base.astro";
+
+type Props = { title: string; section: "dashboard" | "users" | "audit" };
+const { title, section } = Astro.props;
+// Site text, vocabularies, sources and design join this list in phase 3.
+const sections = [
+    { key: "dashboard", href: "/admin/", bn: "ড্যাশবোর্ড", en: "Dashboard" },
+    { key: "users", href: "/admin/users/", bn: "ব্যবহারকারী", en: "Users" },
+    { key: "audit", href: "/admin/audit/", bn: "কার্যলগ", en: "Audit log" },
+] as const;
+---
+<Base title={`${title}: অ্যাডমিন: শব্দায়ন`} wide>
+    <div class="admin">
+        <nav class="admin-nav" aria-label="Admin">
+            <p class="admin-nav-title"><T bn="অ্যাডমিন" en="Admin" /></p>
+            <ul>
+                {sections.map((s) => (
+                    <li>
+                        <a href={s.href} aria-current={s.key === section ? "page" : undefined}><T bn={s.bn} en={s.en} /></a>
+                    </li>
+                ))}
+            </ul>
+        </nav>
+        <div class="admin-main">
+            <slot />
+        </div>
+    </div>
+</Base>

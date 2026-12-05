@@ -1,0 +1,77 @@
+---
+import { AUDIT_ACTIONS, listAudit } from "../../../../src/auth/audit";
+import { getUserByUsername } from "../../../../src/auth/users";
+import T from "../../components/T.astro";
+import Admin from "../../layouts/Admin.astro";
+import { requireUser } from "../../lib/auth";
+import { db } from "../../lib/db";
+import { AUDIT_NAMES, bnNumber, label, shortTime } from "../../lib/labels";
+
+const user = requireUser(Astro, "admin.portal");
+if (user instanceof Response) return user;
+
+const PAGE = 100;
+const params = Astro.url.searchParams;
+const action = params.get("action") ?? "";
+const who = params.get("user") ?? "";
+const page = Math.max(1, Number.parseInt(params.get("page") ?? "1", 10) || 1);
+const opts: Parameters<typeof listAudit>[1] = { limit: PAGE, offset: (page - 1) * PAGE };
+if ((AUDIT_ACTIONS as readonly string[]).includes(action)) opts.action = action;
+const whoUser = who === "" ? null : getUserByUsername(db(), who);
+if (whoUser !== null) opts.userId = whoUser.id;
+const { entries, total } =
+    who !== "" && whoUser === null ? { entries: [], total: 0 } : listAudit(db(), opts);
+const pageUrl = (p: number) => {
+    const u = new URLSearchParams(params);
+    u.set("page", String(p));
+    return `?${u}`;
+};
+---
+<Admin title="কার্যলগ" section="audit">
+    <h1 class="title"><T bn="কার্যলগ" en="Audit log" /></h1>
+    <form class="filters" method="get">
+        <div class="field">
+            <label for="action"><T bn="কাজ" en="Action" /></label>
+            <select class="select" id="action" name="action">
+                <option value="">–</option>
+                {AUDIT_ACTIONS.map((a) => <option value={a} selected={a === action}>{`${label(AUDIT_NAMES, a).bn} / ${label(AUDIT_NAMES, a).en}`}</option>)}
+            </select>
+        </div>
+        <div class="field">
+            <label for="user"><T bn="ব্যবহারকারী" en="User" /></label>
+            <input class="input" id="user" name="user" value={who} />
+        </div>
+        <button class="btn btn-quiet" type="submit"><T bn="খুঁজুন" en="Filter" /></button>
+    </form>
+    <p class="search-hint"><T bn={`মোট ${bnNumber(total)}`} en={`${total} total`} /></p>
+    <div class="table-wrap">
+        <table class="table">
+            <thead>
+                <tr>
+                    <th><T bn="সময়" en="Time" /></th>
+                    <th><T bn="কাজ" en="Action" /></th>
+                    <th><T bn="কে" en="By" /></th>
+                    <th><T bn="কার" en="On" /></th>
+                    <th>IP</th>
+                    <th><T bn="বিবরণ" en="Details" /></th>
+                </tr>
+            </thead>
+            <tbody>
+                {entries.map((e) => (
+                    <tr>
+                        <td>{shortTime(e.at)}</td>
+                        <td><T {...label(AUDIT_NAMES, e.action)} /></td>
+                        <td>{e.actorName ?? (e.details?.["via"] === "cli" ? "CLI" : "–")}</td>
+                        <td>{e.targetUserId === null ? "–" : <a href={`/admin/users/${e.targetUserId}/`}>{e.targetName}</a>}</td>
+                        <td>{e.ip ?? "–"}</td>
+                        <td>{e.details === null ? "" : Object.entries(e.details).filter(([, v]) => v !== null).map(([k, v]) => `${k}: ${String(v)}`).join(", ")}</td>
+                    </tr>
+                ))}
+            </tbody>
+        </table>
+    </div>
+    <p class="pager">
+        {page > 1 && <a href={pageUrl(page - 1)}><T bn="আগের পাতা" en="Previous" /></a>}
+        {page * PAGE < total && <a href={pageUrl(page + 1)}><T bn="পরের পাতা" en="Next" /></a>}
+    </p>
+</Admin>

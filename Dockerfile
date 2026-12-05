@@ -8,6 +8,8 @@ RUN bun install --frozen-lockfile
 COPY web/package.json web/bun.lock web/
 RUN cd web && bun install --frozen-lockfile
 COPY . .
+# The site's domain is part of the build (Astro trusts forwarded headers only for it).
+ARG SHOBDAYON_DOMAIN
 RUN bun run web:build
 
 FROM oven/bun:1.3.14-slim

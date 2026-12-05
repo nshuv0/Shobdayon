@@ -1,4 +1,5 @@
-# Production: Caddy (HTTPS) in front of the Bun server.
+# Production: Caddy (HTTPS) in front of the Bun server. Settings come from the environment or a
+# .env file next to this one: SHOBDAYON_DOMAIN, SMTP_URL, MAIL_FROM.
 #   SHOBDAYON_DOMAIN=dict.example.org docker compose up -d --build
 # Data lives in ./data on the host (database, exports, source registry, media), so it survives
 # rebuilds. Run the command line tool in the same image, for example:

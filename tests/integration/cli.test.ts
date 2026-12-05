@@ -343,3 +343,72 @@ describe("export and load", () => {
         expect((await run(["load", join(dir, "none.jsonl"), "--data", dir])).code).toBe(2);
     });
 });
+
+describe("user", () => {
+    async function withPassword<T>(fn: () => Promise<T>): Promise<T> {
+        process.env["SHOBDAYON_PASSWORD"] = "correct horse battery";
+        try {
+            return await fn();
+        } finally {
+            delete process.env["SHOBDAYON_PASSWORD"];
+        }
+    }
+
+    test("create makes a verified account with the role; role changes it", async () => {
+        const dir = await makeDataset();
+        const created = await withPassword(() =>
+            run([
+                "user",
+                "create",
+                "root",
+                "root@example.org",
+                "--role",
+                "superadmin",
+                "--data",
+                dir,
+            ]),
+        );
+        expect(created.code).toBe(0);
+        expect(created.out).toContain("Created root (superadmin)");
+        await withPassword(() => run(["user", "create", "helper", "h@example.org", "--data", dir]));
+        expect((await run(["user", "role", "helper", "maintainer", "--data", dir])).code).toBe(0);
+        const db = openDatabase(dbPath(dir));
+        const rows = db
+            .query<{ username: string; role: string; verified: number }, []>(
+                "SELECT username, role, email_verified_at IS NOT NULL AS verified FROM users ORDER BY id",
+            )
+            .all();
+        db.close();
+        expect(rows).toEqual([
+            { username: "root", role: "superadmin", verified: 1 },
+            { username: "helper", role: "maintainer", verified: 1 },
+        ]);
+    });
+
+    test("refusals: the last super admin, a taken name, an unknown user or role", async () => {
+        const dir = await makeDataset();
+        await withPassword(() =>
+            run([
+                "user",
+                "create",
+                "root",
+                "root@example.org",
+                "--role",
+                "superadmin",
+                "--data",
+                dir,
+            ]),
+        );
+        const last = await run(["user", "role", "root", "admin", "--data", dir]);
+        expect(last.code).toBe(1);
+        expect(last.err).toContain("last-superadmin");
+        const taken = await withPassword(() =>
+            run(["user", "create", "ROOT", "other@example.org", "--data", dir]),
+        );
+        expect(taken.code).toBe(1);
+        expect(taken.err).toContain("username.taken");
+        expect((await run(["user", "role", "ghost", "admin", "--data", dir])).code).toBe(1);
+        expect((await run(["user", "role", "root", "king", "--data", dir])).code).toBe(2);
+        expect((await run(["user", "frobnicate", "--data", dir])).code).toBe(2);
+    });
+});

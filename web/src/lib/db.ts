@@ -23,6 +23,18 @@ const collator = new Intl.Collator("bn");
 let connection: Database | undefined;
 let letterCache: { at: number; letters: LetterCount[] } | undefined;
 
+/**
+ * The connection, opened on first use and kept for the life of the server. It writes (accounts,
+ * sessions) and applies pending migrations; the busy timeout lets the CLI write at the same time.
+ */
+export function db(): Database {
+    if (connection === undefined) {
+        connection = openDatabase(DB_PATH);
+        connection.run("PRAGMA busy_timeout = 5000");
+    }
+    return connection;
+}
+
 export function getEntry(id: string): LexicalEntry | null {
     return readEntry(db(), id);
 }
@@ -147,12 +159,6 @@ export function searchEnglish(query: string): SearchRow[] {
 }
 
 // Private helpers
-
-/** The read-only connection, opened on first use and kept for the life of the server. */
-function db(): Database {
-    connection ??= openDatabase(DB_PATH, { readonly: true });
-    return connection;
-}
 
 /** Short meanings (first sense) of the given entries. */
 function meanings(ids: readonly string[]): Map<string, string> {

@@ -12,3 +12,4 @@ data/audio
 data/images
 sources
 *.log
+.env

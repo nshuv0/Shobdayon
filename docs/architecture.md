@@ -64,6 +64,29 @@ mode, run with Bun because of `bun:sqlite`). `src/lib/db.ts` holds the queries.
 - Downloads `/download/shobdayon-entries.jsonl` and `/download/sources.json` stream the files the
   last `shobdayon export` wrote to `data/exports/`.
 
+## Accounts and roles
+
+Accounts live in the same database (`users`, `sessions`, `email_tokens`, `audit_log`; migration 2)
+and every rule lives in `src/auth/`, which the website and the CLI share.
+
+- **Roles,** lowest first: contributor, trusted contributor, maintainer, admin, super admin.
+  `permissions.ts` maps each permission to the lowest role that has it. Admins manage people up to
+  maintainer and grant roles up to maintainer; only a super admin manages admins. Nobody manages
+  their own account, and the last active super admin cannot be demoted or disabled.
+- **Statuses:** active, suspended until a date (it ends by itself), blocked. Suspending or blocking
+  signs the person out everywhere.
+- **Passwords** are hashed with argon2id (`Bun.password`); 10 to 200 characters, not the username
+  or email.
+- **Sessions:** a random token in an `HttpOnly`, `SameSite=Lax` cookie (`Secure` over HTTPS); the
+  database keeps only its SHA-256. Thirty days, extended on use. Email links work the same way, once,
+  for 24 hours (verification) or 1 hour (reset).
+- **Abuse limits:** sign-in, reset and registration attempts are counted per IP and per account in
+  memory; form posts from other sites are refused by Astro's origin check.
+- **Audit log:** registrations, verifications, sign-ins (and failures), sign-outs, password changes
+  and resets, role and status changes, each with who, whom, when, IP and details (a reason for admin
+  actions).
+- **Admin portal** (`/admin/`): dashboard, users (search, role, status) and the audit log.
+
 ## Imports
 
 ```text
@@ -125,11 +148,16 @@ every commit for a `Signed-off-by` line.
 
 ## Planned, not built
 
-- Registered users who submit words and corrections, moderators who approve, reject or comment, and
-  a public API, in the same Bun server and database.
-- Edit history and backups of the database.
+- Phase 2: the word editor, change requests checked by the validator, a review queue with comments,
+  every word version stored with author and reviewer, comparison and revert.
+- Phase 3: site text and settings, vocabularies and sources, and design settings in the admin portal.
+- A public API, and backups of the database.
 
 ## Deployment
+
+Behind Caddy the server sees `http://web:4321`; the site's domain (`SHOBDAYON_DOMAIN`, a build
+argument) is put in Astro's `security.allowedDomains`, so the forwarded host, protocol and client IP
+are trusted for it and nothing else.
 
 `compose.yaml` runs two containers: Caddy (ports 80 and 443, automatic HTTPS for
 `$SHOBDAYON_DOMAIN`) and the Bun server built from the `Dockerfile`. The image holds only code;

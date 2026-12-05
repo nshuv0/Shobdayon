@@ -21,6 +21,11 @@ All notable changes to this project are documented here. The format follows
 
 ### Added
 
+- Accounts (backend phase 1): registration with email verification, sign-in and sign-out, password
+  reset and change, public profiles (`/u/<username>/`), five roles with server-side permission rules,
+  suspend and block, an audit log, and an admin portal (dashboard, users, audit log).
+  `shobdayon user create` and `user role` for the first super admin and emergencies. Email over SMTP
+  (`SMTP_URL`, `MAIL_FROM`; new dependency `nodemailer`), printed to the log when not configured.
 - `shobdayon export` (writes `shobdayon-entries.jsonl` and `sources.json` to `data/exports/`) and
   `shobdayon load <file.jsonl>` (fills an empty database from a download).
 - A 404 page; the word page shows each pronunciation once.

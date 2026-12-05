@@ -195,4 +195,52 @@ CREATE TABLE import_items (
     PRIMARY KEY (source, item_key)
 ) STRICT, WITHOUT ROWID;
 `,
+    // 2: accounts. Roles, statuses and audit actions are checked in src/auth/; times are ISO strings.
+    `
+CREATE TABLE users (
+    id                INTEGER PRIMARY KEY,
+    username          TEXT NOT NULL,
+    username_key      TEXT NOT NULL UNIQUE,
+    email             TEXT NOT NULL,
+    email_key         TEXT NOT NULL UNIQUE,
+    password_hash     TEXT NOT NULL,
+    role              TEXT NOT NULL CHECK (role IN ('contributor', 'trusted', 'maintainer', 'admin', 'superadmin')),
+    status            TEXT NOT NULL CHECK (status IN ('active', 'suspended', 'blocked')),
+    suspended_until   TEXT,
+    email_verified_at TEXT,
+    created_at        TEXT NOT NULL,
+    last_login_at     TEXT,
+    CHECK ((status = 'suspended') = (suspended_until IS NOT NULL))
+) STRICT;
+
+-- Only the SHA-256 of a session or email token is stored, never the token itself.
+CREATE TABLE sessions (
+    id_hash      TEXT PRIMARY KEY,
+    user_id      INTEGER NOT NULL REFERENCES users (id) ON DELETE CASCADE,
+    created_at   TEXT NOT NULL,
+    last_seen_at TEXT NOT NULL,
+    expires_at   TEXT NOT NULL
+) STRICT;
+CREATE INDEX sessions_user ON sessions (user_id);
+
+CREATE TABLE email_tokens (
+    token_hash TEXT PRIMARY KEY,
+    user_id    INTEGER NOT NULL REFERENCES users (id) ON DELETE CASCADE,
+    purpose    TEXT NOT NULL CHECK (purpose IN ('verify', 'reset')),
+    expires_at TEXT NOT NULL,
+    used_at    TEXT
+) STRICT;
+
+CREATE TABLE audit_log (
+    id             INTEGER PRIMARY KEY,
+    at             TEXT NOT NULL,
+    actor_id       INTEGER REFERENCES users (id),
+    action         TEXT NOT NULL,
+    target_user_id INTEGER REFERENCES users (id),
+    ip             TEXT,
+    details        TEXT CHECK (details IS NULL OR json_valid(details))
+) STRICT;
+CREATE INDEX audit_log_at ON audit_log (at);
+CREATE INDEX audit_log_target ON audit_log (target_user_id);
+`,
 ];

@@ -90,6 +90,34 @@ export const LABELS: Readonly<Record<string, Bilingual>> = {
     "dhakaiya-kutti": { bn: "ঢাকাইয়া কুট্টি", en: "Old Dhaka (Kutti)" },
 };
 
+export const ROLE_NAMES: Readonly<Record<string, Bilingual>> = {
+    contributor: { bn: "অবদানকারী", en: "Contributor" },
+    trusted: { bn: "আস্থাভাজন অবদানকারী", en: "Trusted contributor" },
+    maintainer: { bn: "রক্ষণাবেক্ষণকারী", en: "Maintainer" },
+    admin: { bn: "অ্যাডমিন", en: "Admin" },
+    superadmin: { bn: "সুপার অ্যাডমিন", en: "Super admin" },
+};
+
+export const STATUS_NAMES: Readonly<Record<string, Bilingual>> = {
+    active: { bn: "সক্রিয়", en: "Active" },
+    suspended: { bn: "স্থগিত", en: "Suspended" },
+    blocked: { bn: "বন্ধ", en: "Blocked" },
+};
+
+export const AUDIT_NAMES: Readonly<Record<string, Bilingual>> = {
+    "user.register": { bn: "নিবন্ধন", en: "Registered" },
+    "user.verify": { bn: "ইমেইল যাচাই", en: "Verified email" },
+    "user.login": { bn: "প্রবেশ", en: "Signed in" },
+    "user.login_failed": { bn: "ব্যর্থ প্রবেশ", en: "Failed sign-in" },
+    "user.logout": { bn: "প্রস্থান", en: "Signed out" },
+    "user.password_change": { bn: "পাসওয়ার্ড পরিবর্তন", en: "Changed password" },
+    "user.password_reset": { bn: "পাসওয়ার্ড রিসেট", en: "Reset password" },
+    "user.role_change": { bn: "ভূমিকা পরিবর্তন", en: "Role changed" },
+    "user.suspend": { bn: "স্থগিত", en: "Suspended" },
+    "user.block": { bn: "বন্ধ", en: "Blocked" },
+    "user.unblock": { bn: "সক্রিয় করা", en: "Reactivated" },
+};
+
 /** Short display names for sources. */
 export const SOURCE_NAMES: Readonly<Record<string, Bilingual>> = {
     shobdayon: { bn: "শব্দায়ন", en: "Shobdayon" },
@@ -103,6 +131,11 @@ export function label(table: Readonly<Record<string, Bilingual>>, code: string):
 }
 
 const DIGITS = "০১২৩৪৫৬৭৮৯";
+
+/** An ISO time as `2026-12-05 10:28 UTC`. */
+export function shortTime(iso: string | null): string {
+    return iso === null ? "–" : `${iso.slice(0, 10)} ${iso.slice(11, 16)} UTC`;
+}
 
 /** Bengali numerals: 12 → ১২. */
 export function bnNumber(n: number): string {

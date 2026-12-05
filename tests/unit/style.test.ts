@@ -7,7 +7,7 @@ const ROOT = join(import.meta.dir, "..", "..");
 const FORBIDDEN = /[\u200B-\u200D\uFEFF\u09DC\u09DD\u09DF]/u;
 
 function sourceFiles(): string[] {
-    return [...new Bun.Glob("{src,tests}/**/*.ts").scanSync({ cwd: ROOT })].sort();
+    return [...new Bun.Glob("{src,tests,web/src}/**/*.{ts,astro}").scanSync({ cwd: ROOT })].sort();
 }
 
 describe("source style", () => {

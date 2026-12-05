@@ -1,0 +1,67 @@
+---
+import { startRegistration } from "../../../src/auth/flows";
+import T from "../components/T.astro";
+import Base from "../layouts/Base.astro";
+import { baseUrl, clientIp, field, getMailer, registerLimiter } from "../lib/auth";
+import { db } from "../lib/db";
+import { message } from "../lib/messages";
+
+if (Astro.locals.user !== null) return Astro.redirect("/account/");
+
+let errors: string[] = [];
+let username = "";
+let email = "";
+if (Astro.request.method === "POST") {
+    const form = await Astro.request.formData();
+    username = field(form, "username");
+    email = field(form, "email");
+    const password = field(form, "password");
+    const ip = clientIp(Astro);
+    if (password !== field(form, "password2")) errors = ["password.mismatch"];
+    else if (!registerLimiter.hit(`register:ip:${ip ?? "?"}`)) errors = ["rate"];
+    else {
+        const r = await startRegistration(
+            db(),
+            getMailer(),
+            { username, email, password },
+            baseUrl(Astro),
+            ip,
+        );
+        if (r.ok) return Astro.redirect("/login/?registered=1");
+        errors = r.errors;
+    }
+}
+---
+<Base title="নিবন্ধন: শব্দায়ন">
+    <div class="form-page">
+        <h1 class="title"><T bn="অ্যাকাউন্ট খুলুন" en="Create an account" /></h1>
+        <p class="search-hint">
+            <T bn="শব্দ যোগ বা সংশোধন করতে অ্যাকাউন্ট লাগে। আপনার ব্যবহারকারী নাম সবাই দেখবে; ইমেইল কেউ দেখবে না।" en="You need an account to add or correct words. Everyone sees your username; nobody sees your email." />
+        </p>
+        {errors.length > 0 && (
+            <ul class="errors" role="alert">{errors.map((c) => <li><T {...message(c)} /></li>)}</ul>
+        )}
+        <form class="form" method="post">
+            <div class="field">
+                <label for="username"><T bn="ব্যবহারকারী নাম" en="Username" /></label>
+                <input class="input" id="username" name="username" required minlength="3" maxlength="30" autocomplete="username" value={username} />
+                <p class="hint"><T bn="বাংলা বা ইংরেজি অক্ষর, সংখ্যা, _ বা -" en="Bangla or Latin letters, digits, _ or -" /></p>
+            </div>
+            <div class="field">
+                <label for="email"><T bn="ইমেইল" en="Email" /></label>
+                <input class="input" id="email" name="email" type="email" required autocomplete="email" value={email} />
+            </div>
+            <div class="field">
+                <label for="password"><T bn="পাসওয়ার্ড" en="Password" /></label>
+                <input class="input" id="password" name="password" type="password" required minlength="10" maxlength="200" autocomplete="new-password" />
+                <p class="hint"><T bn="অন্তত ১০ অক্ষর" en="At least 10 characters" /></p>
+            </div>
+            <div class="field">
+                <label for="password2"><T bn="আবার পাসওয়ার্ড" en="Repeat password" /></label>
+                <input class="input" id="password2" name="password2" type="password" required autocomplete="new-password" />
+            </div>
+            <button class="btn" type="submit"><T bn="অ্যাকাউন্ট খুলুন" en="Create account" /></button>
+        </form>
+        <p class="form-links"><a href="/login/"><T bn="আগে থেকে অ্যাকাউন্ট আছে? প্রবেশ করুন" en="Already have an account? Sign in" /></a></p>
+    </div>
+</Base>

@@ -1,0 +1,129 @@
+---
+import { listAudit } from "../../../../../src/auth/audit";
+import { canManageUser, isRole, ROLES } from "../../../../../src/auth/permissions";
+import { changeRole, getUser, setStatus } from "../../../../../src/auth/users";
+import T from "../../../components/T.astro";
+import Admin from "../../../layouts/Admin.astro";
+import { clientIp, field, requireUser } from "../../../lib/auth";
+import { db } from "../../../lib/db";
+import { AUDIT_NAMES, label, ROLE_NAMES, STATUS_NAMES, shortTime } from "../../../lib/labels";
+import { message } from "../../../lib/messages";
+
+const actor = requireUser(Astro, "admin.portal");
+if (actor instanceof Response) return actor;
+const id = Number.parseInt(Astro.params["id"] ?? "", 10);
+let target = Number.isNaN(id) ? null : getUser(db(), id);
+if (target === null) return Astro.rewrite("/404/");
+
+let error: string | null = null;
+let done = false;
+if (Astro.request.method === "POST") {
+    const form = await Astro.request.formData();
+    const reason = field(form, "reason").trim();
+    const ip = clientIp(Astro);
+    if (reason === "") error = "reason.missing";
+    else if (field(form, "action") === "role") {
+        const role = field(form, "role");
+        error = isRole(role) ? changeRole(db(), actor, target.id, role, reason, ip) : "role";
+    } else {
+        const status = field(form, "status");
+        if (status === "suspended") {
+            const until = new Date(`${field(form, "until")}T00:00:00Z`);
+            error =
+                Number.isNaN(until.getTime()) || until <= new Date()
+                    ? "until.invalid"
+                    : setStatus(db(), actor, target.id, { status: "suspended", until }, reason, ip);
+        } else if (status === "active" || status === "blocked") {
+            error = setStatus(db(), actor, target.id, { status }, reason, ip);
+        }
+    }
+    if (error === null) {
+        done = true;
+        target = getUser(db(), target.id) ?? target;
+    }
+}
+const t = target;
+const manageable = canManageUser(actor, t);
+const grantable = ROLES.filter((r) => canManageUser(actor, t, r) === null);
+const history = listAudit(db(), { userId: t.id, limit: 30, offset: 0 }).entries;
+const tomorrow = new Date(Date.now() + 86_400_000).toISOString().slice(0, 10);
+---
+<Admin title={t.username} section="users">
+    <p class="search-hint"><a href="/admin/users/"><T bn="সব ব্যবহারকারী" en="All users" /></a></p>
+    <h1 class="title">{t.username}</h1>
+    <dl class="facts">
+        <dt><T bn="ইমেইল" en="Email" /></dt>
+        <dd>{t.email} {t.emailVerifiedAt === null ? <span class="badge-draft"><T bn="যাচাই হয়নি" en="Not verified" /></span> : null}</dd>
+        <dt><T bn="ভূমিকা" en="Role" /></dt>
+        <dd><T {...label(ROLE_NAMES, t.role)} /></dd>
+        <dt><T bn="অবস্থা" en="Status" /></dt>
+        <dd><T {...label(STATUS_NAMES, t.status)} />{t.suspendedUntil !== null && ` (${shortTime(t.suspendedUntil)})`}</dd>
+        <dt><T bn="যোগদান" en="Joined" /></dt>
+        <dd>{shortTime(t.createdAt)}</dd>
+        <dt><T bn="শেষ প্রবেশ" en="Last sign-in" /></dt>
+        <dd>{shortTime(t.lastLoginAt)}</dd>
+        <dt><T bn="প্রোফাইল" en="Profile" /></dt>
+        <dd><a href={`/u/${encodeURIComponent(t.username)}/`}>/u/{t.username}/</a></dd>
+    </dl>
+
+    {done && <p class="notice"><T bn="পরিবর্তন সংরক্ষিত ও কার্যলগে লেখা হয়েছে।" en="Saved, and written to the audit log." /></p>}
+    {error !== null && <ul class="errors" role="alert"><li><T {...message(error)} /></li></ul>}
+
+    {manageable === null ? (
+        <div class="admin-forms">
+            <form class="form" method="post">
+                <h2 class="pos-heading"><T bn="ভূমিকা বদলান" en="Change role" /></h2>
+                <input type="hidden" name="action" value="role" />
+                <div class="field">
+                    <label for="role"><T bn="নতুন ভূমিকা" en="New role" /></label>
+                    <select class="select" id="role" name="role">
+                        {grantable.map((r) => (
+                            <option value={r} selected={r === t.role}>{`${label(ROLE_NAMES, r).bn} / ${label(ROLE_NAMES, r).en}`}</option>
+                        ))}
+                    </select>
+                </div>
+                <div class="field">
+                    <label for="role-reason"><T bn="কারণ" en="Reason" /></label>
+                    <input class="input" id="role-reason" name="reason" required maxlength="500" />
+                </div>
+                <button class="btn" type="submit"><T bn="ভূমিকা বদলান" en="Change role" /></button>
+            </form>
+            <form class="form" method="post">
+                <h2 class="pos-heading"><T bn="অবস্থা বদলান" en="Change status" /></h2>
+                <input type="hidden" name="action" value="status" />
+                <div class="field">
+                    <span class="label"><T bn="নতুন অবস্থা" en="New status" /></span>
+                    <label><input type="radio" name="status" value="active" checked={t.status !== "active"} /> <T {...label(STATUS_NAMES, "active")} /></label>
+                    <label><input type="radio" name="status" value="suspended" checked={t.status === "active"} /> <T bn="এই তারিখ পর্যন্ত স্থগিত:" en="Suspended until:" /></label>
+                    <input class="input" type="date" name="until" min={tomorrow} value={tomorrow} aria-label="Suspended until / স্থগিতের শেষ তারিখ" />
+                    <label><input type="radio" name="status" value="blocked" /> <T {...label(STATUS_NAMES, "blocked")} /></label>
+                </div>
+                <div class="field">
+                    <label for="status-reason"><T bn="কারণ" en="Reason" /></label>
+                    <input class="input" id="status-reason" name="reason" required maxlength="500" />
+                </div>
+                <p class="hint"><T bn="স্থগিত বা বন্ধ করলে সব ডিভাইস থেকে বের করে দেওয়া হয়।" en="Suspending or blocking signs the person out everywhere." /></p>
+                <button class="btn" type="submit"><T bn="অবস্থা বদলান" en="Change status" /></button>
+            </form>
+        </div>
+    ) : (
+        <p class="notice"><T {...message(manageable)} /></p>
+    )}
+
+    <h2 class="pos-heading"><T bn="এই ব্যক্তির কার্যলগ" en="Activity" /></h2>
+    <div class="table-wrap">
+        <table class="table">
+            <thead><tr><th><T bn="সময়" en="Time" /></th><th><T bn="কাজ" en="Action" /></th><th><T bn="কে" en="By" /></th><th><T bn="বিবরণ" en="Details" /></th></tr></thead>
+            <tbody>
+                {history.map((e) => (
+                    <tr>
+                        <td>{shortTime(e.at)}</td>
+                        <td><T {...label(AUDIT_NAMES, e.action)} /></td>
+                        <td>{e.actorName ?? (e.details?.["via"] === "cli" ? "CLI" : "–")}</td>
+                        <td>{e.details === null ? "" : Object.entries(e.details).filter(([, v]) => v !== null).map(([k, v]) => `${k}: ${String(v)}`).join(", ")}</td>
+                    </tr>
+                ))}
+            </tbody>
+        </table>
+    </div>
+</Admin>

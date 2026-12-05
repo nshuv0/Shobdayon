@@ -1,0 +1,57 @@
+---
+import { login } from "../../../src/auth/flows";
+import T from "../components/T.astro";
+import Base from "../layouts/Base.astro";
+import { clientIp, field, limiter, safeNext, setSessionCookie } from "../lib/auth";
+import { db } from "../lib/db";
+import { message } from "../lib/messages";
+
+const next = safeNext(Astro.url.searchParams.get("next"));
+if (Astro.locals.user !== null) return Astro.redirect(next);
+
+let error: string | null = null;
+let loginName = "";
+if (Astro.request.method === "POST") {
+    const form = await Astro.request.formData();
+    loginName = field(form, "login");
+    const r = await login(db(), loginName, field(form, "password"), clientIp(Astro), limiter);
+    if (r.ok) {
+        setSessionCookie(Astro, r.token);
+        return Astro.redirect(next);
+    }
+    error = r.code;
+}
+const notice = Astro.url.searchParams.has("registered")
+    ? {
+          bn: "অ্যাকাউন্ট খোলা হয়েছে। ইমেইলে পাঠানো লিংকে গিয়ে ঠিকানাটি যাচাই করুন, তারপর প্রবেশ করুন।",
+          en: "Account created. Open the link we emailed you to verify your address, then sign in.",
+      }
+    : Astro.url.searchParams.has("reset")
+      ? {
+            bn: "পাসওয়ার্ড বদলানো হয়েছে। নতুন পাসওয়ার্ড দিয়ে প্রবেশ করুন।",
+            en: "Password changed. Sign in with the new one.",
+        }
+      : null;
+---
+<Base title="প্রবেশ: শব্দায়ন">
+    <div class="form-page">
+        <h1 class="title"><T bn="প্রবেশ করুন" en="Sign in" /></h1>
+        {notice !== null && <p class="notice"><T {...notice} /></p>}
+        {error !== null && <ul class="errors" role="alert"><li><T {...message(error)} /></li></ul>}
+        <form class="form" method="post">
+            <div class="field">
+                <label for="login"><T bn="ব্যবহারকারী নাম বা ইমেইল" en="Username or email" /></label>
+                <input class="input" id="login" name="login" required autocomplete="username" value={loginName} />
+            </div>
+            <div class="field">
+                <label for="password"><T bn="পাসওয়ার্ড" en="Password" /></label>
+                <input class="input" id="password" name="password" type="password" required autocomplete="current-password" />
+            </div>
+            <button class="btn" type="submit"><T bn="প্রবেশ করুন" en="Sign in" /></button>
+        </form>
+        <p class="form-links">
+            <a href="/forgot/"><T bn="পাসওয়ার্ড ভুলে গেছেন?" en="Forgot your password?" /></a>
+            <a href="/register/"><T bn="নতুন অ্যাকাউন্ট খুলুন" en="Create an account" /></a>
+        </p>
+    </div>
+</Base>

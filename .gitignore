@@ -13,3 +13,6 @@ data/exports/
 
 # Private planning notes, design drafts and scratch files (not published)
 .planning/
+
+# Local settings with secrets (SMTP password)
+.env

@@ -1,0 +1,60 @@
+---
+import { listAudit } from "../../../../src/auth/audit";
+import { ROLES, STATUSES } from "../../../../src/auth/permissions";
+import { userCounts } from "../../../../src/auth/users";
+import T from "../../components/T.astro";
+import Admin from "../../layouts/Admin.astro";
+import { requireUser } from "../../lib/auth";
+import { db } from "../../lib/db";
+import {
+    AUDIT_NAMES,
+    bnNumber,
+    label,
+    ROLE_NAMES,
+    STATUS_NAMES,
+    shortTime,
+} from "../../lib/labels";
+
+const user = requireUser(Astro, "admin.portal");
+if (user instanceof Response) return user;
+const { byRole, byStatus } = userCounts(db());
+const recent = listAudit(db(), { limit: 15, offset: 0 }).entries;
+---
+<Admin title="ড্যাশবোর্ড" section="dashboard">
+    <h1 class="title"><T bn="ড্যাশবোর্ড" en="Dashboard" /></h1>
+    <h2 class="pos-heading"><T bn="ভূমিকা অনুযায়ী ব্যবহারকারী" en="Users by role" /></h2>
+    <div class="stat-grid">
+        {ROLES.map((r) => (
+            <a class="stat" href={`/admin/users/?role=${r}`} style="text-decoration:none">
+                <span class="n"><T bn={bnNumber(byRole.get(r) ?? 0)} en={String(byRole.get(r) ?? 0)} /></span>
+                <span class="k"><T {...label(ROLE_NAMES, r)} /></span>
+            </a>
+        ))}
+    </div>
+    <h2 class="pos-heading"><T bn="অবস্থা অনুযায়ী" en="By status" /></h2>
+    <div class="stat-grid">
+        {STATUSES.map((s) => (
+            <a class="stat" href={`/admin/users/?status=${s}`} style="text-decoration:none">
+                <span class="n"><T bn={bnNumber(byStatus.get(s) ?? 0)} en={String(byStatus.get(s) ?? 0)} /></span>
+                <span class="k"><T {...label(STATUS_NAMES, s)} /></span>
+            </a>
+        ))}
+    </div>
+    <h2 class="pos-heading"><T bn="সাম্প্রতিক কার্যলগ" en="Recent activity" /></h2>
+    <div class="table-wrap">
+        <table class="table">
+            <thead><tr><th><T bn="সময়" en="Time" /></th><th><T bn="কাজ" en="Action" /></th><th><T bn="কে" en="By" /></th><th><T bn="কার" en="On" /></th></tr></thead>
+            <tbody>
+                {recent.map((e) => (
+                    <tr>
+                        <td>{shortTime(e.at)}</td>
+                        <td><T {...label(AUDIT_NAMES, e.action)} /></td>
+                        <td>{e.actorName ?? "–"}</td>
+                        <td>{e.targetUserId === null ? "–" : <a href={`/admin/users/${e.targetUserId}/`}>{e.targetName}</a>}</td>
+                    </tr>
+                ))}
+            </tbody>
+        </table>
+    </div>
+    <p class="pager"><a href="/admin/audit/"><T bn="পুরো কার্যলগ" en="Full audit log" /></a></p>
+</Admin>
