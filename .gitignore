@@ -12,6 +12,9 @@ data/shobdayon.db-*
 data/shobdayon.db.backup-*
 data/exports/
 
+# The testing environment's data (config/settings.Testing.json)
+data-testing/
+
 # Private planning notes, design drafts and scratch files (not published)
 .planning/
 

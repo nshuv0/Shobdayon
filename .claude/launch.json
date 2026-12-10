@@ -6,6 +6,12 @@
       "runtimeExecutable": "bun",
       "runtimeArgs": ["run", "web:start"],
       "port": 4321
+    },
+    {
+      "name": "web-preview-copy",
+      "runtimeExecutable": "env",
+      "runtimeArgs": ["SHOBDAYON_ENV=Preview", "PORT=4322", "bun", "run", "web:start"],
+      "port": 4322
     }
   ]
 }
