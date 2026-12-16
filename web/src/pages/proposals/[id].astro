@@ -1,6 +1,5 @@
 ---
 import { can } from "../../../../src/auth/permissions";
-import { compareEntries } from "../../../../src/edit/compare";
 import {
     addComment,
     approveProposal,
@@ -13,13 +12,14 @@ import {
     withdrawProposal,
 } from "../../../../src/edit/proposals";
 import Comparison from "../../components/Comparison.astro";
+import Time from "../../components/Time.astro";
 import Base from "../../layouts/Base.astro";
 import { field, requireUser } from "../../lib/auth";
 import { slugOf } from "../../lib/data";
 import { db, getEntry } from "../../lib/db";
 import { entryDeps } from "../../lib/edit";
-import { shortTime } from "../../lib/labels";
 import { num } from "../../lib/text";
+import { shortTime } from "../../lib/time";
 
 const user = requireUser(Astro);
 if (user instanceof Response) return user;
@@ -77,35 +77,26 @@ const editUrl =
 <Base title={`${t("proposal.title", { id: num(p.id) })}: ${t("site.name")}`}>
     <h1 class="title">{t("proposal.title", { id: num(p.id) })}: <span lang="bn">{p.entry.lemma}</span></h1>
     {notice !== null && <p class="notice" role="status">{t(notice)}</p>}
-    <dl class="facts">
-        <dt>{t("review.word")}</dt>
-        <dd lang="bn">{p.entryId === null ? t("review.newWord") : <a href={`/word/${slugOf(p.entryId)}/`}>{live?.lemma ?? p.entry.lemma}</a>}</dd>
-        <dt>{t("review.author")}</dt>
-        <dd>{p.authorName === null ? t("history.deletedUser") : <a href={`/u/${encodeURIComponent(p.authorName)}/`}>{p.authorName}</a>}</dd>
-        <dt>{t("editor.summary")}</dt>
-        <dd>{p.summary}</dd>
-        <dt>{t("proposal.status")}</dt>
-        <dd>{t(`proposal.statuses.${p.status}`)}</dd>
-        <dt>{t("review.created")}</dt>
-        <dd>{shortTime(p.createdAt)}</dd>
-        <dt>{t("review.warnings")}</dt>
-        <dd>{num(p.warnings)}</dd>
-        {p.reviewedAt !== null && (<>
-            <dt>{t("proposal.reviewed")}</dt>
-            <dd>{p.reviewerName ?? t("history.deletedUser")}, {shortTime(p.reviewedAt)}</dd>
-        </>)}
-        {p.reviewNote !== null && (<>
-            <dt>{t("review.note")}</dt>
-            <dd>{p.reviewNote}</dd>
-        </>)}
-    </dl>
+    <p class="meta-line">
+        {p.entryId === null
+            ? <span class="badge-draft">{t("review.newWord")}</span>
+            : <a lang="bn" href={`/word/${slugOf(p.entryId)}/`}>{live?.lemma ?? p.entry.lemma}</a>}
+        <span>{p.authorName === null ? t("history.deletedUser") : <a href={`/u/${encodeURIComponent(p.authorName)}/`}>{p.authorName}</a>}</span>
+        <Time iso={p.createdAt} />
+        <span class="status-chip" data-status={p.status}>{t(`proposal.statuses.${p.status}`)}</span>
+        {p.warnings > 0 && <span>{t("review.warnings")}: {num(p.warnings)}</span>}
+    </p>
+    <p class="proposal-summary">{p.summary}</p>
+    {p.reviewedAt !== null && (
+        <p class="search-hint">{t("proposal.reviewed")}: {p.reviewerName ?? t("history.deletedUser")}, <Time iso={p.reviewedAt} />{p.reviewNote !== null && <>: {p.reviewNote}</>}</p>
+    )}
 
     <h2 class="pos-heading">{t("proposal.changes")}</h2>
-    <Comparison changes={compareEntries(baseEntry, p.entry)} />
+    <Comparison before={baseEntry} after={p.entry} />
     {changed && live !== null && (<>
         <h2 class="pos-heading">{t("review.changedSince")}</h2>
         <p class="notice">{t("proposal.changedNote")}</p>
-        <Comparison changes={compareEntries(live, p.entry)} />
+        <Comparison before={live} after={p.entry} />
     </>)}
 
     {pending && (own || reviewer) && (
@@ -116,20 +107,21 @@ const editUrl =
     )}
 
     {pending && reviewer && (
-        <div class="review-forms">
-            <form class="form" method="post">
-                <input type="hidden" name="action" value="approve" />
-                <label class="field"><span class="label">{t("review.note")}</span><input class="input" name="note" maxlength="500" /></label>
-                <label class="check"><input type="checkbox" name="checked" value="1" /> {t("editor.checked")}</label>
-                {changed && <label class="check"><input type="checkbox" name="confirmChanged" value="1" /> {t("review.confirmChanged")}</label>}
-                <div><button class="btn" type="submit">{t("editor.approve")}</button></div>
-            </form>
-            <form class="form" method="post">
-                <input type="hidden" name="action" value="reject" />
-                <label class="field"><span class="label">{t("proposal.rejectNote")}</span><textarea class="textarea" name="note" rows="2" required maxlength="1000"></textarea></label>
-                <div><button class="btn btn-quiet" type="submit">{t("proposal.reject")}</button></div>
-            </form>
-        </div>
+        <form class="form decision" method="post">
+            {/* Enter on the checkbox must not approve: this disabled button is the form's default. */}
+            <button type="submit" disabled hidden></button>
+            <label class="field">
+                <span class="label">{t("proposal.decisionNote")}</span>
+                <textarea class="textarea" name="note" rows="3" maxlength="500"></textarea>
+                <span class="hint">{t("proposal.decisionHint")}</span>
+            </label>
+            <label class="check"><input type="checkbox" name="checked" value="1" /> {t("editor.checked")}</label>
+            {changed && <label class="check"><input type="checkbox" name="confirmChanged" value="1" /> {t("review.confirmChanged")}</label>}
+            <div class="form-actions">
+                <button class="btn" type="submit" name="action" value="approve">{t("editor.approve")}</button>
+                <button class="btn btn-quiet" type="submit" name="action" value="reject">{t("proposal.reject")}</button>
+            </div>
+        </form>
     )}
     {pending && own && (
         <form class="form" method="post">

@@ -1,0 +1,151 @@
+---
+import { readSources } from "../../../../../src/db/sources";
+import {
+    deleteSource,
+    LICENCES,
+    licenceChoice,
+    repositoryIds,
+    type SourceInput,
+    type SourceProblem,
+    saveSource,
+} from "../../../../../src/lists/sources";
+import Admin from "../../../layouts/Admin.astro";
+import { field, requireUser } from "../../../lib/auth";
+import { DATA_DIR, db } from "../../../lib/db";
+import { schemaValidators } from "../../../lib/edit";
+import { sourceName } from "../../../lib/names";
+
+const user = requireUser(Astro, "sources.manage");
+if (user instanceof Response) return user;
+const repository = repositoryIds(DATA_DIR);
+const EMPTY: SourceInput = {
+    id: "",
+    name: "",
+    publisher: "",
+    url: "",
+    licence: "reserved",
+    notes: "",
+};
+
+let problem: SourceProblem | null = null;
+/** What the form holds again after a refused save. */
+let typed: SourceInput | null = null;
+let adding = false;
+if (Astro.request.method === "POST") {
+    const form = await Astro.request.formData();
+    const action = field(form, "action");
+    const input: SourceInput = {
+        id: field(form, "id"),
+        name: field(form, "name"),
+        publisher: field(form, "publisher"),
+        url: field(form, "url"),
+        licence: field(form, "licence"),
+        notes: field(form, "notes"),
+    };
+    if (action === "delete") {
+        problem = deleteSource(db(), user, input.id, repository);
+    } else {
+        adding = action === "add";
+        problem = saveSource(db(), user, input, {
+            create: adding,
+            repository,
+            validators: schemaValidators(),
+        });
+        if (problem !== null) typed = input;
+    }
+    if (problem === null) return Astro.redirect("/admin/sources/?saved=1", 303);
+}
+const sources = readSources(db()).sort(
+    (a, b) => Number(repository.has(b.id)) - Number(repository.has(a.id)),
+);
+const editId = typed !== null && !adding ? typed.id : (Astro.url.searchParams.get("edit") ?? "");
+const editing = sources.find((s) => s.id === editId && !repository.has(s.id)) ?? null;
+const values: SourceInput =
+    typed ??
+    (editing === null
+        ? EMPTY
+        : {
+              id: editing.id,
+              name: editing.name,
+              publisher: editing.publisher ?? "",
+              url: editing.url ?? "",
+              licence: licenceChoice(editing) ?? "reserved",
+              notes: editing.notes ?? "",
+          });
+const licences = Object.keys(LICENCES);
+---
+<Admin title={t("admin.nav.sources")} section="sources">
+    <h1 class="title">{t("admin.nav.sources")}</h1>
+    <p class="search-hint">{t("admin.sources.intro")}</p>
+    {Astro.url.searchParams.has("saved") && <p class="notice" role="status">{t("admin.sources.saved")}</p>}
+    {problem !== null && <ul class="errors" role="alert"><li>{t(`admin.sources.problem.${problem}`)}</li></ul>}
+
+    <details class="action-card" open={editing !== null || adding}>
+        <summary>{editing === null ? t("admin.sources.add") : t("admin.sources.edit", { name: editing.name })}</summary>
+        <form class="form" method="post" action="/admin/sources/">
+            <input type="hidden" name="action" value={editing === null ? "add" : "edit"} />
+            <div class="ed-cols">
+                <label class="field">
+                    <span class="label">{t("admin.sources.name")}</span>
+                    <input class="input" name="name" value={values.name} required maxlength="200" />
+                </label>
+                <label class="field">
+                    <span class="label">{t("admin.sources.code")}</span>
+                    <input class="input" name="id" value={values.id} required maxlength="60" pattern="[a-z0-9][a-z0-9\-]*" readonly={editing !== null} lang="en" />
+                    <span class="hint">{t("admin.sources.codeHint")}</span>
+                </label>
+                <label class="field">
+                    <span class="label">{t("admin.sources.publisher")}</span>
+                    <input class="input" name="publisher" value={values.publisher} maxlength="200" />
+                </label>
+                <label class="field">
+                    <span class="label">{t("admin.sources.url")}</span>
+                    <input class="input" type="url" name="url" value={values.url} maxlength="500" lang="en" />
+                </label>
+            </div>
+            <label class="field">
+                <span class="label">{t("admin.sources.licence")}</span>
+                <select class="select" name="licence">
+                    {licences.map((l) => <option value={l} selected={l === values.licence}>{t(`admin.sources.licences.${l}`)}</option>)}
+                </select>
+                <span class="hint">{t("admin.sources.licenceHint")}</span>
+            </label>
+            <label class="field">
+                <span class="label">{t("admin.sources.notes")}</span>
+                <textarea class="textarea" name="notes" rows="2" maxlength="1000">{values.notes}</textarea>
+            </label>
+            <div class="form-actions">
+                <button class="btn" type="submit">{t("admin.sources.save")}</button>
+                {editing !== null && <a href="/admin/sources/">{t("admin.sources.cancel")}</a>}
+            </div>
+        </form>
+    </details>
+
+    <ul class="proposal-list">
+        {sources.map((s) => (
+            <li>
+                <p class="proposal-head">
+                    <span class="proposal-word">{s.url === null ? sourceName(s.id) : <a href={s.url} rel="external">{sourceName(s.id)}</a>}</span>
+                    <span class="status-chip">{t(s.redistribution === "allowed" ? "admin.sources.quotable" : "admin.sources.factsOnly")}</span>
+                    <span class="proposal-who">
+                        {repository.has(s.id) ? t("admin.sources.repository") : <a href={`?edit=${s.id}`}>{t("admin.sources.editLink")}</a>}
+                    </span>
+                </p>
+                <p class="proposal-note">
+                    <code>{s.id}</code>{s.publisher !== null && ` · ${s.publisher}`} · {s.license.name}
+                </p>
+                {!repository.has(s.id) && (
+                    <details class="ed-more">
+                        <summary>{t("admin.sources.delete")}</summary>
+                        <form class="form-actions" method="post" action="/admin/sources/">
+                            <input type="hidden" name="action" value="delete" />
+                            <input type="hidden" name="id" value={s.id} />
+                            <label class="check"><input type="checkbox" required /> {t("admin.sources.confirmDelete")}</label>
+                            <button class="btn btn-quiet" type="submit">{t("admin.sources.delete")}</button>
+                        </form>
+                    </details>
+                )}
+            </li>
+        ))}
+    </ul>
+</Admin>

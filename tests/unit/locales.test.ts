@@ -5,6 +5,9 @@ import { Glob } from "bun";
 import { AUDIT_ACTIONS } from "../../src/auth/audit";
 import { ROLES, STATUSES } from "../../src/auth/permissions";
 import { PROPOSAL_STATUSES, VERSION_KINDS } from "../../src/edit/types";
+import { LICENCES } from "../../src/lists/sources";
+import { TERM_KINDS } from "../../src/lists/terms";
+import { MEDIA_PROBLEMS } from "../../src/media/limits";
 import {
     EXAMPLE_ORIGINS,
     FORM_TYPES,
@@ -12,6 +15,7 @@ import {
     RELATION_TYPES,
     REVIEW_STATUSES,
 } from "../../src/schema/vocab";
+import { TEXT_GROUPS } from "../../src/text/areas";
 import { placeholders } from "../../src/text/i18n";
 import { FINDING_CODES } from "../../src/validation/types";
 
@@ -43,6 +47,7 @@ const MESSAGE_CODES = [
     "not-found",
     "until.invalid",
     "reason.missing",
+    "confirm",
 ];
 
 /** Field names shown by key: the comparison's (`src/edit/compare.ts`) and the editor's labels. */
@@ -57,7 +62,7 @@ const FIELDS = [
 /** Result codes of the editor (`src/edit/`), shown as `editor.result.<code>`. */
 const EDIT_RESULTS = [
     ...["limit", "decided", "unverified", "summary", "not-found", "stale", "forbidden"],
-    ...["changed", "invalid", "not-pending", "removed"],
+    ...["changed", "invalid", "not-pending", "removed", "declaration", "unquotable"],
 ];
 /** Keys passed to components or chosen in code rather than written in a `t()` call. */
 const INDIRECT_KEYS = [
@@ -81,6 +86,13 @@ const texts = Object.fromEntries(LANGS.map((l) => [l, flatten(readJson(l))])) as
 describe("locales/*.json", () => {
     test("both languages have the same keys", () => {
         expect([...texts.bn.keys()].sort()).toEqual([...texts.en.keys()].sort());
+    });
+
+    test("every section of the text is in one group of the admin portal and has a name", () => {
+        const areas = [...new Set([...texts.bn.keys()].map((k) => k.split(".")[0] ?? k))].sort();
+        const grouped: string[] = TEXT_GROUPS.flatMap((g) => [...g.areas]);
+        expect([...grouped].sort()).toEqual(areas);
+        for (const area of areas) expect(texts.bn.has(`admin.text.areas.${area}`), area).toBe(true);
     });
 
     test("no text is blank and placeholders match across languages", () => {
@@ -119,12 +131,23 @@ describe("locales/*.json", () => {
             ...VERSION_KINDS.map((k) => `history.kind.${k}`),
             ...PROPOSAL_STATUSES.map((st) => `proposal.statuses.${st}`),
             ...FINDING_CODES.map((c) => `findings.${c}`),
+            ...MEDIA_PROBLEMS.map((c) => `media.problem.${c}`),
             ...FIELDS.map((f) => `fields.${f}`),
             ...EDIT_RESULTS.map((c) => `editor.result.${c}`),
             ...["forbidden", "stale", "reason", "not-found"].map((c) => `history.result.${c}`),
             ...INDIRECT_KEYS,
             ...MESSAGE_CODES.map((c) => `errors.${c}`),
             ...["not-object", "not-text", "blank"].map((p) => `admin.text.problem.${p}`),
+            ...TEXT_GROUPS.map((g) => `admin.text.groups.${g.id}`),
+            ...Object.keys(LICENCES).map((l) => `admin.sources.licences.${l}`),
+            ...[
+                ...["forbidden", "id", "name", "url", "licence", "taken", "repository", "unknown"],
+                "in-use",
+            ].map((p) => `admin.sources.problem.${p}`),
+            ...["forbidden", "code", "name", "taken", "unknown"].map(
+                (p) => `admin.lists.problem.${p}`,
+            ),
+            ...TERM_KINDS.map((k) => `admin.lists.kind.${k}`),
             ...["unknown-key", "blank", "placeholders", "stale"].map(
                 (r) => `admin.text.result.${r}`,
             ),

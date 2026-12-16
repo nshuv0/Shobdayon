@@ -1,14 +1,15 @@
 ---
 import { listPageProposals } from "../../../../../src/content/pages";
 import { listRemoved } from "../../../../../src/edit/history";
-import { isChanged, listProposals, unchecked } from "../../../../../src/edit/proposals";
+import { listProposals, queueCounts, unchecked } from "../../../../../src/edit/proposals";
 import Pagination from "../../../components/Pagination.astro";
+import ProposalList from "../../../components/ProposalList.astro";
+import Time from "../../../components/Time.astro";
 import Admin from "../../../layouts/Admin.astro";
 import { requireUser } from "../../../lib/auth";
 import { slugOf } from "../../../lib/data";
 import { db, letters } from "../../../lib/db";
 import { pageParam } from "../../../lib/edit";
-import { shortTime } from "../../../lib/labels";
 import { num } from "../../../lib/text";
 
 const user = requireUser(Astro, "changes.review");
@@ -42,47 +43,22 @@ const total = {
     removed: removed.total,
     pages: pageChanges.total,
 }[tab];
+// What waits on the two queues someone is waiting on; the unchecked words are a backlog, not a count.
+const waiting = queueCounts(db()).proposals;
+const waitingPages = listPageProposals(db(), { status: "pending", limit: 1, offset: 0 }).total;
 ---
 <Admin title={t("admin.nav.review")} section="review">
     <h1 class="title">{t("admin.nav.review")}</h1>
     <nav class="tabs">
-        <a class="tab" href="?tab=proposals" aria-current={tab === "proposals" ? "page" : undefined}>{t("review.tab.proposals")}</a>
+        <a class="tab" href="?tab=proposals" aria-current={tab === "proposals" ? "page" : undefined}>{t("review.tab.proposals")}{waiting > 0 && <span class="ed-count">{num(waiting)}</span>}</a>
         <a class="tab" href="?tab=unchecked" aria-current={tab === "unchecked" ? "page" : undefined}>{t("review.tab.unchecked")}</a>
         <a class="tab" href="?tab=removed" aria-current={tab === "removed" ? "page" : undefined}>{t("review.tab.removed")}</a>
-        <a class="tab" href="?tab=pages" aria-current={tab === "pages" ? "page" : undefined}>{t("review.tab.pages")}</a>
+        <a class="tab" href="?tab=pages" aria-current={tab === "pages" ? "page" : undefined}>{t("review.tab.pages")}{waitingPages > 0 && <span class="ed-count">{num(waitingPages)}</span>}</a>
     </nav>
     {tab === "proposals" ? (
-        <>
-            <p class="search-hint">{t("admin.total", { count: num(total) })}</p>
-            <div class="table-wrap">
-                <table class="table">
-                    <thead>
-                        <tr>
-                            <th>{t("review.word")}</th>
-                            <th>{t("review.author")}</th>
-                            <th>{t("editor.summary")}</th>
-                            <th>{t("review.warnings")}</th>
-                            <th>{t("review.created")}</th>
-                        </tr>
-                    </thead>
-                    <tbody>
-                        {proposals.proposals.map((p) => (
-                            <tr>
-                                <td lang="bn">
-                                    <a href={`/proposals/${p.id}/`}>{p.entry.lemma}</a>
-                                    {p.entryId === null && <span class="badge-draft">{t("review.newWord")}</span>}
-                                    {isChanged(db(), p) && <span class="badge-draft">{t("review.changedSince")}</span>}
-                                </td>
-                                <td>{p.authorName ?? t("history.deletedUser")}</td>
-                                <td>{p.summary}</td>
-                                <td>{num(p.warnings)}</td>
-                                <td>{shortTime(p.createdAt)}</td>
-                            </tr>
-                        ))}
-                    </tbody>
-                </table>
-            </div>
-        </>
+        proposals.total === 0
+            ? <p class="search-hint">{t("review.empty")}</p>
+            : <ProposalList proposals={proposals.proposals} />
     ) : tab === "pages" ? (
         <>
             <p class="search-hint">{t("admin.total", { count: num(total) })}</p>
@@ -102,7 +78,7 @@ const total = {
                                 <td><a href={`/language/proposals/${p.id}/`}>{t("language.title")}</a></td>
                                 <td>{p.authorName ?? t("history.deletedUser")}</td>
                                 <td>{p.summary}</td>
-                                <td>{shortTime(p.createdAt)}</td>
+                                <td><Time iso={p.createdAt} /></td>
                             </tr>
                         ))}
                     </tbody>
@@ -127,7 +103,7 @@ const total = {
                         {removed.versions.map((v) => (
                             <tr>
                                 <td lang="bn"><a href={`/word/${slugOf(v.entryId)}/history/`}>{v.entry.lemma}</a></td>
-                                <td>{shortTime(v.at)}</td>
+                                <td><Time iso={v.at} /></td>
                                 <td>{v.authorName ?? t("history.deletedUser")}</td>
                                 <td>{v.reason ?? ""}</td>
                                 <td><a href={`/word/${slugOf(v.entryId)}/history/${v.n}/`}>{t("history.restore")}</a></td>
@@ -167,7 +143,7 @@ const total = {
                             <tr>
                                 <td lang="bn"><a href={`/word/${slugOf(w.id)}/`}>{w.lemma}</a></td>
                                 <td>{t(`review.status.${w.status}`)}</td>
-                                <td>{w.proposals > 0 ? <a href={`/word/${slugOf(w.id)}/history/#proposals`}>{num(w.proposals)}</a> : num(0)}</td>
+                                <td>{w.proposals > 0 ? <a href={`/word/${slugOf(w.id)}/history/#proposals`}>{num(w.proposals)}</a> : "–"}</td>
                                 <td><a href={`/word/${slugOf(w.id)}/edit/`}>{t("review.check")}</a></td>
                             </tr>
                         ))}

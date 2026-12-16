@@ -103,7 +103,8 @@ export function setText(
     input: { key: string; lang: Lang; text: string; baseUpdatedAt: string },
     now = new Date(),
 ): TextResult {
-    const text = input.text.normalize("NFC").trim();
+    // Browsers send a textarea's line breaks as CR LF.
+    const text = input.text.replace(/\r\n?/gu, "\n").normalize("NFC").trim();
     const current = db
         .select({ text: localizations.text, updated_at: localizations.updated_at })
         .from(localizations)
@@ -131,6 +132,27 @@ export function setText(
     });
     store.update(input.key, input.lang, { text, updatedAt: at });
     return null;
+}
+
+/**
+ * Saves one key's languages from one form. A language whose text was not edited is left alone
+ * (`"unchanged"`); each of the others is saved or refused on its own, as by {@link setText}.
+ */
+export function setTexts(
+    db: Db,
+    store: TextStore,
+    user: User,
+    key: string,
+    cells: readonly { lang: Lang; text: string; baseUpdatedAt: string }[],
+    now = new Date(),
+): Map<Lang, TextResult | "unchanged"> {
+    const results = new Map<Lang, TextResult | "unchanged">();
+    for (const cell of cells) {
+        const typed = cell.text.replace(/\r\n?/gu, "\n").normalize("NFC").trim();
+        if (store.row(key, cell.lang)?.text.trim() === typed) results.set(cell.lang, "unchanged");
+        else results.set(cell.lang, setText(db, store, user, { key, ...cell }, now));
+    }
+    return results;
 }
 
 /** Checks a language file and works out what importing it would change. Writes nothing. */

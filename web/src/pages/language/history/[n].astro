@@ -2,10 +2,10 @@
 import { can } from "../../../../../src/auth/permissions";
 import { renderDoc } from "../../../../../src/content/doc";
 import { getVersion, readPage, revertPage } from "../../../../../src/content/pages";
+import Time from "../../../components/Time.astro";
 import Base from "../../../layouts/Base.astro";
 import { field } from "../../../lib/auth";
 import { db } from "../../../lib/db";
-import { shortTime } from "../../../lib/labels";
 import { num } from "../../../lib/text";
 
 const n = Number.parseInt(Astro.params["n"] ?? "", 10);
@@ -37,7 +37,7 @@ if (Astro.request.method === "POST") {
         <dt>{t("review.author")}</dt>
         <dd>{version.authorName ?? (version.authorId === null ? "–" : t("history.deletedUser"))}</dd>
         <dt>{t("history.time")}</dt>
-        <dd>{shortTime(version.at)}</dd>
+        <dd><Time iso={version.at} /></dd>
         {version.reason !== null && (<><dt>{t("history.reason")}</dt><dd>{version.reason}</dd></>)}
     </dl>
     <div class="doc" set:html={renderDoc(version.doc)} />

@@ -2,11 +2,13 @@
 import { listAudit } from "../../../../src/auth/audit";
 import { can, ROLES, STATUSES } from "../../../../src/auth/permissions";
 import { userCounts } from "../../../../src/auth/users";
-import { queueCounts } from "../../../../src/edit/proposals";
+import { listPageProposals } from "../../../../src/content/pages";
+import { listProposals, queueCounts } from "../../../../src/edit/proposals";
+import ProposalList from "../../components/ProposalList.astro";
+import Time from "../../components/Time.astro";
 import Admin from "../../layouts/Admin.astro";
 import { requireUser } from "../../lib/auth";
 import { db } from "../../lib/db";
-import { shortTime } from "../../lib/labels";
 import { num } from "../../lib/text";
 
 const user = requireUser(Astro, "admin.portal");
@@ -15,23 +17,28 @@ const manageUsers = can(user.role, "users.manage");
 const viewAudit = can(user.role, "audit.view");
 const { byRole, byStatus } = userCounts(db());
 const queue = queueCounts(db());
+const oldest = listProposals(db(), { status: "pending", limit: 5, offset: 0 }).proposals;
+const pages = listPageProposals(db(), { status: "pending", limit: 1, offset: 0 }).total;
 const recent = viewAudit ? listAudit(db(), { limit: 15, offset: 0 }).entries : [];
 ---
 <Admin title={t("admin.nav.dashboard")} section="dashboard">
     <h1 class="title">{t("admin.nav.dashboard")}</h1>
-    <div class="stat-grid">
-        <a class="stat" href="/admin/review/" style="text-decoration:none">
-            <span class="n">{num(queue.proposals)}</span>
-            <span class="k">{t("review.tab.proposals")}</span>
-        </a>
-        <a class="stat" href="/admin/review/?tab=unchecked" style="text-decoration:none">
-            <span class="n">{num(queue.unchecked)}</span>
-            <span class="k">{t("review.tab.unchecked")}</span>
-        </a>
-        <a class="stat" href="/admin/text/" style="text-decoration:none">
-            <span class="k">{t("admin.nav.text")}</span>
-        </a>
-    </div>
+    {queue.proposals === 0 && pages === 0 && <p class="notice">{t("review.empty")}</p>}
+    {queue.proposals > 0 && (<>
+        <h2 class="pos-heading">{t("admin.dashboard.waiting", { count: num(queue.proposals) })}</h2>
+        <ProposalList proposals={oldest} />
+        {queue.proposals > oldest.length && <p class="more-link"><a href="/admin/review/">{t("admin.dashboard.seeAll")}</a></p>}
+    </>)}
+    {pages > 0 && (
+        <p><a href="/admin/review/?tab=pages">{t("admin.dashboard.pagesWaiting", { count: num(pages) })}</a></p>
+    )}
+    <p class="search-hint">
+        <a href="/admin/review/?tab=unchecked">{t("admin.dashboard.unchecked", { count: num(queue.unchecked) })}</a>
+    </p>
+
+    {(manageUsers || viewAudit) && (
+    <details class="action-card quiet-stats">
+    <summary>{t("admin.dashboard.people")}</summary>
     {manageUsers && (<>
     <h2 class="pos-heading">{t("admin.dashboard.byRole")}</h2>
     <div class="stat-grid">
@@ -60,7 +67,7 @@ const recent = viewAudit ? listAudit(db(), { limit: 15, offset: 0 }).entries : [
             <tbody>
                 {recent.map((e) => (
                     <tr>
-                        <td>{shortTime(e.at)}</td>
+                        <td><Time iso={e.at} /></td>
                         <td>{t(`audit.${e.action}`)}</td>
                         <td>{e.actorName ?? "–"}</td>
                         <td>{e.targetUserId === null ? "–" : <a href={`/admin/users/${e.targetUserId}/`}>{e.targetName}</a>}</td>
@@ -71,4 +78,6 @@ const recent = viewAudit ? listAudit(db(), { limit: 15, offset: 0 }).entries : [
     </div>
     <p class="more-link"><a href="/admin/audit/">{t("admin.dashboard.fullLog")}</a></p>
     </>)}
+    </details>
+    )}
 </Admin>

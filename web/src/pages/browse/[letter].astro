@@ -27,7 +27,7 @@ const shown = words.slice((page - 1) * PAGE, page * PAGE);
     </header>
     <div class="card">
         <ul class="word-list" lang="bn">
-            {shown.map((w) => <li><a href={`/word/${w.slug}/`}>{w.lemma}</a></li>)}
+            {shown.map((w) => <li><a href={`/word/${w.slug}/`}>{w.lemma}{w.homograph !== null && <sup class="homograph">{num(w.homograph)}</sup>}</a></li>)}
         </ul>
     </div>
     <Pagination page={page} total={words.length} perPage={PAGE} />

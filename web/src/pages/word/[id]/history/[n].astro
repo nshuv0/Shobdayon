@@ -1,14 +1,13 @@
 ---
 import { can } from "../../../../../../src/auth/permissions";
-import { compareEntries } from "../../../../../../src/edit/compare";
 import { currentVersion, getVersion, listVersions } from "../../../../../../src/edit/history";
 import { isRemoved, restoreWord, revertWord } from "../../../../../../src/edit/words";
 import Comparison from "../../../../components/Comparison.astro";
+import Time from "../../../../components/Time.astro";
 import Base from "../../../../layouts/Base.astro";
 import { field } from "../../../../lib/auth";
 import { idOfSlug, slugOf } from "../../../../lib/data";
 import { db } from "../../../../lib/db";
-import { shortTime } from "../../../../lib/labels";
 import { num } from "../../../../lib/text";
 
 const id = idOfSlug(Astro.params["id"] ?? "");
@@ -54,7 +53,7 @@ const person = (name: string | null, userId: number | null) =>
         <dt>{t("history.reviewer")}</dt>
         <dd>{person(version.reviewerName, version.reviewerId)}</dd>
         <dt>{t("history.time")}</dt>
-        <dd>{shortTime(version.at)}</dd>
+        <dd><Time iso={version.at} /></dd>
         {version.reason !== null && (<><dt>{t("history.reason")}</dt><dd>{version.reason}</dd></>)}
         {version.proposalId !== null && (<><dt>{t("history.proposal")}</dt><dd><a href={`/proposals/${version.proposalId}/`}>{num(version.proposalId)}</a></dd></>)}
     </dl>
@@ -69,7 +68,7 @@ const person = (name: string | null, userId: number | null) =>
         </div>
         <button class="btn btn-quiet" type="submit">{t("history.show")}</button>
     </form>
-    <Comparison changes={compareEntries(older?.entry ?? null, newer?.entry ?? null)} />
+    <Comparison before={older?.entry ?? null} after={newer?.entry ?? null} />
 
     {reviewer && !removed && n !== current && (
         <form class="form form-page" method="post">

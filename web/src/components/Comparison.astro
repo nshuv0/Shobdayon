@@ -1,31 +1,53 @@
 ---
-import type { FieldChange } from "../../../src/edit/compare";
+import { compareEntries } from "../../../src/edit/compare";
+import { explainChanges } from "../../../src/edit/explain";
+import type { LexicalEntry } from "../../../src/schema/entry";
+import { codeName, num } from "../lib/text";
 
-/** Field-level differences between two versions of a word, as a table. */
-type Props = { changes: readonly FieldChange[] };
-const { changes } = Astro.props;
+/**
+ * What changed between two versions of a word, in words: one block per meaning, form or other
+ * item, with its changed fields as "before → after". The automatic credit the simple editor adds
+ * is one line at the end instead of a row of its own.
+ */
+type Props = { before: LexicalEntry | null; after: LexicalEntry | null };
+const { before, after } = Astro.props;
+const { groups, credits } = explainChanges(compareEntries(before, after), before, after);
+// Relations arrive as "synonym: word, antonym: word"; the kind is shown by name.
+const show = (field: string, value: string | null): string | null =>
+    field === "relations" && value !== null
+        ? value.replace(
+              /(^|, )([a-z_]+): /gu,
+              (_, lead: string, type: string) => `${lead}${codeName("relationTypes", type)}: `,
+          )
+        : value;
+const title = (kind: string): string => (kind === "word" ? t("compare.word") : t(`fields.${kind}`));
 ---
-{changes.length === 0 ? (
+{groups.length === 0 ? (
     <p class="search-hint">{t("compare.none")}</p>
 ) : (
-    <div class="table-wrap">
-        <table class="table compare">
-            <thead>
-                <tr>
-                    <th>{t("compare.field")}</th>
-                    <th>{t("compare.before")}</th>
-                    <th>{t("compare.after")}</th>
-                </tr>
-            </thead>
-            <tbody>
-                {changes.map((c) => (
-                    <tr>
-                        <td>{t(`fields.${c.field}`)} <span class="search-hint"><code>{c.path.split("/").map((p) => p.split(":").slice(2).join(":") || p).join("/")}</code></span></td>
-                        <td class="before" lang="bn">{c.before ?? "–"}</td>
-                        <td class="after" lang="bn">{c.after ?? "–"}</td>
-                    </tr>
-                ))}
-            </tbody>
-        </table>
+    <div class="changes">
+        {groups.map((g) => (
+            <section class="change" data-status={g.status}>
+                <h3 class="change-title">
+                    <span>{title(g.kind)}{g.n !== null && ` ${num(g.n)}`}</span>
+                    {g.summary !== null && <span class="change-summary" lang="bn">{g.summary}</span>}
+                    {g.status !== "changed" && <span class="change-badge">{t(`compare.${g.status}`)}</span>}
+                </h3>
+                {g.rows.length > 0 && (
+                    <dl class="change-rows">
+                        {g.rows.map((r) => (
+                            <>
+                                <dt>{t(`fields.${r.field}`)}</dt>
+                                <dd lang="bn">
+                                    {r.before !== null && <span class="was">{show(r.field, r.before)}</span>}
+                                    {r.after !== null && <span class="now">{show(r.field, r.after)}</span>}
+                                </dd>
+                            </>
+                        ))}
+                    </dl>
+                )}
+            </section>
+        ))}
     </div>
 )}
+{credits.length > 0 && <p class="search-hint">{t("compare.credited", { names: credits.join(", ") })}</p>}

@@ -1,0 +1,50 @@
+---
+import type { Finding } from "../../../../src/validation/types";
+import { hasErrors } from "../../lib/edit";
+
+/**
+ * One repeating item as a row that opens to its fields: number (a CSS counter, so it follows
+ * reordering), a one-line summary, and the move and remove buttons. It starts open when it is new,
+ * has problems, or `open` says so (short lists). `fields` null is the `<template>` for new items.
+ */
+type Props = {
+    fields: Map<string, string> | null;
+    prefix: string;
+    errors: Map<string, Finding[]>;
+    /** Text key of the item's name, shown when there is no summary yet. */
+    title: string;
+    summary: string;
+    meta?: string;
+    open?: boolean;
+    isNew?: boolean;
+};
+const {
+    fields,
+    prefix,
+    errors,
+    title,
+    summary,
+    meta = "",
+    open = false,
+    isNew = false,
+} = Astro.props;
+const tpl = fields === null;
+const shown = tpl || isNew || open || hasErrors(errors, prefix);
+const own = tpl ? [] : (errors.get(prefix) ?? []);
+---
+<details class="ed-item ed-fold" open={shown}>
+    <summary class="ed-summary">
+        <span class="ed-sum-no" aria-hidden="true"></span>
+        <span class="ed-sum-text">{summary !== "" ? summary : `${t(title)} (${t("editor.newItem")})`}</span>
+        {meta !== "" && <span class="ed-sum-meta">{meta}</span>}
+        <span class="ed-controls">
+            <button type="button" class="ed-btn" data-act="up" title={t("editor.moveUp")} aria-label={t("editor.moveUp")}>↑</button>
+            <button type="button" class="ed-btn" data-act="down" title={t("editor.moveDown")} aria-label={t("editor.moveDown")}>↓</button>
+            <button type="button" class="ed-btn" data-act="remove" title={t("editor.remove")} aria-label={t("editor.remove")}>×</button>
+        </span>
+    </summary>
+    <div class="ed-body">
+        {own.map((f) => <p class="error-inline" title={f.message}>{t(`findings.${f.code}`)}</p>)}
+        <slot />
+    </div>
+</details>

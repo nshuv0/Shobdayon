@@ -3,7 +3,7 @@ import { isBlank, renderDoc } from "../../../../src/content/doc";
 import { pendingProposalFor, readPage } from "../../../../src/content/pages";
 import Base from "../../layouts/Base.astro";
 import { db } from "../../lib/db";
-import { shortTime } from "../../lib/labels";
+import { shortTime } from "../../lib/time";
 
 const page = readPage(db(), "language");
 const user = Astro.locals.user;

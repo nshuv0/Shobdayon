@@ -24,7 +24,7 @@
 </form>
 
 <script>
-    type Row = [lemma: string, slug: string, meaning: string, draft: 0 | 1];
+    type Row = [lemma: string, slug: string, meaning: string, draft: 0 | 1, homograph: number];
 
     // Runs on the first load and after every page change, when the search box is a new element.
     document.addEventListener("astro:page-load", () => {
@@ -38,7 +38,7 @@
 
         function render(rows: Row[], query: string) {
             list?.replaceChildren(
-                ...rows.map(([lemma, slug, meaning, draft]) => {
+                ...rows.map(([lemma, slug, meaning, draft, homograph]) => {
                     const li = document.createElement("li");
                     const a = document.createElement("a");
                     a.href = `/word/${slug}/`;
@@ -46,6 +46,13 @@
                     l.className = "lemma";
                     l.lang = "bn";
                     l.textContent = lemma;
+                    if (homograph > 0) {
+                        // The page's digits, as the server writes them elsewhere.
+                        const sup = document.createElement("sup");
+                        sup.className = "homograph";
+                        sup.textContent = new Intl.NumberFormat(document.documentElement.lang === "en" ? "en" : "bn-BD").format(homograph);
+                        l.append(sup);
+                    }
                     const g = document.createElement("span");
                     g.className = "gloss";
                     g.textContent = meaning;

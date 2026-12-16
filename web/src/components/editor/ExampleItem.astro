@@ -1,6 +1,6 @@
 ---
 import type { Finding } from "../../../../src/validation/types";
-import type { EditorOptions } from "../../lib/edit";
+import { type EditorOptions, hasErrors } from "../../lib/edit";
 import Citations from "./Citations.astro";
 import Controls from "./Controls.astro";
 import Field from "./Field.astro";
@@ -13,12 +13,31 @@ type Props = {
 };
 const { fields, prefix, errors, opts } = Astro.props;
 const f = { fields, prefix, errors };
+const simple = opts.layout === "simple";
+const value = (name: string): string => fields?.get(`${prefix}[${name}]`) ?? "";
+// In the simple layout the sentence comes first; the translation, where it is from and its source
+// are one click away, and open by themselves when they hold something or have a problem.
+const moreOpen =
+    value("translation_en") !== "" ||
+    !["", "original"].includes(value("origin")) ||
+    hasErrors(errors, prefix);
 ---
 <div class="ed-item">
     <Controls title="fields.example" prefix={prefix} errors={errors} tpl={fields === null} />
     <Field {...f} field="id" kind="hidden" />
     <Field {...f} field="text_bn" label="fields.text_bn" kind="textarea" lang="bn" />
-    <Field {...f} field="translation_en" label="fields.translation_en" lang="en" />
-    <Field {...f} field="origin" label="fields.origin" kind="select" options={opts.origins} hint="editor.hint.quoted" />
-    <Citations {...f} sources={opts.sources} />
+    {simple ? (
+        <details class="ed-more" open={moreOpen}>
+            <summary>{t("editor.more")}</summary>
+            <Field {...f} field="translation_en" label="fields.translation_en" lang="en" />
+            <Field {...f} field="origin" label="fields.origin" kind="select" options={opts.origins} hint="editor.hint.quoted" />
+            <Citations {...f} sources={opts.sources} />
+        </details>
+    ) : (
+        <>
+            <Field {...f} field="translation_en" label="fields.translation_en" lang="en" />
+            <Field {...f} field="origin" label="fields.origin" kind="select" options={opts.origins} hint="editor.hint.quoted" />
+            <Citations {...f} sources={opts.sources} />
+        </>
+    )}
 </div>

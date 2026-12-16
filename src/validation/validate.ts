@@ -2,7 +2,8 @@ import { existsSync, readFileSync } from "node:fs";
 import { join } from "node:path";
 import { readAllEntries } from "../db/entries";
 import type { Db } from "../db/open";
-import { syncSources } from "../db/sources";
+import { readSources, syncSources } from "../db/sources";
+import { knownLabels } from "../lists/terms";
 import type { LexicalEntry } from "../schema/entry";
 import type { Source } from "../schema/source";
 import { SHOBDAYON_SOURCE_ID } from "../schema/vocab";
@@ -63,10 +64,15 @@ export function validateDatabase(
     };
 
     const sources = loadRegistry(registryPath, validators.registry, addAt);
-    if (findings.length === 0) syncSources(db, [...sources.values()]);
+    if (findings.length === 0) {
+        syncSources(db, [...sources.values()]);
+        // Sources added in the admin portal live only in the database.
+        for (const s of readSources(db)) if (!sources.has(s.id)) sources.set(s.id, s);
+    }
     const deps: EntryDeps = {
         validators,
         sources,
+        labels: knownLabels(db),
         mediaExists: (kind, rel) =>
             existsSync(join(dataDir, kind === "audio" ? "audio" : "images", rel)),
     };
@@ -125,7 +131,12 @@ export function checkEntryValue(
     // Schema-valid, so the cast is safe.
     const entry = value as LexicalEntry;
     findings.push(
-        ...checkEntry(entry, { file: label, sources: deps.sources, mediaExists: deps.mediaExists }),
+        ...checkEntry(entry, {
+            file: label,
+            sources: deps.sources,
+            mediaExists: deps.mediaExists,
+            ...(deps.labels === undefined ? {} : { labels: deps.labels }),
+        }),
     );
     return { findings, index: toIndexEntry(label, entry) };
 }

@@ -5,7 +5,7 @@ import { isRemoved } from "../../../../../src/edit/words";
 import Base from "../../../layouts/Base.astro";
 import { idOfSlug, slugOf } from "../../../lib/data";
 import { db } from "../../../lib/db";
-import { shortTime } from "../../../lib/labels";
+import { shortTime } from "../../../lib/time";
 
 // Shown in place of a removed word's page (the word page rewrites here).
 const id = idOfSlug(Astro.params["id"] ?? "");

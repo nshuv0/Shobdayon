@@ -1,0 +1,32 @@
+---
+import type { Finding } from "../../../../src/validation/types";
+import Field from "./Field.astro";
+
+/**
+ * A meaning's related words as one list per kind (synonyms, antonyms, related words; origin and
+ * derived words under "More") instead of a row each. `entryFromForm` reads the lists back as
+ * relations, and a relation that was already there keeps its citations.
+ */
+type Props = {
+    fields: Map<string, string> | null;
+    prefix: string;
+    errors: Map<string, Finding[]>;
+};
+const { fields, prefix, errors } = Astro.props;
+const f = { fields, prefix, errors };
+const moreOpen =
+    fields !== null &&
+    ["derived_from", "derived_term"].some((t) => (fields.get(`${prefix}[rel_${t}]`) ?? "") !== "");
+---
+<div class="ed-relations">
+    <div class="ed-cols">
+        <Field {...f} field="rel_synonym" label="relationTypes.synonym" tags="words" />
+        <Field {...f} field="rel_antonym" label="relationTypes.antonym" tags="words" />
+    </div>
+    <Field {...f} field="rel_related" label="relationTypes.related" tags="words" />
+    <details class="ed-more" open={moreOpen}>
+        <summary>{t("editor.more")}</summary>
+        <Field {...f} field="rel_derived_from" label="relationTypes.derived_from" tags="words" />
+        <Field {...f} field="rel_derived_term" label="relationTypes.derived_term" tags="words" />
+    </details>
+</div>

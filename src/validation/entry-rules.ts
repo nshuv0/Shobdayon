@@ -17,6 +17,8 @@ export type EntryContext = {
     file: string;
     sources: ReadonlyMap<string, Source>;
     mediaExists: (kind: "audio" | "image", relPath: string) => boolean;
+    /** Usage labels in use: the built-in ones when not given. */
+    labels?: ReadonlySet<string>;
 };
 
 /** Shared state for one `checkEntry` run. */
@@ -121,7 +123,7 @@ function checkSense(c: Checker, sense: Sense, sp: string): void {
     }
 
     for (const [li, label] of sense.labels.entries()) {
-        if (!USAGE_LABELS.has(label)) {
+        if (!(c.ctx.labels ?? USAGE_LABELS).has(label)) {
             c.add(
                 "unknown-label",
                 `${sp}/labels/${li}`,
@@ -137,14 +139,19 @@ function checkSense(c: Checker, sense: Sense, sp: string): void {
         checkScope(c, ex.id, `${sense.id}:`, `${ep}/id`, "Example");
         checkCitations(c, ex.sources, `${ep}/sources`);
         requireProvenance(c, ex.sources, senseCited, ep, "Example");
+        // Quoted text is data taken from the source, so its licence must allow reuse.
         if (
             (ex.origin === "quoted" || ex.origin === "adapted") &&
-            !ex.sources.some((s) => s.source !== SHOBDAYON_SOURCE_ID)
+            !ex.sources.some(
+                (s) =>
+                    s.source !== SHOBDAYON_SOURCE_ID &&
+                    c.ctx.sources.get(s.source)?.redistribution === "allowed",
+            )
         ) {
             c.add(
                 "example-citation",
                 ep,
-                `${ex.origin === "quoted" ? "Quoted" : "Adapted"} example needs its own citation to a source other than "${SHOBDAYON_SOURCE_ID}".`,
+                `${ex.origin === "quoted" ? "Quoted" : "Adapted"} example needs its own citation to a source other than "${SHOBDAYON_SOURCE_ID}" whose licence allows reuse.`,
             );
         }
     }

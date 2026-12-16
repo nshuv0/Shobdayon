@@ -111,7 +111,7 @@ the senses.
 | `text_bn` | string | |
 | `translation_en` | string or null | |
 | `origin` | `original`, `quoted` or `adapted` | |
-| `sources` | Citation[] | `quoted` and `adapted` need a citation, on the example itself, to a source other than `shobdayon` |
+| `sources` | Citation[] | `quoted` and `adapted` need a citation, on the example itself, to a source other than `shobdayon` whose `redistribution` is `allowed` |
 
 ## Form
 
@@ -139,6 +139,10 @@ At least one of `ipa`, `phonetic_bn` or `audio` must be present.
 Audio is `{ file, contributor, sources }`. `file` is relative to `data/audio/`, ends in `.opus` or
 `.ogg`, has no `..` and is not absolute. The validator checks the file exists. `contributor` is a
 string or null. `sources` must be non-empty.
+
+Files uploaded on the website are named `<ab>/<hash>.<ext>` (see [architecture](architecture.md)).
+Their image has the CC BY-SA 4.0 licence, the uploader as `author` and a citation to `shobdayon`;
+their audio has the uploader as `contributor` and the same citation.
 
 ## Etymology
 
@@ -225,6 +229,14 @@ Other licences are added only after they are checked and documented in
 `image-license` warning.
 
 ## Source registry
+
+Sources come from two places. The registry file (below) holds the ones licence review happens for in
+git, including everything imported. Maintainers can add others, such as books and dictionaries to
+cite, on the website: those live only in the database, have the category `external`, and one of a
+fixed set of licences (all rights reserved, public domain, CC0, CC BY, CC BY-SA). Any source can
+be cited for a fact, such as an origin; text is quoted or adapted only from one whose licence
+allows reuse. `export` writes both kinds to `sources.json`, and `load` reads that file beside the
+dump.
 
 `data/sources/sources.json` is an array of source records, validated by
 `schema/source.schema.json`: `id` (kebab-case, unique), `name`, `url`, `publisher`, `license`

@@ -1,13 +1,17 @@
+import { newAudio, newImage } from "../media/items";
 import type {
+    Audio,
     Citation,
     Etymology,
     Example,
     Form,
+    Image,
     LexicalEntry,
     Pronunciation,
     Relation,
     Sense,
 } from "../schema/entry";
+import { RELATION_TYPES } from "../schema/vocab";
 import { cleanText } from "./history";
 import { NEW_ENTRY_ID } from "./proposals";
 
@@ -16,6 +20,13 @@ import { NEW_ENTRY_ID } from "./proposals";
 // order; `[id]` is a hidden field, empty for new items. Lists of words are one field: English
 // glosses one per line, labels and form features comma-separated. A relation's `[target]` is an
 // entry or sense ID, or else a lemma.
+
+/**
+ * Where a word's pictures and recordings come from. `base` is the entry whose items the form's
+ * rows refer to by ID (the proposal being edited, else the live word); `uploader` is who a new
+ * file is credited to. Without it new files are ignored and the base's media is kept as it is.
+ */
+export type MediaContext = { base: LexicalEntry | null; uploader: string };
 
 /** A parsed form: nested objects and arrays of strings. */
 type Tree = { [key: string]: Node };
@@ -27,14 +38,39 @@ const ENTRY_TARGET = /^bn:\d+$/u;
 /**
  * Builds an entry from the editor form. Not validated: run `checkEntryValue` on the result.
  * Keeps from `base` what the form does not edit: the ID (the new-word placeholder when there is
- * no base), `review`, `extensions`, each pronunciation's audio and each sense's images by ID.
+ * no base), `review` and `extensions`. Pictures and recordings come from the form's media fields
+ * when it has them (see {@link MediaContext}); a form without them keeps the base's.
  * Text is trimmed and NFC (ZWJ and ZWNJ kept); blank optional text becomes null; new items left
  * entirely blank and citation rows with no source are dropped.
+ *
+ * The form's `view` field says which editor layout posted it. In the `simple` layout there are no
+ * citation rows and no relation rows: an item keeps its citations from the base when the form has
+ * none for it (`src/edit/attribution.ts` then credits new and changed items), relations come from
+ * the word lists (`rel_synonym` and so on), and fields the layout does not show (features,
+ * homograph when hidden) keep the base's values.
  */
-export function entryFromForm(form: FormData, base: LexicalEntry | null): LexicalEntry {
+export function entryFromForm(
+    form: FormData,
+    base: LexicalEntry | null,
+    media?: MediaContext,
+): LexicalEntry {
     const tree = parse(form);
-    const baseSenses = new Map((base?.senses ?? []).map((s) => [s.id, s]));
-    const baseProns = new Map((base?.pronunciations ?? []).map((p) => [p.id, p]));
+    const mediaBase = media === undefined ? base : media.base;
+    const baseSenses = new Map((mediaBase?.senses ?? []).map((s) => [s.id, s]));
+    const baseProns = new Map((mediaBase?.pronunciations ?? []).map((p) => [p.id, p]));
+    const uploader = media?.uploader ?? null;
+    const simple = text(tree["view"]) === "simple";
+    const baseForms = new Map((mediaBase?.forms ?? []).map((f) => [f.id, f]));
+    const baseEtyms = new Map((mediaBase?.etymologies ?? []).map((y) => [y.id, y]));
+    const baseExamples = new Map(
+        (mediaBase?.senses ?? []).flatMap((s) => s.examples.map((e) => [e.id, e] as const)),
+    );
+    // Absent citations mean "keep" only in the simple layout; elsewhere removing every row removes
+    // the citations.
+    const cites = (node: Node | undefined, kept: readonly Citation[] | undefined): Citation[] =>
+        simple && node === undefined && kept !== undefined
+            ? structuredClone([...kept])
+            : citations(node);
 
     const senses = items(tree["senses"]).flatMap((t): Sense[] => {
         const id = text(t["id"]);
@@ -51,23 +87,25 @@ export function entryFromForm(form: FormData, base: LexicalEntry | null): Lexica
                     text_bn: text(x["text_bn"]),
                     translation_en: optional(x["translation_en"]),
                     origin: text(x["origin"]) as Example["origin"],
-                    sources: citations(x["sources"]),
+                    sources: cites(x["sources"], baseExamples.get(text(x["id"]))?.sources),
                 };
                 return isBlankNew(ex.id, [ex.text_bn, ex.translation_en]) ? [] : [ex];
             }),
-            relations: items(t["relations"]).flatMap((r): Relation[] => {
-                const target = text(r["target"]);
-                if (target === "") return [];
-                return [
-                    {
-                        type: text(r["type"]) as Relation["type"],
-                        target: relationTarget(target),
-                        sources: citations(r["sources"]),
-                    },
-                ];
-            }),
-            images: structuredClone(baseSenses.get(id)?.images ?? []),
-            sources: citations(t["sources"]),
+            relations: simple
+                ? relationsFromLists(t, baseSenses.get(id)?.relations ?? [])
+                : items(t["relations"]).flatMap((r): Relation[] => {
+                      const target = text(r["target"]);
+                      if (target === "") return [];
+                      return [
+                          {
+                              type: text(r["type"]) as Relation["type"],
+                              target: relationTarget(target),
+                              sources: citations(r["sources"]),
+                          },
+                      ];
+                  }),
+            images: imagesOf(t["images"], baseSenses.get(id)?.images ?? [], uploader),
+            sources: cites(t["sources"], baseSenses.get(id)?.sources),
         };
         const blank = isBlankNew(id, [
             sense.definition_bn,
@@ -83,8 +121,11 @@ export function entryFromForm(form: FormData, base: LexicalEntry | null): Lexica
             id: text(t["id"]),
             text: text(t["text"]),
             type: text(t["type"]) as Form["type"],
-            features: commaList(t["features"]),
-            sources: citations(t["sources"]),
+            features:
+                simple && t["features"] === undefined
+                    ? structuredClone(baseForms.get(text(t["id"]))?.features ?? [])
+                    : commaList(t["features"]),
+            sources: cites(t["sources"], baseForms.get(text(t["id"]))?.sources),
         };
         return isBlankNew(f.id, [f.text]) ? [] : [f];
     });
@@ -96,10 +137,10 @@ export function entryFromForm(form: FormData, base: LexicalEntry | null): Lexica
             ipa: optional(t["ipa"]),
             phonetic_bn: optional(t["phonetic_bn"]),
             region: optional(t["region"]),
-            audio: structuredClone(baseProns.get(id)?.audio ?? null),
-            sources: citations(t["sources"]),
+            audio: audioOf(t, baseProns.get(id)?.audio ?? null, uploader),
+            sources: cites(t["sources"], baseProns.get(id)?.sources),
         };
-        return isBlankNew(id, [p.ipa, p.phonetic_bn]) ? [] : [p];
+        return isBlankNew(id, [p.ipa, p.phonetic_bn, p.audio?.file ?? null]) ? [] : [p];
     });
 
     const etymologies = items(tree["etymologies"]).flatMap((t): Etymology[] => {
@@ -107,7 +148,7 @@ export function entryFromForm(form: FormData, base: LexicalEntry | null): Lexica
             id: text(t["id"]),
             text_bn: optional(t["text_bn"]),
             text_en: optional(t["text_en"]),
-            sources: citations(t["sources"]),
+            sources: cites(t["sources"], baseEtyms.get(text(t["id"]))?.sources),
         };
         return isBlankNew(y.id, [y.text_bn, y.text_en]) ? [] : [y];
     });
@@ -120,11 +161,17 @@ export function entryFromForm(form: FormData, base: LexicalEntry | null): Lexica
         forms,
         pronunciations,
         etymologies,
-        sources: citations(tree["sources"]),
+        sources: cites(tree["sources"], mediaBase?.sources),
         review: structuredClone(base?.review ?? { status: "draft" }),
     };
-    const homograph = text(tree["homograph"]);
-    if (homograph !== "") entry.homograph = /^\d+$/u.test(homograph) ? Number(homograph) : NaN;
+    // A Bangla keyboard types Bangla digits; they mean the same number.
+    const homograph = text(tree["homograph"]).replace(/[\u09E6-\u09EF]/gu, (d) =>
+        String(d.charCodeAt(0) - 0x09e6),
+    );
+    if (tree["homograph"] === undefined && mediaBase?.homograph !== undefined) {
+        entry.homograph = mediaBase.homograph;
+    } else if (homograph !== "")
+        entry.homograph = /^\d+$/u.test(homograph) ? Number(homograph) : NaN;
     if (base?.extensions !== undefined) entry.extensions = structuredClone(base.extensions);
     const note = text(tree["editorial_note"]);
     if (note !== "") entry.editorial_note = note;
@@ -179,6 +226,20 @@ export function formFromEntry(entry: LexicalEntry): Map<string, string> {
             );
             cite(q, r.sources);
         });
+        s.images.forEach((im, j) => {
+            const q = `${p}[images][${j}]`;
+            set(`${q}[id]`, im.id);
+            set(`${q}[file]`, im.file);
+            set(`${q}[caption_bn]`, im.caption_bn);
+        });
+        for (const type of RELATION_TYPES) {
+            const targets = s.relations
+                .filter((r) => r.type === type)
+                .map((r) =>
+                    "lemma" in r.target ? r.target.lemma : (r.target.sense ?? r.target.entry),
+                );
+            set(`${p}[rel_${type}]`, targets.join(","));
+        }
         cite(p, s.sources);
     });
     entry.forms.forEach((f, i) => {
@@ -195,6 +256,7 @@ export function formFromEntry(entry: LexicalEntry): Map<string, string> {
         set(`${p}[ipa]`, pr.ipa);
         set(`${p}[phonetic_bn]`, pr.phonetic_bn);
         set(`${p}[region]`, pr.region);
+        set(`${p}[audio_file]`, pr.audio?.file);
         cite(p, pr.sources);
     });
     entry.etymologies.forEach((y, i) => {
@@ -289,6 +351,73 @@ function citations(node: Node | undefined): Citation[] {
         if (note !== "") c.note = note;
         return [c];
     });
+}
+
+/**
+ * A sense's pictures from its form rows: `id` + `caption_bn` + `remove` for an item of the base,
+ * `file` + `caption_bn` for a new one (its file was stored by the upload step). No rows at all
+ * means the form does not deal with pictures, so the base's stay.
+ */
+function imagesOf(
+    node: Node | undefined,
+    base: readonly Image[],
+    uploader: string | null,
+): Image[] {
+    if (!Array.isArray(node)) return structuredClone([...base]);
+    return items(node).flatMap((r): Image[] => {
+        if (text(r["remove"]) === "1") return [];
+        const id = text(r["id"]);
+        const caption = optional(r["caption_bn"]);
+        if (id !== "") {
+            const existing = base.find((im) => im.id === id);
+            return existing === undefined
+                ? []
+                : [{ ...structuredClone(existing), caption_bn: caption }];
+        }
+        const file = text(r["file"]);
+        return file === "" || uploader === null ? [] : [newImage(file, caption, uploader)];
+    });
+}
+
+/**
+ * A pronunciation's recording: the base's while the form still names its file, a new one when it
+ * names another file (stored by the upload step), none when emptied or `audio_remove` is ticked.
+ * A form without the field keeps the base's.
+ */
+function audioOf(t: Tree, base: Audio | null, uploader: string | null): Audio | null {
+    if (t["audio_file"] === undefined) return structuredClone(base);
+    const file = text(t["audio_file"]);
+    if (file === "" || text(t["audio_remove"]) === "1") return null;
+    if (base !== null && base.file === file) return structuredClone(base);
+    return uploader === null ? null : newAudio(file, uploader);
+}
+
+/**
+ * A meaning's relations from the simple layout's word lists (`rel_synonym`: words separated by
+ * commas). A relation that was already there keeps its citations; a type with no list in the form
+ * keeps the base's relations of that type.
+ */
+function relationsFromLists(t: Tree, base: readonly Relation[]): Relation[] {
+    const targetKey = (r: Relation["target"]): string =>
+        "lemma" in r ? `l:${r.lemma}` : `e:${r.entry}:${r.sense ?? ""}`;
+    const out: Relation[] = [];
+    for (const type of RELATION_TYPES) {
+        const list = t[`rel_${type}`];
+        if (list === undefined) {
+            out.push(...structuredClone(base.filter((r) => r.type === type)));
+            continue;
+        }
+        const seen = new Set<string>();
+        for (const word of commaList(list)) {
+            const target = relationTarget(word);
+            const key = targetKey(target);
+            if (seen.has(key)) continue;
+            seen.add(key);
+            const old = base.find((r) => r.type === type && targetKey(r.target) === key);
+            out.push({ type, target, sources: structuredClone(old?.sources ?? []) });
+        }
+    }
+    return out;
 }
 
 function relationTarget(target: string): Relation["target"] {

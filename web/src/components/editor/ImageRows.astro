@@ -1,0 +1,59 @@
+---
+import type { MediaProblem } from "../../../../src/media/limits";
+import type { Image } from "../../../../src/schema/entry";
+import type { Finding } from "../../../../src/validation/types";
+import { indices } from "../../lib/edit";
+import Field from "./Field.astro";
+
+/**
+ * A meaning's pictures: one row per picture (caption, remove box) and a file input for a new one.
+ * `known` are the pictures of the entry the rows refer to, for their credit. The editor script
+ * names the fields from this nesting, like every other repeating part.
+ */
+type Props = {
+    fields: Map<string, string> | null;
+    prefix: string;
+    errors: Map<string, Finding[]>;
+    known: readonly Image[];
+    problems: Map<string, MediaProblem>;
+};
+const { fields, prefix, errors, known, problems } = Astro.props;
+const rows = fields === null ? [] : indices(fields, `${prefix}[images]`);
+const input = fields === null ? {} : { name: `${prefix}[new_image]` };
+const problem = problems.get(`${prefix}[new_image]`);
+---
+<div class="ed-list ed-media-list" data-list="images">
+    <span class="label">{t("editor.images")}</span>
+    <div class="ed-items">
+        {fields !== null && rows.map((j) => {
+            const row = `${prefix}[images][${j}]`;
+            const file = fields.get(`${row}[file]`) ?? "";
+            const item = known.find((im) => im.id === fields.get(`${row}[id]`));
+            const bad = problems.get(`${row}[file]`);
+            return (
+                <div class="ed-item ed-media">
+                    <Field fields={fields} prefix={row} field="id" kind="hidden" errors={errors} />
+                    <Field fields={fields} prefix={row} field="file" kind="hidden" errors={errors} />
+                    <img class="ed-thumb" src={`/media/images/${file}`} alt="" width="96" height="96" loading="lazy" />
+                    <div class="ed-media-body">
+                        <Field fields={fields} prefix={row} field="caption_bn" label="fields.caption_bn" lang="bn" errors={errors} />
+                        {item !== undefined && (
+                            <p class="hint">{t("media.credit", { author: item.author ?? "", license: item.license.name })}</p>
+                        )}
+                        {bad !== undefined && <p class="error-inline">{t(`media.problem.${bad}`)}</p>}
+                        <label class="check">
+                            <input type="checkbox" data-field="remove" name={`${row}[remove]`} value="1" /> {t("editor.removeMedia")}
+                        </label>
+                    </div>
+                </div>
+            );
+        })}
+    </div>
+    <label class="field">
+        <span class="label">{t("editor.addImage")}</span>
+        <input class="input" type="file" accept="image/jpeg,image/png,image/webp" data-field="new_image" {...input} />
+        <span class="hint">{t("editor.newImage")}</span>
+    </label>
+    <Field {...{ fields, prefix, errors }} field="new_image_caption" label="fields.caption_bn" lang="bn" />
+    {problem !== undefined && <p class="error-inline">{t(`media.problem.${problem}`)}</p>}
+</div>

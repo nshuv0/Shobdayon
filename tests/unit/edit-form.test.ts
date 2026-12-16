@@ -124,14 +124,26 @@ describe("entryFromForm", () => {
         const { $schema: _, ...base } = loadFixture("with-media.json");
         base.extensions = { "wiktionary-en": { raw: "x" } };
         const fields = formFromEntry(base);
-        expect([...fields.keys()].some((k) => k.includes("audio") || k.includes("images"))).toBe(
-            false,
-        );
+        // A form that carries no media fields (an old or hand-made post) keeps the base's media.
+        for (const key of [...fields.keys()]) {
+            if (key.includes("[images]") || key.includes("[audio_file]")) fields.delete(key);
+        }
         const out = entryFromForm(toFormData(fields), base);
         expect(out.pronunciations[0]?.audio).toEqual(base.pronunciations[0]?.audio ?? null);
         expect(out.senses[0]?.images).toEqual(base.senses[0]?.images ?? []);
         expect(out.extensions).toEqual(base.extensions);
         expect(out.review).toEqual(base.review);
+    });
+
+    test("a homograph number may be typed in Bangla digits; anything else is not dropped", () => {
+        const form = new FormData();
+        form.append("lemma", "কর");
+        form.append("homograph", "\u09E7\u09E8");
+        expect(entryFromForm(form, null).homograph).toBe(12);
+        form.set("homograph", "two");
+        expect(entryFromForm(form, null).homograph).toBeNaN();
+        form.set("homograph", "");
+        expect(entryFromForm(form, null).homograph).toBeUndefined();
     });
 
     test("a new word has the placeholder ID and draft review", () => {

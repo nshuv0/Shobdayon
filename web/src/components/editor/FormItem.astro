@@ -1,10 +1,13 @@
 ---
 import type { Finding } from "../../../../src/validation/types";
-import type { EditorOptions } from "../../lib/edit";
+import { type EditorOptions, hasErrors } from "../../lib/edit";
 import Citations from "./Citations.astro";
-import Controls from "./Controls.astro";
 import Field from "./Field.astro";
 
+/**
+ * One other form as a single row: text, type, features, a source line that opens its citations,
+ * and the move and remove buttons. Labels are for screen readers only; the section shows them once.
+ */
 type Props = {
     fields: Map<string, string> | null;
     prefix: string;
@@ -13,12 +16,18 @@ type Props = {
 };
 const { fields, prefix, errors, opts } = Astro.props;
 const f = { fields, prefix, errors };
+const own = fields === null ? [] : (errors.get(prefix) ?? []);
 ---
-<div class="ed-item">
-    <Controls title="fields.form" prefix={prefix} errors={errors} tpl={fields === null} />
+<div class={`ed-item ed-form-row${opts.layout === "simple" ? " ed-form-row-simple" : ""}`} data-problem={fields !== null && hasErrors(errors, prefix) ? "" : undefined}>
     <Field {...f} field="id" kind="hidden" />
     <Field {...f} field="text" label="fields.text" lang="bn" />
     <Field {...f} field="type" label="fields.type" kind="select" options={opts.formTypes} />
-    <Field {...f} field="features" label="fields.features" hint="editor.hint.comma" lang="en" />
-    <Citations {...f} sources={opts.sources} />
+    {opts.layout === "full" && <Field {...f} field="features" label="fields.features" lang="en" />}
+    {opts.layout === "full" && <Citations {...f} sources={opts.sources} />}
+    <span class="ed-controls">
+        <button type="button" class="ed-btn" data-act="up" title={t("editor.moveUp")} aria-label={t("editor.moveUp")}>↑</button>
+        <button type="button" class="ed-btn" data-act="down" title={t("editor.moveDown")} aria-label={t("editor.moveDown")}>↓</button>
+        <button type="button" class="ed-btn" data-act="remove" title={t("editor.remove")} aria-label={t("editor.remove")}>×</button>
+    </span>
+    {own.map((e) => <p class="error-inline" title={e.message}>{t(`findings.${e.code}`)}</p>)}
 </div>

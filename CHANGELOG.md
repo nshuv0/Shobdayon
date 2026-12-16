@@ -7,6 +7,15 @@ All notable changes to this project are documented here. The format follows
 
 ### Added
 
+- Sources and word lists in the admin portal (backend phase 3): maintainers add, edit and delete
+  sources to cite (the repository's stay read-only) and add, rename or retire usage labels and
+  regions (new table `list_terms`). Quoted and adapted examples now need a source whose licence
+  allows reuse. The editor's region is picked from a list.
+- Pictures and recordings: the word editor takes uploads (a picture per meaning, a recording per
+  pronunciation) as part of the same save and review. Files are checked by content (JPEG, PNG, WebP,
+  Ogg Opus), stripped of location and camera data, stored under content-hash names, always CC BY-SA
+  4.0 and credited to the uploader, and served at `/media/`. Unreviewed files are visible only to
+  their uploader and maintainers. New table `media_files` (migration), `shobdayon media prune`.
 - Editing (backend phase 2): a word editor for every written field (`/word/<id>/edit/`,
   `/word/new/`). Contributors' changes become proposals, checked by the validator and reviewed by
   maintainers from one queue (`/admin/review/`, which also lists words never checked), with
@@ -18,6 +27,33 @@ All notable changes to this project are documented here. The format follows
 
 ### Changed
 
+- In the word editor Enter no longer submits the form, and the address gains `#preview` only for a
+  preview. The homograph number accepts Bangla digits (they were silently dropped).
+- A homograph number now shows beside the word, in search and browse lists, and the word page
+  links the other words spelt the same. The audit log pages every 25 entries, with more room for
+  time and action.
+- The interface text editor lists its sections by name in five groups; a section (or a search)
+  shows one row per text with Bangla and English side by side and one Save. A refused text stays in
+  the box, and saved line breaks are no longer stored as CR LF.
+- The admin dashboard leads with the proposals waiting and what each changes; people and activity
+  are folded below. The review queue is the same list (oldest first) instead of a table, and its
+  tabs show how much is waiting.
+- Times read as people say them ("5 minutes ago", "yesterday", then "15 Dec") with the exact time
+  on hover. Proposal and history pages describe changes in words (one block per meaning, form or
+  other item, "before → after"), fold the automatic credit into one line, and show one note box with
+  Approve and Reject. On the user page, changing the role and suspending or blocking are folded,
+  nothing is pre-selected, and suspending or blocking needs a confirmation.
+- The word editor has a simple layout (the default for contributors; maintainers start with every
+  field, and "Show all fields" / "Simple view" switches without losing edits). It asks only for
+  what a contributor knows: no per-item source rows (new and changed items are cited for you, to
+  your own writing after a declaration or to the source you name), synonyms, antonyms and related
+  words as lists of chips, usage labels as a chip picker, examples with translation and origin
+  under "More", one-row pronunciations, and forms as word and type.
+- The word editor is much shorter: meanings, pronunciations and origins are collapsed rows with a
+  one-line summary (they open when new, short lists, or in error); "other forms" are one compact
+  row each in a section that starts closed when long; citations show as one line until opened; a
+  sticky outline lists the sections with counts and has "open all / close all"; the save bar stays
+  in view. A word with 12 meanings and 60 forms went from about 50,000 px to 2,900 px.
 - Database access moved to [Drizzle ORM](https://orm.drizzle.team) (`drizzle-orm` 0.45.4, dev-only
   `drizzle-kit` 0.31.11). The tables are described in `src/db/schema.ts`, migrations are generated
   into `drizzle/` (`bun run db:generate`) and queries are typed. Existing databases (schema version

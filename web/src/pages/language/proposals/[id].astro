@@ -8,10 +8,10 @@ import {
     rejectPageProposal,
     withdrawPageProposal,
 } from "../../../../../src/content/pages";
+import Time from "../../../components/Time.astro";
 import Base from "../../../layouts/Base.astro";
 import { field, requireUser } from "../../../lib/auth";
 import { db } from "../../../lib/db";
-import { shortTime } from "../../../lib/labels";
 
 const user = requireUser(Astro);
 if (user instanceof Response) return user;
@@ -59,7 +59,7 @@ if (Astro.request.method === "POST") {
         <dt>{t("proposal.status")}</dt>
         <dd>{t(`proposal.statuses.${proposal.status}`)}</dd>
         <dt>{t("review.created")}</dt>
-        <dd>{shortTime(proposal.createdAt)}</dd>
+        <dd><Time iso={proposal.createdAt} /></dd>
         {proposal.reviewNote !== null && (<><dt>{t("review.note")}</dt><dd>{proposal.reviewNote}</dd></>)}
     </dl>
     {pending && changed && <p class="notice">{t("language.changedSince")}</p>}

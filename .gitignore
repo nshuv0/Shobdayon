@@ -11,6 +11,11 @@ data/shobdayon.db
 data/shobdayon.db-*
 data/shobdayon.db.backup-*
 data/exports/
+# Uploaded pictures and recordings (kept on the server like the database; the folders stay)
+data/images/*
+data/audio/*
+!data/images/.gitkeep
+!data/audio/.gitkeep
 
 # The testing environment's data (config/settings.Testing.json)
 data-testing/

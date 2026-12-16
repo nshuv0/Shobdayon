@@ -127,9 +127,18 @@ importer.
   "the whole word is checked" marks it `approved`. Maintainers remove words (the live rows go, a
   `remove` version keeps the word, and its page answers 410), restore them, and revert to an earlier
   version (written as a new version; history is never rewound). These also go to the audit log.
+- **Layouts and sourcing** (`attribution.ts`, `form.ts`): the editor has a `simple` layout
+  (the form's `view` field; contributors' default, a cookie remembers a choice) and a `full` one
+  (every field, maintainers' default). The simple layout has no citation rows and no relation rows:
+  an item keeps its citations from the base when the form has none, relations are posted as word
+  lists (`rel_synonym`, ...), and fields it does not show keep their values. On save, `attribute()`
+  credits new items with "Added by <name>" and changed ones with "Edited by <name>" (source
+  Shobdayon, which needs the declaration box), or with the registry source the person picked and
+  the page or link they typed. Origins are never credited to Shobdayon, and pictures and recordings
+  keep the citations they got when uploaded. A reviewer approving a proposal is not credited.
 - **Comparison** (`compare.ts`): field by field, items matched by ID, for proposal and history pages.
 - **Editor form** (`form.ts`): bracketed field names (`senses[0][examples][1][text_bn]`) to and from
-  an entry. `extensions`, audio and images are carried over unchanged; uploading media comes later.
+  an entry, including the pictures and recordings of a word (see Media below). `extensions` are carried over unchanged.
 - **Imports** still change only draft words; when they change a word that has history, they append
   an `import` version.
 
@@ -170,6 +179,7 @@ chosen, because it is a public contract that is costly to change after publicati
 | `drizzle/` | Generated migrations and snapshots (never edited by hand) |
 | `src/auth/` | Accounts, roles, sessions, audit log |
 | `src/edit/` | Versions, proposals, word actions, comparison, editor form |
+| `src/media/` | Uploads: content checks, metadata stripping, storage, who may fetch a file, pruning |
 | `src/store/` | JSON decoding, canonical serialisation, export file names |
 | `src/validation/` | Schema validator, entry and dataset rules, report |
 | `src/import/` | Fetching sources, adapters, applying contributions |
@@ -200,9 +210,50 @@ The repository is hosted on GitHub and CI is GitHub Actions (`.github/workflows/
 job runs `bun run check`, a `web` job builds the website, and on pull requests a `dco` job checks
 every commit for a `Signed-off-by` line.
 
+## Media
+
+Pictures (per meaning) and recordings (per pronunciation) are uploaded in the word editor, as
+files in the same form as the text, so they are part of the same save and the same proposal
+(`src/media/`).
+
+- **Checking.** `src/media/image.ts` and `audio.ts` decide the type from the file's bytes (JPEG,
+  PNG and WebP up to 5 MB and 6000 px, not animated; Ogg Opus up to 2 MB and 30 s) and never trust
+  names or browser types. Photos lose EXIF, XMP, IPTC and comments (only the orientation is kept);
+  PNG keeps an allow-list of chunks; WebP loses EXIF and XMP. Nothing is decoded or resized.
+- **Storage.** `data/images/<ab>/<32 hex of the SHA-256>.<ext>` and `data/audio/...`, written
+  atomically; the entry stores the part after `images/` or `audio/`. Table `media_files` records
+  who uploaded what, per uploader.
+- **Credit and licence.** Every upload carries CC BY-SA 4.0, with the uploader as author or
+  contributor and a citation to the `shobdayon` source. The server builds these (`items.ts`); form
+  fields cannot set them. The upload needs the declaration box ("I made this and release it...").
+- **Forged fields.** A new item may only name a file its saver uploaded (`foreignFiles`), even when
+  the word already has that file, so nobody can add someone else's picture under their own name.
+- **Serving.** `GET /media/images|audio/<file>` is answered by the middleware. A file a published
+  word uses is public (immutable cache); a pending one is shown only to its uploader and to
+  maintainers and above (`no-store`). Audio supports `Range`. `nosniff` and a locked-down CSP.
+- **Limits.** 30 uploads per person per 24 hours, 10 files per save, 12 MB per request (Caddy).
+- **Cleanup.** `shobdayon media prune` deletes ledger files older than seven days (default) that
+  no live word, saved version or proposal names. Files not in the ledger are never touched.
+- **Backups.** Media is not in the database, and the files never change once written: copy
+  `data/images` and `data/audio` with `rsync`.
+
+## Sources and word lists
+
+Maintainers manage two things in the admin portal (`src/lists/`).
+
+- **Sources** (`sources.ts`, `/admin/sources/`). A source whose ID is in
+  `data/sources/sources.json` is read-only there. Others are added, changed and (while nothing
+  cites them) deleted in the portal; they exist only in the database. `validate` accepts both, and
+  `load` also reads the `sources.json` beside a dump.
+- **Word lists** (`terms.ts`, `/admin/lists/`): usage labels and regions, table `list_terms`. A row
+  for a built-in code overrides its interface-text name; a retired term stays valid on the words
+  that have it and is not offered again. The public download carries the codes, not the names.
+  Parts of speech, form types, relation types and example kinds stay in code, because the published
+  JSON Schema lists them.
+
 ## Planned, not built
 
-- Phase 3: vocabularies and sources, and design settings in the admin portal.
+- Design settings in the admin portal.
 - A public API, and backups of the database.
 
 ## Settings

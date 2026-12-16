@@ -346,6 +346,21 @@ describe("export and load", () => {
     });
 });
 
+describe("media prune", () => {
+    test("reports with --dry-run, runs without it, and rejects bad arguments", async () => {
+        const dir = await validDataset();
+        const dry = await run(["media", "prune", "--data", dir, "--dry-run"]);
+        expect(dry.code).toBe(0);
+        expect(dry.out).toContain("Would remove 0 unused upload(s).");
+        const real = await run(["media", "prune", "--data", dir, "--days", "30"]);
+        expect(real.code).toBe(0);
+        expect(real.out).toContain("Removed 0 unused upload(s).");
+        expect((await run(["media", "--data", dir])).code).toBe(2);
+        expect((await run(["media", "prune", "--data", dir, "--days", "0"])).code).toBe(2);
+        expect((await run(["media", "prune", "--data", join(dir, "nope")])).code).toBe(2);
+    });
+});
+
 describe("user", () => {
     async function withPassword<T>(fn: () => Promise<T>): Promise<T> {
         process.env["SHOBDAYON_PASSWORD"] = "correct horse battery";

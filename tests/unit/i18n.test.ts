@@ -9,6 +9,7 @@ import {
     placeholders,
     planImport,
     setText,
+    setTexts,
     TextStore,
 } from "../../src/text/i18n";
 
@@ -133,6 +134,50 @@ describe("setText", () => {
         expect(save("n", "  ")).toBe("blank");
         expect(save("nope", "x")).toBe("unknown-key");
         expect(save("n", "{count} items", "2000-01-01T00:00:00.000Z")).toBe("stale");
+    });
+});
+
+describe("setTexts", () => {
+    async function both() {
+        const { db, user } = await setup();
+        load(db, "en", { n: "{count} words", m: "Line one\nLine two" });
+        const store = load(db, "bn", { n: "{count}টি শব্দ", m: "এক\nদুই" });
+        const at = (key: string, lang: Lang) => store.row(key, lang)?.updatedAt ?? "";
+        const cells = (key: string, bn: string, en: string) => [
+            { lang: "bn" as const, text: bn, baseUpdatedAt: at(key, "bn") },
+            { lang: "en" as const, text: en, baseUpdatedAt: at(key, "en") },
+        ];
+        return { db, user, store, cells };
+    }
+
+    test("saves only the language that changed", async () => {
+        const { db, user, store, cells } = await both();
+        const r = setTexts(db, store, user, "n", cells("n", "{count}টি শব্দ", "{count} entries"));
+        expect([...r]).toEqual([
+            ["bn", "unchanged"],
+            ["en", null],
+        ]);
+        expect(store.get("en", "n")).toBe("{count} entries");
+        const { entries } = listAudit(db, { action: "text.change", limit: 5, offset: 0 });
+        expect(entries).toHaveLength(1);
+    });
+
+    test("a browser's CR LF line breaks are not a change, and are stored as LF", async () => {
+        const { db, user, store, cells } = await both();
+        const same = setTexts(db, store, user, "m", cells("m", "এক\r\nদুই", "Line one\r\nLine two"));
+        expect([...same.values()]).toEqual(["unchanged", "unchanged"]);
+        setTexts(db, store, user, "m", cells("m", "এক\r\nতিন", "Line one\r\nLine two"));
+        expect(store.get("bn", "m")).toBe("এক\nতিন");
+    });
+
+    test("one language can be refused while the other is saved", async () => {
+        const { db, user, store, cells } = await both();
+        const r = setTexts(db, store, user, "n", cells("n", "শব্দ", "{count} entries"));
+        expect([...r]).toEqual([
+            ["bn", "placeholders"],
+            ["en", null],
+        ]);
+        expect(store.get("bn", "n")).toBe("{count}টি শব্দ");
     });
 });
 

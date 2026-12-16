@@ -2,16 +2,16 @@
 import { AUDIT_ACTIONS, listAudit } from "../../../../src/auth/audit";
 import { getUserByUsername } from "../../../../src/auth/users";
 import Pagination from "../../components/Pagination.astro";
+import Time from "../../components/Time.astro";
 import Admin from "../../layouts/Admin.astro";
 import { requireUser } from "../../lib/auth";
 import { db } from "../../lib/db";
-import { shortTime } from "../../lib/labels";
 import { num } from "../../lib/text";
 
 const user = requireUser(Astro, "audit.view");
 if (user instanceof Response) return user;
 
-const PAGE = 100;
+const PAGE = 25;
 const params = Astro.url.searchParams;
 const action = params.get("action") ?? "";
 const who = params.get("user") ?? "";
@@ -41,7 +41,7 @@ const { entries, total } =
     </form>
     <p class="search-hint">{t("admin.total", { count: num(total) })}</p>
     <div class="table-wrap">
-        <table class="table">
+        <table class="table audit-table">
             <thead>
                 <tr>
                     <th>{t("admin.audit.time")}</th>
@@ -55,7 +55,7 @@ const { entries, total } =
             <tbody>
                 {entries.map((e) => (
                     <tr>
-                        <td>{shortTime(e.at)}</td>
+                        <td><Time iso={e.at} /></td>
                         <td>{t(`audit.${e.action}`)}</td>
                         <td>{e.actorName ?? (e.details?.["via"] === "cli" ? "CLI" : "–")}</td>
                         <td>{e.targetUserId === null ? "–" : <a href={`/admin/users/${e.targetUserId}/`}>{e.targetName}</a>}</td>

@@ -1,5 +1,12 @@
 ---
-import { type EditorOptions, type EditorView, findingsByField, indices } from "../lib/edit";
+import {
+    type EditorOptions,
+    type EditorView,
+    findingsByField,
+    hasErrors,
+    indices,
+} from "../lib/edit";
+import { num } from "../lib/text";
 import Citations from "./editor/Citations.astro";
 import CiteRow from "./editor/CiteRow.astro";
 import EtymologyItem from "./editor/EtymologyItem.astro";
@@ -17,18 +24,37 @@ const { view, opts } = Astro.props;
 const fields = view.fields;
 const errors = findingsByField(view.findings);
 const top = { fields, prefix: "", errors };
-const imagesOf = new Map((view.live?.senses ?? []).map((s) => [s.id, s.images]));
-const audioOf = new Map((view.live?.pronunciations ?? []).map((p) => [p.id, p.audio]));
+const imagesOf = new Map((view.mediaBase?.senses ?? []).map((s) => [s.id, s.images]));
+const audioOf = new Map((view.mediaBase?.pronunciations ?? []).map((p) => [p.id, p.audio]));
 const lists = {
     senses: indices(fields, "senses"),
     forms: indices(fields, "forms"),
     pronunciations: indices(fields, "pronunciations"),
     etymologies: indices(fields, "etymologies"),
 };
+const submitKey = {
+    publish: "editor.publish",
+    propose: "editor.propose",
+    approve: "editor.approve",
+}[view.mode];
+const simple = opts.layout === "simple";
+// In the simple layout there is no per-item source field, so a missing source is answered below.
+const sourceProblem =
+    simple &&
+    view.findings.some((f) => f.code === "missing-provenance" || f.code === "example-citation");
 const errorCount = view.findings.filter((f) => f.severity === "error").length;
-const submit = { publish: "editor.publish", propose: "editor.propose", approve: "editor.approve" }[
-    view.mode
+// Short lists start open; a long list of forms starts closed unless something in it is wrong.
+const openItems = (n: number): boolean => n <= 2;
+const formsOpen = lists.forms.length <= 5 || hasErrors(errors, "forms");
+const outline = [
+    { id: "sec-headword", label: t("editor.headword"), n: null },
+    { id: "sec-senses", label: t("editor.senses"), n: lists.senses.length },
+    { id: "sec-pronunciations", label: t("editor.pronunciations"), n: lists.pronunciations.length },
+    { id: "sec-forms", label: t("editor.forms"), n: lists.forms.length },
+    { id: "sec-etymologies", label: t("editor.etymologies"), n: lists.etymologies.length },
+    { id: "sec-publish", label: t(submitKey), n: null },
 ];
+const submit = submitKey;
 ---
 {view.preview !== null && (
     <section class="preview" id="preview" aria-labelledby="preview-title">
@@ -43,7 +69,25 @@ const submit = { publish: "editor.publish", propose: "editor.propose", approve: 
     </div>
     <div class="dialog-body" id="preview-body"></div>
 </dialog>
-<form class="form editor" method="post" action="#preview" id="entry-editor">
+<!-- Enter in a field "presses" the form's first submit button. Being disabled, this one makes
+     Enter do nothing: a word is saved, previewed or switched only by pressing that button. -->
+<button type="submit" form="entry-editor" disabled hidden></button>
+<div class="ed-layout">
+<nav class="ed-outline" aria-label={t("editor.outline")}>
+    <ul>
+        {outline.map((o) => (
+            <li><a href={`#${o.id}`}>{o.label}{o.n !== null && <span class="ed-count">{num(o.n)}</span>}</a></li>
+        ))}
+    </ul>
+    <div class="ed-outline-actions">
+        <button type="button" class="ed-add" data-fold="open">{t("editor.expandAll")}</button>
+        <button type="button" class="ed-add" data-fold="close">{t("editor.collapseAll")}</button>
+        <button type="submit" form="entry-editor" class="ed-add ed-switch" name="intent" value={simple ? "view-full" : "view-simple"} formnovalidate>
+            {t(simple ? "editor.viewFull" : "editor.viewSimple")}
+        </button>
+    </div>
+</nav>
+<form class="form editor" method="post" id="entry-editor" enctype="multipart/form-data">
     {view.notice !== null && <p class="notice" role="status">{t(view.notice)}</p>}
     {view.findings.length > 0 && (
         <div class="errors" role="alert">
@@ -58,50 +102,66 @@ const submit = { publish: "editor.publish", propose: "editor.propose", approve: 
             </ul>
         </div>
     )}
+    {sourceProblem && <p class="notice" role="status">{t("editor.sourceProblem")}</p>}
     <input type="hidden" name="baseN" value={String(view.baseN)} />
+    <input type="hidden" name="view" value={opts.layout} />
 
-    <fieldset class="ed-section">
+    <fieldset class="ed-section" id="sec-headword">
         <legend>{t("editor.headword")}</legend>
         <Field {...top} field="lemma" label="fields.lemma" lang="bn" required />
-        <Field {...top} field="homograph" label="fields.homograph" inputType="number" hint="editor.hint.homograph" />
-        <Citations {...top} sources={opts.sources} />
-        <p class="hint">{t("editor.hint.citations")}</p>
+        {simple ? (
+            <details class="ed-more" open={(fields.get("homograph") ?? "") !== "" || hasErrors(errors, "homograph")}>
+                <summary>{t("editor.more")}</summary>
+                <Field {...top} field="homograph" label="fields.homograph" inputMode="numeric" hint="editor.hint.homograph" />
+            </details>
+        ) : (
+            <>
+                <Field {...top} field="homograph" label="fields.homograph" inputMode="numeric" hint="editor.hint.homograph" />
+                <Citations {...top} sources={opts.sources} />
+                <p class="hint">{t("editor.hint.citations")}</p>
+            </>
+        )}
     </fieldset>
 
-    <fieldset class="ed-section ed-list" data-list="senses">
+    <fieldset class="ed-section ed-list" data-list="senses" id="sec-senses">
         <legend>{t("editor.senses")}</legend>
         <div class="ed-items">
             {lists.senses.map((i) => {
                 const prefix = `senses[${i}]`;
-                return <SenseItem {...top} prefix={prefix} opts={opts} images={imagesOf.get(fields.get(`${prefix}[id]`) ?? "") ?? []} />;
+                return <SenseItem {...top} prefix={prefix} opts={opts} images={imagesOf.get(fields.get(`${prefix}[id]`) ?? "") ?? []} problems={view.mediaProblems} open={openItems(lists.senses.length)} />;
             })}
         </div>
         <button type="button" class="ed-add" data-add="sense">{t("editor.addSense")}</button>
     </fieldset>
 
-    <fieldset class="ed-section ed-list" data-list="forms">
-        <legend>{t("editor.forms")}</legend>
+    <details class="ed-section ed-list ed-forms" data-list="forms" id="sec-forms" open={formsOpen}>
+        <summary class="ed-section-summary">{t("editor.forms")} <span class="ed-count">{num(lists.forms.length)}</span></summary>
+        {!simple && <p class="hint">{t("editor.hint.comma")}</p>}
+        <div class={`ed-form-head${simple ? " ed-form-head-simple" : ""}`} aria-hidden="true">
+            <span>{t("fields.text")}</span><span>{t("fields.type")}</span>
+            {!simple && <><span>{t("fields.features")}</span><span>{t("fields.sources")}</span></>}
+        </div>
         <div class="ed-items">
             {lists.forms.map((i) => <FormItem {...top} prefix={`forms[${i}]`} opts={opts} />)}
         </div>
         <button type="button" class="ed-add" data-add="form">{t("editor.addForm")}</button>
-    </fieldset>
+    </details>
 
-    <fieldset class="ed-section ed-list" data-list="pronunciations">
+    <fieldset class="ed-section ed-list" data-list="pronunciations" id="sec-pronunciations">
         <legend>{t("editor.pronunciations")}</legend>
         <div class="ed-items">
             {lists.pronunciations.map((i) => {
                 const prefix = `pronunciations[${i}]`;
-                return <PronunciationItem {...top} prefix={prefix} opts={opts} audio={audioOf.get(fields.get(`${prefix}[id]`) ?? "") ?? null} />;
+                return <PronunciationItem {...top} prefix={prefix} opts={opts} audio={audioOf.get(fields.get(`${prefix}[id]`) ?? "") ?? null} problems={view.mediaProblems} open={openItems(lists.pronunciations.length)} />;
             })}
         </div>
         <button type="button" class="ed-add" data-add="pronunciation">{t("editor.addPronunciation")}</button>
     </fieldset>
 
-    <fieldset class="ed-section ed-list" data-list="etymologies">
+    <fieldset class="ed-section ed-list" data-list="etymologies" id="sec-etymologies">
         <legend>{t("editor.etymologies")}</legend>
         <div class="ed-items">
-            {lists.etymologies.map((i) => <EtymologyItem {...top} prefix={`etymologies[${i}]`} opts={opts} />)}
+            {lists.etymologies.map((i) => <EtymologyItem {...top} prefix={`etymologies[${i}]`} opts={opts} open={openItems(lists.etymologies.length)} />)}
         </div>
         <button type="button" class="ed-add" data-add="etymology">{t("editor.addEtymology")}</button>
     </fieldset>
@@ -113,32 +173,46 @@ const submit = { publish: "editor.publish", propose: "editor.propose", approve: 
         </fieldset>
     )}
 
-    <fieldset class="ed-section">
+    <fieldset class="ed-section" id="sec-publish">
         <legend>{t(submit)}</legend>
-        {view.mode === "approve" ? (
-            <label class="field">
-                <span class="label">{t("review.note")}</span>
-                <input class="input" name="note" maxlength="500" />
-            </label>
-        ) : (
-            <label class="field">
-                <span class="label">{t("editor.summary")}</span>
-                <input class="input" name="summary" value={view.summary} required maxlength="200" />
-                <span class="hint">{t("editor.hint.summary")}</span>
-            </label>
-        )}
         {view.canCheck && (
             <label class="check"><input type="checkbox" name="checked" value="1" /> {t("editor.checked")}</label>
         )}
         {view.mode === "approve" && view.changed && (
             <label class="check"><input type="checkbox" name="confirmChanged" value="1" /> {t("review.confirmChanged")}</label>
         )}
+        {simple && view.mode !== "approve" && (
+            <div class="ed-source">
+                <span class="label">{t("editor.sourceHeading")}</span>
+                <div class="ed-source-row">
+                    <select class="select" name="source_choice" aria-label={t("editor.sourceHeading")}>
+                        {opts.quotable.map((o) => (
+                            <option value={o.value} selected={o.value === view.sourceChoice}>{o.value === "shobdayon" ? t("editor.sourceOwn") : o.label}</option>
+                        ))}
+                    </select>
+                    <input class="input" name="source_note" value={view.sourceNote} maxlength="300" placeholder={t("editor.sourceNote")} aria-label={t("editor.sourceNote")} />
+                </div>
+                <p class="hint">{t("editor.hint.sourceChoice")}</p>
+            </div>
+        )}
+        {view.mode !== "approve" && (
+            <>
+                <label class="check"><input type="checkbox" name="declaration" value="1" checked={view.declared} /> {t("editor.declaration")}</label>
+                <p class="hint">{t("editor.hint.media")}</p>
+            </>
+        )}
         <p class="hint">{t(view.mode === "propose" ? "editor.hint.propose" : "editor.hint.publish")}</p>
-        <div class="form-actions">
-            <button class="btn" type="submit">{t(submit)}</button>
-            <button class="btn btn-quiet" type="submit" name="intent" value="preview" formnovalidate>{t("editor.preview")}</button>
-        </div>
     </fieldset>
+
+    <div class="ed-bar">
+        {view.mode === "approve" ? (
+            <input class="input" name="note" maxlength="500" placeholder={t("review.note")} aria-label={t("review.note")} />
+        ) : (
+            <input class="input" name="summary" value={view.summary} required maxlength="200" placeholder={t("editor.summary")} aria-label={t("editor.summary")} />
+        )}
+        <button class="btn" type="submit">{t(submit)}</button>
+        <button class="btn btn-quiet" type="submit" name="intent" value="preview" formaction="#preview" formnovalidate>{t("editor.preview")}</button>
+    </div>
 
     <template id="tpl-sense"><SenseItem fields={null} prefix="" errors={errors} opts={opts} /></template>
     <template id="tpl-example"><ExampleItem fields={null} prefix="" errors={errors} opts={opts} /></template>
@@ -148,6 +222,7 @@ const submit = { publish: "editor.publish", propose: "editor.propose", approve: 
     <template id="tpl-etymology"><EtymologyItem fields={null} prefix="" errors={errors} opts={opts} /></template>
     <template id="tpl-cite"><CiteRow fields={null} prefix="" errors={errors} sources={opts.sources} /></template>
 </form>
+</div>
 <script>
     import { setUpEditor } from "../scripts/editor";
 

@@ -20,11 +20,20 @@ a pull request. Change it on the website instead:
 
 1. Register and verify your email.
 2. Open a word and choose **Edit**, or add a word from **My contributions**.
-3. Give every item a source. Choose `shobdayon` for your own writing. Origins (etymologies) and
-   examples marked quoted or adapted need a published source other than `shobdayon`; never invent
-   them.
+3. The editor starts in a simple view that asks only for the words. When you save, it cites your
+   new and changed text for you: you confirm that you wrote it yourself (or may share it) under
+   CC BY-SA 4.0, or you say which published source it came from. Origins (etymologies) and examples
+   marked quoted or adapted always need a published source other than `shobdayon`, chosen on the
+   item; never invent them. **Show all fields** (and maintainers' default) lets you cite item by
+   item, with page, link and note.
 4. Write a short summary and send it. The validator checks the word first and shows errors next to
    the fields.
+
+You can add a picture to a meaning and a recording to a pronunciation in the same form. Upload
+only your own work: you confirm that you made it and release it under CC BY-SA 4.0, and your name
+is shown as its author. Pictures are JPEG, PNG or WebP (up to 5 MB, 6000 pixels on a side, not
+animated); recordings are Ogg Opus (up to 2 MB and 30 seconds). Location and camera details are
+removed from photos. A file is visible to others only once a maintainer has approved the word.
 
 A contributor's change waits for a maintainer, who approves it (perhaps after fixing it) or turns it
 down with a note; you can then fix it and send it again. Follow it, and talk with the reviewer, on
@@ -58,6 +67,7 @@ the snapshot disagree.
 bun run shobdayon validate [--strict] [--format text|json] [--data <dir>] [--db <file>]
 bun run shobdayon load <file.jsonl> [--data <dir>] [--db <file>]
 bun run shobdayon export [--output <dir>] [--data <dir>] [--db <file>]
+bun run shobdayon media prune [--days <n>] [--dry-run] [--data <dir>] [--db <file>]
 bun run shobdayon schema build
 bun run shobdayon schema check
 ```
@@ -107,7 +117,7 @@ warnings into errors. The source registry is checked too: schema, duplicate sour
 | `missing-provenance` | An item has no effective citation |
 | `empty-meaning` | A sense has no definition and no glosses |
 | `no-senses` | A non-draft entry has no senses |
-| `example-citation` | A `quoted` or `adapted` example has no non-`shobdayon` citation of its own |
+| `example-citation` | A `quoted` or `adapted` example has no citation of its own to a source, other than `shobdayon`, whose licence allows reuse |
 | `relation-target` | The target entry or sense does not exist, or the sense is not in the target entry |
 | `relation-self` | A relation targets its own sense |
 | `audio-missing` | The audio file is not found under `data/audio/` |

@@ -1,12 +1,12 @@
 ---
 import { listProposals } from "../../../../src/edit/proposals";
 import Pagination from "../../components/Pagination.astro";
+import Time from "../../components/Time.astro";
 import Base from "../../layouts/Base.astro";
 import { requireUser } from "../../lib/auth";
 import { slugOf } from "../../lib/data";
 import { db } from "../../lib/db";
 import { pageParam } from "../../lib/edit";
-import { shortTime } from "../../lib/labels";
 
 const user = requireUser(Astro);
 if (user instanceof Response) return user;
@@ -48,7 +48,7 @@ const { proposals, total } = listProposals(db(), {
                             <td>{p.summary}</td>
                             <td>{t(`proposal.statuses.${p.status}`)}</td>
                             <td>{p.reviewNote ?? ""}</td>
-                            <td>{shortTime(p.updatedAt)}</td>
+                            <td><Time iso={p.updatedAt} /></td>
                         </tr>
                     ))}
                 </tbody>

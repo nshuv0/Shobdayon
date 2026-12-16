@@ -1,24 +1,27 @@
 ---
 import type { Finding } from "../../../../src/validation/types";
-import type { EditorOptions } from "../../lib/edit";
+import { clip, type EditorOptions, sourcesLine } from "../../lib/edit";
 import Citations from "./Citations.astro";
-import Controls from "./Controls.astro";
 import Field from "./Field.astro";
+import Fold from "./Fold.astro";
 
 type Props = {
     fields: Map<string, string> | null;
     prefix: string;
     errors: Map<string, Finding[]>;
     opts: EditorOptions;
+    open?: boolean;
 };
-const { fields, prefix, errors, opts } = Astro.props;
+const { fields, prefix, errors, opts, open = false } = Astro.props;
 const f = { fields, prefix, errors };
+const value = (name: string): string => fields?.get(`${prefix}[${name}]`) ?? "";
+const summary = clip(value("text_bn") || value("text_en"), 100);
+const meta = fields === null ? "" : sourcesLine(fields, `${prefix}[sources]`, opts.sources);
 ---
-<div class="ed-item">
-    <Controls title="fields.etymology" prefix={prefix} errors={errors} tpl={fields === null} />
+<Fold fields={fields} prefix={prefix} errors={errors} title="fields.etymology" summary={summary} meta={meta} open={open} isNew={fields !== null && value("id") === ""}>
     <p class="hint">{t("editor.hint.etymology")}</p>
     <Field {...f} field="id" kind="hidden" />
     <Field {...f} field="text_bn" label="fields.text_bn" kind="textarea" lang="bn" />
     <Field {...f} field="text_en" label="fields.text_en" kind="textarea" lang="en" />
     <Citations {...f} sources={opts.sources} />
-</div>
+</Fold>

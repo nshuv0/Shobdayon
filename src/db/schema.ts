@@ -545,4 +545,46 @@ export const entry_versions = sqliteTable(
     ],
 );
 
+// Every file a person uploaded, per uploader: a saved word may only use files its author
+// uploaded (so a forged form field cannot claim someone else's file), a pending file can be
+// shown to its uploader, and `media prune` finds files nothing uses.
+export const media_files = sqliteTable(
+    "media_files",
+    {
+        kind: text().notNull(),
+        // Relative to data/images/ or data/audio/, as entries store it.
+        file: text().notNull(),
+        user_id: integer()
+            .notNull()
+            .references(() => users.id, { onDelete: "cascade" }),
+        size: integer().notNull(),
+        created_at: text().notNull(),
+    },
+    (t) => [
+        primaryKey({ columns: [t.kind, t.file, t.user_id] }),
+        check("media_files_kind_check", sql`${t.kind} IN ('image', 'audio')`),
+        index("media_files_user_created").on(t.user_id, t.created_at),
+        index("media_files_file").on(t.file),
+    ],
+);
+
+// Usage labels and regions that maintainers added, renamed or retired. A row for a built-in code
+// overrides its interface-text name.
+export const list_terms = sqliteTable(
+    "list_terms",
+    {
+        kind: text().notNull(),
+        code: text().notNull(),
+        name_bn: text().notNull(),
+        name_en: text().notNull(),
+        retired: integer().notNull().default(0),
+        updated_at: text().notNull(),
+        updated_by: integer().references(() => users.id),
+    },
+    (t) => [
+        primaryKey({ columns: [t.kind, t.code] }),
+        check("list_terms_kind_check", sql`${t.kind} IN ('label', 'region')`),
+    ],
+);
+
 // #endregion

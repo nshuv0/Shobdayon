@@ -1,0 +1,55 @@
+---
+import { compareEntries } from "../../../src/edit/compare";
+import { explainChanges } from "../../../src/edit/explain";
+import { isChanged, proposalBase } from "../../../src/edit/proposals";
+import type { Proposal } from "../../../src/edit/types";
+import { db } from "../lib/db";
+import { clip } from "../lib/edit";
+import { num } from "../lib/text";
+import Time from "./Time.astro";
+
+/** Proposals waiting for review, each saying what it changes, so a reviewer can choose. */
+type Props = { proposals: readonly Proposal[] };
+const { proposals } = Astro.props;
+
+/** Changed parts named per proposal before "+ n more". */
+const SHOWN = 3;
+
+const rows = proposals.map((p) => {
+    if (p.entryId === null) {
+        const sense = p.entry.senses[0];
+        const meaning =
+            sense?.definition_bn ?? sense?.definition_en ?? sense?.glosses_en.join(", ") ?? "";
+        return { p, parts: meaning === "" ? [] : [clip(meaning, 90)], more: 0, changed: false };
+    }
+    const before = proposalBase(db(), p);
+    const { groups } = explainChanges(compareEntries(before, p.entry), before, p.entry);
+    const parts = groups.slice(0, SHOWN).map((g) => {
+        const name = g.kind === "word" ? t("compare.word") : t(`fields.${g.kind}`);
+        const what =
+            g.status === "changed"
+                ? [...new Set(g.rows.map((r) => t(`fields.${r.field}`)))].join(", ")
+                : t(`compare.${g.status}`);
+        return `${name}${g.n === null ? "" : ` ${num(g.n)}`}: ${what}`;
+    });
+    return { p, parts, more: groups.length - parts.length, changed: isChanged(db(), p) };
+});
+---
+<ul class="proposal-list">
+    {rows.map(({ p, parts, more, changed }) => (
+        <li>
+            <p class="proposal-head">
+                <a class="proposal-word" lang="bn" href={`/proposals/${p.id}/`}>{p.entry.lemma}</a>
+                {p.entryId === null && <span class="badge-draft">{t("review.newWord")}</span>}
+                {changed && <span class="badge-draft">{t("review.changedSince")}</span>}
+                {p.warnings > 0 && <span class="badge-draft">{t("review.warnings")}: {num(p.warnings)}</span>}
+                <span class="proposal-who">{p.authorName ?? t("history.deletedUser")} · <Time iso={p.createdAt} /></span>
+            </p>
+            <p class="proposal-parts">
+                {parts.length === 0 ? t("compare.none") : parts.join(" · ")}
+                {more > 0 && <span> {t("compare.more", { count: num(more) })}</span>}
+            </p>
+            <p class="proposal-note">{p.summary}</p>
+        </li>
+    ))}
+</ul>

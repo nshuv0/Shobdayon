@@ -30,6 +30,7 @@ bun run shobdayon fetch <source>  # download + filter one source into sources/ (
 bun run shobdayon import <source> [--dry-run]  # sources: wiktionary-en, wikidata-lexemes, wiktionary-bn
 bun run shobdayon export          # public download (JSONL + sources.json) into data/exports/
 bun run shobdayon load <file.jsonl>  # fill an empty database from a download
+bun run shobdayon media prune [--days 7] [--dry-run]   # delete old uploads nothing uses
 bun run shobdayon text import|export <dir>   # interface text <-> <dir>/bn.json, en.json (import: the files win)
 bun run shobdayon user create <username> <email> [--role superadmin]  # password from $SHOBDAYON_PASSWORD or a prompt
 bun run web:build                 # server build in web/dist/ (cd web && bun install first)
@@ -51,6 +52,9 @@ Exit codes: 0 ok, 1 findings / refused load / out-of-date schema, 2 usage or IO 
 - `src/text/`: Unicode and Bengali text helpers, JSON pointer helper; `i18n.ts` holds interface text (table `localizations`, served from memory; import/export as JSON).
 - `src/db/`: the SQLite database (through Drizzle ORM), the master copy of the word data. `schema.ts` (every table in TypeScript, the model), `open.ts` (opens, backs up, takes over pre-Drizzle databases, migrates; exports `Db` and `Connection`), `entries.ts` (entry ↔ tables, prepared statements), `sources.ts`, `id-maps.ts`.
 - `drizzle/`: generated migrations and snapshots (`0000_baseline.sql` is the pre-Drizzle schema). In git, never edit by hand, like `schema/`. The Dockerfile copies it.
+- `src/media/`: uploads (pictures and recordings in the word editor). `image.ts` and `audio.ts` decide what a file is from its bytes and strip metadata, `store.ts` writes `data/images|audio/<ab>/<hash>.<ext>` and the `media_files` ledger, `uploads.ts` turns the form's file inputs into rows and rejects files the person did not upload, `access.ts` says who may fetch a file, `prune.ts` removes unused ones. Every upload is CC BY-SA 4.0, credited to the uploader; `items.ts` builds those items, the form never carries licence or author.
+- `src/edit/`: versions, proposals, word actions, comparison, editor form (`form.ts`), and `attribution.ts` (the simple editor layout cites new and changed items to the contributor or the source they name; origins are never credited to Shobdayon).
+- `src/lists/`: what maintainers manage in the portal. `sources.ts` (sources added there; the ones in `data/sources/sources.json` are read-only), `terms.ts` (usage labels and regions, table `list_terms`). The website names them through `web/src/lib/names.ts`.
 - `src/content/`: editable site pages (the Bangla language page): `doc.ts` (safe rich-text JSON to HTML, never stored HTML), `pages.ts` (versions, proposals, review).
 - `src/auth/`: accounts. `permissions.ts` (the only place role rules live), `users.ts`, `sessions.ts`, `tokens.ts`, `flows.ts` (register, verify, login, reset), `audit.ts` (closed list of actions), `rate-limit.ts`. Shared by the CLI and the website.
 - `src/mail/`: SMTP via nodemailer when `mail.smtpUrl` is set, else the log.
@@ -62,7 +66,7 @@ Exit codes: 0 ok, 1 findings / refused load / out-of-date schema, 2 usage or IO 
 - `schema/`: generated JSON Schema files. Never edit them by hand.
 - `data/`: source registry (`sources/sources.json`, in git), audio, images; and, gitignored, `shobdayon.db` and `exports/`. Word data is not in git.
 - `sources/`: raw downloads and import reports (gitignored).
-- `web/`: the Astro website (own package.json). server-rendered under Bun; `src/lib/db.ts` holds the connection and queries; `src/middleware.ts` puts the signed-in user in `Astro.locals`; `src/lib/auth.ts` has cookies, limiters and `requireUser(Astro, permission)`; account pages post to themselves; the admin portal is `src/pages/admin/` with `layouts/Admin.astro`; pages in `src/pages/`, search at `/api/search.json`; interface text by key with the global `t("area.key", params)` (no import; `src/lib/text.ts`, declared in `env.d.ts`), in the request's language from the `lang` cookie (`num()` and `codeName()` in `src/lib/text.ts` follow it too); never write interface text in a page, add a key to both locale files.
+- `web/`: the Astro website (own package.json). server-rendered under Bun; `src/lib/db.ts` holds the connection and queries; `src/middleware.ts` puts the signed-in user in `Astro.locals` and serves `/media/...` (`src/lib/media.ts`; a page route cannot, because of the trailing-slash rule); `src/lib/auth.ts` has cookies, limiters and `requireUser(Astro, permission)`; account pages post to themselves; the admin portal is `src/pages/admin/` with `layouts/Admin.astro`; pages in `src/pages/`, search at `/api/search.json`; interface text by key with the global `t("area.key", params)` (no import; `src/lib/text.ts`, declared in `env.d.ts`), in the request's language from the `lang` cookie (`num()` and `codeName()` in `src/lib/text.ts` follow it too); never write interface text in a page, add a key to both locale files.
 - `Dockerfile`, `compose.yaml`, `Caddyfile`: deployment. The image holds code only; `./data`, `./sources` and `./config` are mounted.
 - `docs/`: public docs for contributors. `tests/`: unit, integration, fixtures.
 

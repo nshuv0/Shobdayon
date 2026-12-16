@@ -1,0 +1,8 @@
+---
+import { exactTime, shortTime } from "../lib/time";
+
+/** A time in words ("5 minutes ago"); the exact time shows on hover. */
+type Props = { iso: string | null };
+const { iso } = Astro.props;
+---
+{iso === null ? "–" : <time datetime={iso} title={exactTime(iso)}>{shortTime(iso)}</time>}

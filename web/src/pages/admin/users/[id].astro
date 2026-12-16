@@ -2,10 +2,11 @@
 import { listAudit } from "../../../../../src/auth/audit";
 import { canManageUser, isRole, ROLES } from "../../../../../src/auth/permissions";
 import { changeRole, getUser, setStatus } from "../../../../../src/auth/users";
+import Time from "../../../components/Time.astro";
 import Admin from "../../../layouts/Admin.astro";
 import { clientIp, field, requireUser } from "../../../lib/auth";
 import { db } from "../../../lib/db";
-import { shortTime } from "../../../lib/labels";
+import { shortTime } from "../../../lib/time";
 
 const actor = requireUser(Astro, "users.manage");
 if (actor instanceof Response) return actor;
@@ -15,11 +16,15 @@ if (target === null) return Astro.rewrite("/404/");
 
 let error: string | null = null;
 let done = false;
+let formState = new FormData();
 if (Astro.request.method === "POST") {
     const form = await Astro.request.formData();
+    formState = form;
     const reason = field(form, "reason").trim();
     const ip = clientIp(Astro);
     if (reason === "") error = "reason.missing";
+    else if (field(form, "action") === "status" && field(form, "confirm") !== "1")
+        error = "confirm";
     else if (field(form, "action") === "role") {
         const role = field(form, "role");
         error = isRole(role) ? changeRole(db(), actor, target.id, role, reason, ip) : "role";
@@ -59,9 +64,9 @@ const displayName = person.deletedAt === null ? person.username : t("history.del
         <dt>{t("admin.users.status")}</dt>
         <dd>{t(`statuses.${person.status}`)}{person.suspendedUntil !== null && ` (${shortTime(person.suspendedUntil)})`}</dd>
         <dt>{t("profile.joined")}</dt>
-        <dd>{shortTime(person.createdAt)}</dd>
+        <dd><Time iso={person.createdAt} /></dd>
         <dt>{t("admin.users.lastLogin")}</dt>
-        <dd>{shortTime(person.lastLoginAt)}</dd>
+        <dd><Time iso={person.lastLoginAt} /></dd>
         <dt>{t("nav.profile")}</dt>
         <dd><a href={`/u/${encodeURIComponent(person.username)}/`}>/u/{person.username}/</a></dd>
     </dl>
@@ -70,41 +75,46 @@ const displayName = person.deletedAt === null ? person.username : t("history.del
     {error !== null && <ul class="errors" role="alert"><li>{t(`errors.${error}`)}</li></ul>}
 
     {manageable === null ? (
-        <div class="admin-forms">
-            <form class="form" method="post">
-                <h2 class="pos-heading">{t("admin.users.changeRole")}</h2>
-                <input type="hidden" name="action" value="role" />
-                <div class="field">
-                    <label for="role">{t("admin.users.newRole")}</label>
-                    <select class="select" id="role" name="role">
-                        {grantable.map((r) => (
-                            <option value={r} selected={r === person.role}>{t(`roles.${r}`)}</option>
-                        ))}
-                    </select>
-                </div>
-                <div class="field">
-                    <label for="role-reason">{t("admin.users.reason")}</label>
-                    <input class="input" id="role-reason" name="reason" required maxlength="500" />
-                </div>
-                <button class="btn" type="submit">{t("admin.users.changeRole")}</button>
-            </form>
-            <form class="form" method="post">
-                <h2 class="pos-heading">{t("admin.users.changeStatus")}</h2>
-                <input type="hidden" name="action" value="status" />
-                <div class="field">
-                    <span class="label">{t("admin.users.newStatus")}</span>
-                    <label><input type="radio" name="status" value="active" checked={person.status !== "active"} /> {t("statuses.active")}</label>
-                    <label><input type="radio" name="status" value="suspended" checked={person.status === "active"} /> {t("admin.users.suspendUntil")}</label>
-                    <input class="input" type="date" name="until" min={tomorrow} value={tomorrow} aria-label={t("admin.users.suspendUntil")} />
-                    <label><input type="radio" name="status" value="blocked" /> {t("statuses.blocked")}</label>
-                </div>
-                <div class="field">
-                    <label for="status-reason">{t("admin.users.reason")}</label>
-                    <input class="input" id="status-reason" name="reason" required maxlength="500" />
-                </div>
-                <p class="hint">{t("admin.users.signOutNote")}</p>
-                <button class="btn" type="submit">{t("admin.users.changeStatus")}</button>
-            </form>
+        <div class="admin-actions">
+            <details class="action-card" open={error !== null && field(formState, "action") === "role"}>
+                <summary>{t("admin.users.changeRole")}</summary>
+                <form class="form" method="post">
+                    <input type="hidden" name="action" value="role" />
+                    <div class="field">
+                        <label for="role">{t("admin.users.newRole")}</label>
+                        <select class="select" id="role" name="role">
+                            {grantable.map((r) => (
+                                <option value={r} selected={r === person.role}>{t(`roles.${r}`)}</option>
+                            ))}
+                        </select>
+                    </div>
+                    <div class="field">
+                        <label for="role-reason">{t("admin.users.reason")}</label>
+                        <input class="input" id="role-reason" name="reason" required maxlength="500" />
+                    </div>
+                    <div><button class="btn" type="submit">{t("admin.users.changeRole")}</button></div>
+                </form>
+            </details>
+            <details class="action-card" open={error !== null && field(formState, "action") === "status"}>
+                <summary>{t(person.status === "active" ? "admin.users.suspendOrBlock" : "admin.users.changeStatus")}</summary>
+                <form class="form" method="post">
+                    <input type="hidden" name="action" value="status" />
+                    <fieldset class="field status-choices">
+                        <legend class="label">{t("admin.users.newStatus")}</legend>
+                        {person.status !== "active" && <label><input type="radio" name="status" value="active" required /> {t("statuses.active")}</label>}
+                        <label><input type="radio" name="status" value="suspended" required /> {t("admin.users.suspendUntil")}</label>
+                        <input class="input" type="date" name="until" min={tomorrow} value={tomorrow} aria-label={t("admin.users.suspendUntil")} />
+                        <label><input type="radio" name="status" value="blocked" required /> {t("statuses.blocked")}</label>
+                    </fieldset>
+                    <div class="field">
+                        <label for="status-reason">{t("admin.users.reason")}</label>
+                        <input class="input" id="status-reason" name="reason" required maxlength="500" />
+                    </div>
+                    <p class="hint">{t("admin.users.signOutNote")}</p>
+                    <label class="check"><input type="checkbox" name="confirm" value="1" required /> {t("admin.users.confirmChange", { name: displayName })}</label>
+                    <div><button class="btn" type="submit">{t("admin.users.changeStatus")}</button></div>
+                </form>
+            </details>
         </div>
     ) : (
         <p class="notice">{t(`errors.${manageable}`)}</p>
@@ -117,7 +127,7 @@ const displayName = person.deletedAt === null ? person.username : t("history.del
             <tbody>
                 {history.map((e) => (
                     <tr>
-                        <td>{shortTime(e.at)}</td>
+                        <td><Time iso={e.at} /></td>
                         <td>{t(`audit.${e.action}`)}</td>
                         <td>{e.actorName ?? (e.details?.["via"] === "cli" ? "CLI" : "–")}</td>
                         <td>{e.details === null ? "" : Object.entries(e.details).filter(([, v]) => v !== null).map(([k, v]) => `${k}: ${String(v)}`).join(", ")}</td>

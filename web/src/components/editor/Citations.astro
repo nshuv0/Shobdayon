@@ -1,6 +1,6 @@
 ---
 import type { Finding } from "../../../../src/validation/types";
-import { indices } from "../../lib/edit";
+import { hasErrors, indices, sourcesLine } from "../../lib/edit";
 import CiteRow from "./CiteRow.astro";
 
 /** The citations of one item (or of the word when `prefix` is ""). */
@@ -13,11 +13,19 @@ type Props = {
 const { fields, prefix, errors, sources } = Astro.props;
 const list = prefix === "" ? "sources" : `${prefix}[sources]`;
 const rows = fields === null ? [] : indices(fields, list);
+// One line when it is fine; the rows open when there is none yet or one has a problem.
+const line = fields === null ? "" : sourcesLine(fields, list, sources);
+const open = fields === null || rows.length === 0 || hasErrors(errors, list);
 ---
-<div class="ed-list ed-cites" data-list="sources">
-    <span class="label">{t("fields.sources")}</span>
-    <div class="ed-items">
-        {rows.map((i) => <CiteRow fields={fields} prefix={`${list}[${i}]`} errors={errors} sources={sources} />)}
+<details class="ed-cites-fold" open={open}>
+    <summary class="ed-cites-summary">
+        <span class="label">{t("fields.sources")}</span>
+        <span class="ed-cites-line">{line !== "" ? line : t("editor.sourcesNone")}</span>
+    </summary>
+    <div class="ed-list ed-cites" data-list="sources">
+        <div class="ed-items">
+            {rows.map((i) => <CiteRow fields={fields} prefix={`${list}[${i}]`} errors={errors} sources={sources} />)}
+        </div>
+        <button type="button" class="ed-add" data-add="cite">{t("editor.addSource")}</button>
     </div>
-    <button type="button" class="ed-add" data-add="cite">{t("editor.addSource")}</button>
-</div>
+</details>

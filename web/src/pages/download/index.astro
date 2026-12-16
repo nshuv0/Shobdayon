@@ -2,7 +2,8 @@
 import { EXPORT_ENTRIES, EXPORT_SOURCES } from "../../../../src/store/exports";
 import Base from "../../layouts/Base.astro";
 import { entryTotal, sourcesById } from "../../lib/db";
-import { codeName, num } from "../../lib/text";
+import { sourceName } from "../../lib/names";
+import { num } from "../../lib/text";
 
 const total = entryTotal();
 const sources = sourcesById();
@@ -21,7 +22,7 @@ const sources = sourcesById();
         <ul>
             {[...sources.values()].map((s) => (
                 <li>
-                    {codeName("sources", s.id)}: {s.license.url !== null ? <a href={s.license.url}>{s.license.name}</a> : s.license.name}
+                    {sourceName(s.id)}: {s.license.url !== null ? <a href={s.license.url}>{s.license.name}</a> : s.license.name}
                 </li>
             ))}
         </ul>

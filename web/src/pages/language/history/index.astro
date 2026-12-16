@@ -1,10 +1,10 @@
 ---
 import { listPageVersions } from "../../../../../src/content/pages";
 import Pagination from "../../../components/Pagination.astro";
+import Time from "../../../components/Time.astro";
 import Base from "../../../layouts/Base.astro";
 import { db } from "../../../lib/db";
 import { pageParam } from "../../../lib/edit";
-import { shortTime } from "../../../lib/labels";
 import { num } from "../../../lib/text";
 
 const PAGE = 50;
@@ -41,7 +41,7 @@ const person = (name: string | null, id: number | null) =>
                             <td>{t(`language.kind.${v.kind}`)}</td>
                             <td>{v.authorName !== null ? <a href={`/u/${encodeURIComponent(v.authorName)}/`}>{v.authorName}</a> : person(null, v.authorId)}</td>
                             <td>{person(v.reviewerName, v.reviewerId)}</td>
-                            <td>{shortTime(v.at)}</td>
+                            <td><Time iso={v.at} /></td>
                             <td>{v.reason ?? ""}</td>
                         </tr>
                     ))}

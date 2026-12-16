@@ -2,11 +2,12 @@
 import { getUserByUsername } from "../../../../src/auth/users";
 import { versionsByAuthor } from "../../../../src/edit/history";
 import Pagination from "../../components/Pagination.astro";
+import Time from "../../components/Time.astro";
 import Base from "../../layouts/Base.astro";
 import { slugOf } from "../../lib/data";
 import { db } from "../../lib/db";
 import { pageParam } from "../../lib/edit";
-import { bnNumber, shortTime } from "../../lib/labels";
+import { bnNumber } from "../../lib/labels";
 import { num } from "../../lib/text";
 
 const person = getUserByUsername(db(), decodeURIComponent(Astro.params["username"] ?? ""));
@@ -54,7 +55,7 @@ const joinedEn = joined.toLocaleDateString("en-GB", {
                             <td lang="bn"><a href={`/word/${slugOf(v.entryId)}/history/${v.n}/`}>{v.entry.lemma}</a></td>
                             <td>{t(`history.kind.${v.kind}`)}</td>
                             <td>{v.reason ?? ""}</td>
-                            <td>{shortTime(v.at)}</td>
+                            <td><Time iso={v.at} /></td>
                         </tr>
                     ))}
                 </tbody>

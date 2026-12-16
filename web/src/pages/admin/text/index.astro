@@ -1,12 +1,14 @@
 ---
+import { TEXT_GROUPS } from "../../../../../src/text/areas";
 import {
     applyImport,
     type ImportError,
     type ImportPlan,
     LANGS,
     type Lang,
+    placeholders,
     planImport,
-    setText,
+    setTexts,
     type TextResult,
 } from "../../../../../src/text/i18n";
 import Pagination from "../../../components/Pagination.astro";
@@ -14,13 +16,17 @@ import Admin from "../../../layouts/Admin.astro";
 import { field, requireUser } from "../../../lib/auth";
 import { db } from "../../../lib/db";
 import { pageParam } from "../../../lib/edit";
-import { langOf, num, texts } from "../../../lib/text";
+import { codeName, langOf, num, texts } from "../../../lib/text";
 
 const user = requireUser(Astro, "text.edit");
 if (user instanceof Response) return user;
 
-/** Feedback for one saved cell, shown beside it. */
-let saved: { key: string; lang: Lang; result: TextResult } | null = null;
+/** What saving one row did, with what was typed so a refused text is not lost. */
+let saved: {
+    key: string;
+    results: Map<Lang, TextResult | "unchanged">;
+    cells: { lang: Lang; text: string; baseUpdatedAt: string }[];
+} | null = null;
 /** An import: checked files waiting for confirmation, or the result after applying. */
 let importState:
     | { stage: "errors"; problems: { file: string; text: string }[] }
@@ -33,17 +39,12 @@ if (Astro.request.method === "POST") {
     const action = field(form, "action");
     if (action === "save") {
         const key = field(form, "key");
-        const cellLang = langOf(field(form, "lang"));
-        saved = {
-            key,
-            lang: cellLang,
-            result: setText(db(), texts(), user, {
-                key,
-                lang: cellLang,
-                text: field(form, "text"),
-                baseUpdatedAt: field(form, "base"),
-            }),
-        };
+        const cells = LANGS.map((lang) => ({
+            lang,
+            text: field(form, `text-${lang}`),
+            baseUpdatedAt: field(form, `base-${lang}`),
+        }));
+        saved = { key, cells, results: setTexts(db(), texts(), user, key, cells) };
     } else if (action === "preview" || action === "apply") {
         // Preview reads the uploaded files; apply re-reads the same JSON from hidden fields.
         const files: Record<string, string> = {};
@@ -87,15 +88,27 @@ if (Astro.request.method === "POST") {
     }
 }
 
+/** Where a section's text can be seen; sections without one page have no link. */
+const PAGES: Readonly<Record<string, string>> = {
+    ...{ home: "/", search: "/", nav: "/", footer: "/", site: "/", browse: "/browse/" },
+    ...{ about: "/about/", download: "/download/", language: "/language/", account: "/account/" },
+    ...{ contributions: "/account/contributions/", admin: "/admin/", review: "/admin/review/" },
+    ...{ audit: "/admin/audit/" },
+};
 const params = Astro.url.searchParams;
 const q = (params.get("q") ?? "").trim().toLowerCase();
 const area = params.get("area") ?? "";
+const listing = q !== "" || area !== "";
 const store = texts();
 const allKeys = store.keys();
-const areas = [...new Set(allKeys.map((k) => k.split(".")[0] ?? k))];
+const areaOf = (key: string): string => key.split(".")[0] ?? key;
+const areaName = (name: string): string => codeName("admin.text.areas", name);
+const counts = new Map<string, number>();
+for (const k of allKeys) counts.set(areaOf(k), (counts.get(areaOf(k)) ?? 0) + 1);
 const shown = allKeys.filter((k) => {
-    if (area !== "" && !k.startsWith(`${area}.`)) return false;
-    if (q === "") return true;
+    if (area !== "" && areaOf(k) !== area) return false;
+    // The row just saved stays listed even if its new text no longer matches the search.
+    if (q === "" || saved?.key === k) return true;
     return (
         k.toLowerCase().includes(q) ||
         LANGS.some((l) => (store.row(k, l)?.text ?? "").toLowerCase().includes(q))
@@ -105,11 +118,59 @@ const PAGE = 40;
 const page = pageParam(Astro.url);
 const visible = shown.slice((page - 1) * PAGE, page * PAGE);
 const here = Astro.url.pathname + Astro.url.search;
+
+/** One key's two languages, as the row shows them. */
+const rowOf = (key: string) => {
+    const mine = saved?.key === key ? saved : null;
+    const cells = LANGS.map((lang) => {
+        const row = store.row(key, lang);
+        const result = mine?.results.get(lang);
+        const refused = result !== undefined && result !== null && result !== "unchanged";
+        const typed = mine?.cells.find((c) => c.lang === lang);
+        return {
+            lang,
+            text: (refused ? typed?.text : row?.text) ?? "",
+            // A refused save keeps its starting point, so a changed text is not overwritten.
+            base: (refused ? typed?.baseUpdatedAt : row?.updatedAt) ?? "",
+            problem: refused ? result : null,
+        };
+    });
+    const rows = Math.max(
+        ...cells.map((c) =>
+            c.text.split("\n").reduce((n, line) => n + Math.max(1, Math.ceil(line.length / 45)), 0),
+        ),
+    );
+    const results = mine === null ? [] : [...mine.results.values()];
+    return {
+        cells,
+        rows: Math.min(8, rows),
+        names: placeholders(cells[0]?.text ?? "").map((n) => `{${n}}`),
+        savedNow: results.includes(null),
+        unchanged: results.length > 0 && results.every((r) => r === "unchanged"),
+    };
+};
 ---
 <Admin title={t("admin.nav.text")} section="text">
     <h1 class="title">{t("admin.nav.text")}</h1>
     <p class="search-hint">{t("admin.text.intro")}</p>
 
+    <form class="text-search" method="get" action="/admin/text/">
+        <input class="input" name="q" type="search" value={params.get("q") ?? ""} placeholder={t("admin.text.search")} aria-label={t("admin.text.search")} />
+        <button class="btn btn-quiet" type="submit">{t("admin.filter")}</button>
+    </form>
+
+    {!listing ? (
+        <>
+            {TEXT_GROUPS.map((g) => (
+                <section>
+                    <h2 class="pos-heading">{t(`admin.text.groups.${g.id}`)}</h2>
+                    <ul class="text-areas">
+                        {g.areas.filter((a) => counts.has(a)).map((a) => (
+                            <li><a href={`?area=${a}`}><span>{areaName(a)}</span><span class="ed-count">{num(counts.get(a) ?? 0)}</span></a></li>
+                        ))}
+                    </ul>
+                </section>
+            ))}
     <details class="text-tools" open={importState !== null}>
         <summary>{t("admin.text.importExport")}</summary>
         <p>
@@ -158,76 +219,62 @@ const here = Astro.url.pathname + Astro.url.search;
         )}
     </details>
 
-    <form class="filters" method="get">
-        <div class="field">
-            <label for="q">{t("admin.text.search")}</label>
-            <input class="input" id="q" name="q" type="search" value={params.get("q") ?? ""} />
-        </div>
-        <div class="field">
-            <label for="area">{t("admin.text.area")}</label>
-            <select class="select" id="area" name="area">
-                <option value="">–</option>
-                {areas.map((a) => <option value={a} selected={a === area}>{a}</option>)}
-            </select>
-        </div>
-        <button class="btn btn-quiet" type="submit">{t("admin.filter")}</button>
-    </form>
-    <p class="search-hint">{t("admin.total", { count: num(shown.length) })}</p>
-
-    <div class="table-wrap">
-        <table class="table text-table">
-            <thead><tr><th>{t("admin.text.key")}</th>{LANGS.map((l) => <th>{l}</th>)}</tr></thead>
-            <tbody>
-                {visible.map((key) => (
-                    <tr id={`k-${key}`}>
-                        <td><code>{key}</code></td>
-                        {LANGS.map((l) => {
-                            const row = store.row(key, l);
-                            const mine = saved !== null && saved.key === key && saved.lang === l;
-                            return (
-                                <td>
-                                    <form method="post" action={here} class="text-cell">
-                                        <input type="hidden" name="action" value="save" />
-                                        <input type="hidden" name="key" value={key} />
-                                        <input type="hidden" name="lang" value={l} />
-                                        <input type="hidden" name="base" value={row?.updatedAt ?? ""} />
-                                        <textarea class="input" name="text" lang={l} rows={Math.min(6, Math.max(1, Math.ceil((row?.text.length ?? 0) / 60)))} aria-label={`${key} ${l}`}>{row?.text ?? ""}</textarea>
-                                        <button class="btn btn-quiet" type="submit">{t("admin.text.save")}</button>
-                                        {mine && (saved?.result === null
-                                            ? <span class="saved" role="status">{t("admin.text.saved")}</span>
-                                            : <span class="error-inline" role="alert">{t(`admin.text.result.${saved?.result}`)}</span>)}
-                                    </form>
-                                </td>
-                            );
-                        })}
-                    </tr>
-                ))}
-            </tbody>
-        </table>
-    </div>
-    <Pagination page={page} total={shown.length} perPage={PAGE} />
+        </>
+    ) : (
+        <>
+            <p class="meta-line">
+                <a href="/admin/text/">{t("admin.text.allSections")}</a>
+                {PAGES[area] !== undefined && <a href={PAGES[area]}>{t("admin.text.openPage")}</a>}
+                <span>{t("admin.text.count", { count: num(shown.length) })}</span>
+            </p>
+            {area !== "" && <h2 class="pos-heading">{areaName(area)}</h2>}
+            {visible.length === 0 && <p class="search-hint">{t("admin.text.none")}</p>}
+            {visible.map((key) => {
+                const row = rowOf(key);
+                return (
+                    <form method="post" action={here} class="text-row" id={`k-${key}`}>
+                        <input type="hidden" name="action" value="save" />
+                        <input type="hidden" name="key" value={key} />
+                        <p class="text-key">{area === "" && <span>{areaName(areaOf(key))}</span>}<code>{key}</code></p>
+                        <div class="ed-cols">
+                            {row.cells.map((c) => (
+                                <label class="field">
+                                    <span class="label">{t(`admin.text.langs.${c.lang}`)}</span>
+                                    <textarea class="textarea" name={`text-${c.lang}`} lang={c.lang} rows={row.rows}>{c.text}</textarea>
+                                    <input type="hidden" name={`base-${c.lang}`} value={c.base} />
+                                    {c.problem !== null && <span class="error-inline" role="alert">{t(`admin.text.result.${c.problem}`)}</span>}
+                                </label>
+                            ))}
+                        </div>
+                        <div class="text-actions">
+                            <button class="btn btn-quiet" type="submit">{t("admin.text.save")}</button>
+                            {row.savedNow && <span class="saved" role="status">{t("admin.text.saved")}</span>}
+                            {row.unchanged && <span class="hint" role="status">{t("admin.text.unchanged")}</span>}
+                            {row.names.length > 0 && <span class="hint">{t("admin.text.keep", { names: row.names.join(" ") })}</span>}
+                        </div>
+                    </form>
+                );
+            })}
+            <Pagination page={page} total={shown.length} perPage={PAGE} />
+        </>
+    )}
 <script>
-    // Saving a text changes only that cell: the page keeps its place. Without this script (or if it
+    // Saving changes only that row: the page keeps its place. Without this script (or if it
     // fails) the form is posted normally.
     document.addEventListener(
         "submit",
         async (event) => {
             const form = event.target;
-            if (!(form instanceof HTMLFormElement) || !form.classList.contains("text-cell")) return;
+            if (!(form instanceof HTMLFormElement) || !form.classList.contains("text-row")) return;
             event.preventDefault();
-            const field = (name: string) => form.querySelector<HTMLInputElement>(`[name=${name}]`)?.value;
             const button = form.querySelector("button");
             button?.setAttribute("disabled", "");
             try {
                 // A field named "action" hides form.action, so read the attribute.
                 const response = await fetch(form.getAttribute("action") ?? location.href, { method: "POST", body: new FormData(form) });
                 const page = new DOMParser().parseFromString(await response.text(), "text/html");
-                const fresh = [...page.querySelectorAll<HTMLFormElement>("form.text-cell")].find(
-                    (f) =>
-                        f.querySelector<HTMLInputElement>("[name=key]")?.value === field("key") &&
-                        f.querySelector<HTMLInputElement>("[name=lang]")?.value === field("lang"),
-                );
-                if (!response.ok || !fresh) throw new Error("no cell");
+                const fresh = page.getElementById(form.id);
+                if (!response.ok || !fresh) throw new Error("no row");
                 form.replaceWith(document.importNode(fresh, true));
             } catch {
                 button?.removeAttribute("disabled");

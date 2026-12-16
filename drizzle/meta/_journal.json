@@ -15,6 +15,20 @@
       "when": 1796494036017,
       "tag": "0001_wide_nicolaos",
       "breakpoints": true
+    },
+    {
+      "idx": 2,
+      "version": "6",
+      "when": 1797368248752,
+      "tag": "0002_outstanding_the_professor",
+      "breakpoints": true
+    },
+    {
+      "idx": 3,
+      "version": "6",
+      "when": 1797405647433,
+      "tag": "0003_nasty_prowler",
+      "breakpoints": true
     }
   ]
 }

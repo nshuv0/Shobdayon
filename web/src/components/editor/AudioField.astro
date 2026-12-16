@@ -1,0 +1,41 @@
+---
+import type { MediaProblem } from "../../../../src/media/limits";
+import type { Audio } from "../../../../src/schema/entry";
+import type { Finding } from "../../../../src/validation/types";
+import Field from "./Field.astro";
+
+/** A pronunciation's recording: the current one (with a remove box) and a file input for a new one. */
+type Props = {
+    fields: Map<string, string> | null;
+    prefix: string;
+    errors: Map<string, Finding[]>;
+    known: Audio | null;
+    problems: Map<string, MediaProblem>;
+};
+const { fields, prefix, errors, known, problems } = Astro.props;
+const file = fields?.get(`${prefix}[audio_file]`) ?? "";
+const input = fields === null ? {} : { name: `${prefix}[new_audio]` };
+const remove = fields === null ? {} : { name: `${prefix}[audio_remove]` };
+const bad = problems.get(`${prefix}[audio_file]`) ?? problems.get(`${prefix}[new_audio]`);
+---
+<div class="ed-media-audio">
+    <Field fields={fields} prefix={prefix} field="audio_file" kind="hidden" errors={errors} />
+    {file !== "" && (
+        <div class="ed-media">
+            <span class="label">{t("editor.recording")}</span>
+            <audio controls preload="none" src={`/media/audio/${file}`}></audio>
+            {known !== null && known.file === file && known.contributor !== null && (
+                <p class="hint">{t("media.recordedBy", { name: known.contributor })}</p>
+            )}
+            <label class="check">
+                <input type="checkbox" data-field="audio_remove" {...remove} value="1" /> {t("editor.removeMedia")}
+            </label>
+        </div>
+    )}
+    <label class="field">
+        <span class="label">{t("editor.addRecording")}</span>
+        <input class="input" type="file" accept=".opus,.ogg,audio/ogg,audio/opus" data-field="new_audio" {...input} />
+        <span class="hint">{t("editor.newAudio")}</span>
+    </label>
+    {bad !== undefined && <p class="error-inline">{t(`media.problem.${bad}`)}</p>}
+</div>

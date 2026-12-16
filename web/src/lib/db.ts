@@ -10,8 +10,14 @@ import type { Source } from "../../../src/schema/source";
 import { searchKey } from "../../../src/text/unicode";
 import { clip, slugOf } from "./data";
 
-/** One search result: lemma, URL slug, short meaning, and 1 if unreviewed. */
-export type SearchRow = [lemma: string, slug: string, meaning: string, draft: 0 | 1];
+/** One search result: lemma, URL slug, short meaning, 1 if unreviewed, and homograph number (0: none). */
+export type SearchRow = [
+    lemma: string,
+    slug: string,
+    meaning: string,
+    draft: 0 | 1,
+    homograph: number,
+];
 
 export type LetterCount = { letter: string; slug: string; count: number };
 
@@ -130,14 +136,37 @@ export function letterOfSlug(slug: string): string | null {
 }
 
 /** Every word starting with a letter, sorted. */
-export function wordsStartingWith(letter: string): { lemma: string; slug: string }[] {
+export function wordsStartingWith(
+    letter: string,
+): { lemma: string; slug: string; homograph: number | null }[] {
     return db()
-        .select({ id: entries.id, lemma: entries.lemma })
+        .select({ id: entries.id, lemma: entries.lemma, homograph: entries.homograph })
         .from(entries)
         .where(sql`substr(${entries.lemma}, 1, 1) = ${letter}`)
         .all()
         .sort((a, b) => collator.compare(a.lemma, b.lemma) || (a.id < b.id ? -1 : 1))
-        .map((r) => ({ lemma: r.lemma, slug: slugOf(r.id) }));
+        .map((r) => ({ lemma: r.lemma, slug: slugOf(r.id), homograph: r.homograph }));
+}
+
+/** The other words spelt exactly like `lemma`, by homograph number, each with a short meaning. */
+export function sameSpelling(
+    lemma: string,
+    id: string,
+): { lemma: string; slug: string; homograph: number | null; meaning: string }[] {
+    const rows = db()
+        .select({ id: entries.id, lemma: entries.lemma, homograph: entries.homograph })
+        .from(entries)
+        .where(and(eq(entries.search_key, searchKey(lemma)), eq(entries.lemma, lemma)))
+        .orderBy(asc(entries.homograph), asc(entries.id))
+        .all()
+        .filter((r) => r.id !== id);
+    const meaning = meanings(rows.map((r) => r.id));
+    return rows.map((r) => ({
+        lemma: r.lemma,
+        slug: slugOf(r.id),
+        homograph: r.homograph,
+        meaning: meaning.get(r.id) ?? "",
+    }));
 }
 
 /** Bangla search: exact matches first, then lemmas starting with the query (shortest first). */
@@ -145,7 +174,12 @@ export function searchBangla(query: string): SearchRow[] {
     const key = searchKey(query);
     if (key === "") return [];
     const rows = db()
-        .select({ id: entries.id, lemma: entries.lemma, review_status: entries.review_status })
+        .select({
+            id: entries.id,
+            lemma: entries.lemma,
+            review_status: entries.review_status,
+            homograph: entries.homograph,
+        })
         .from(entries)
         .where(and(gte(entries.search_key, key), lt(entries.search_key, `${key}\u{10FFFF}`)))
         .orderBy(
@@ -162,6 +196,7 @@ export function searchBangla(query: string): SearchRow[] {
         slugOf(r.id),
         meaning.get(r.id) ?? "",
         draft(r.review_status),
+        r.homograph ?? 0,
     ]);
 }
 
@@ -179,7 +214,8 @@ export function searchEnglish(query: string): SearchRow[] {
         term: string;
         lemma: string;
         review_status: string;
-    }>(sql`SELECT t.entry_id, t.term, e.lemma, e.review_status
+        homograph: number | null;
+    }>(sql`SELECT t.entry_id, t.term, e.lemma, e.review_status, e.homograph
         FROM search_en JOIN search_terms t ON t.id = search_en.rowid
         JOIN entries e ON e.id = t.entry_id
         WHERE search_en MATCH ${match} ORDER BY rank LIMIT 200`);
@@ -196,7 +232,13 @@ export function searchEnglish(query: string): SearchRow[] {
         .sort((a, b) => a.s - b.s || a.r.term.length - b.r.term.length || a.i - b.i)
         .filter(({ r }) => !seen.has(r.entry_id) && seen.add(r.entry_id) !== undefined)
         .slice(0, SEARCH_LIMIT)
-        .map(({ r }) => [r.lemma, slugOf(r.entry_id), clip(r.term), draft(r.review_status)]);
+        .map(({ r }) => [
+            r.lemma,
+            slugOf(r.entry_id),
+            clip(r.term),
+            draft(r.review_status),
+            r.homograph ?? 0,
+        ]);
 }
 
 // Private helpers

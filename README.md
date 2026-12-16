@@ -30,7 +30,13 @@ download, because they are far too large for git.
 - **Editing (backend phase 2):** a word editor, proposals reviewed by maintainers from one queue
   (with comments), a public history of every word with comparison and revert, contributor
   profiles, and account deletion.
-- **Next:** site settings, vocabularies and design in the admin portal (phase 3).
+- **Pictures and recordings:** contributors add a picture to a meaning or a recording to a
+  pronunciation from the word editor. Uploads are always the uploader's own work under CC BY-SA 4.0,
+  are checked by content (JPEG, PNG, WebP; Ogg Opus), lose their location and camera data, and go
+  through the same review as the text. Unreviewed files are visible only to their uploader and
+  maintainers.
+- **Sources and word lists (backend phase 3):** maintainers add books, dictionaries and websites
+  to cite, and add, rename or retire usage labels and regions, in the admin portal.
 
 ## Getting the data
 
@@ -130,6 +136,7 @@ Useful commands:
 bun run shobdayon validate [--strict] [--format text|json]
 bun run shobdayon load <file.jsonl>
 bun run shobdayon export [--output <dir>]
+bun run shobdayon media prune [--days <n>] [--dry-run]
 bun run shobdayon schema build
 bun run shobdayon schema check
 ```
@@ -148,7 +155,7 @@ or out-of-date schema files (`schema check`). 2 means a usage or IO failure, or 
 | `data/shobdayon.db` | The word database (gitignored; the master copy lives on the server) |
 | `data/exports/` | The generated download files (gitignored) |
 | `data/sources/sources.json` | The source registry |
-| `data/audio/`, `data/images/` | Media files referenced by entries |
+| `data/audio/`, `data/images/` | Uploaded and imported media referenced by entries (not in the database or its backups: copy them with `rsync`) |
 | `schema/` | Generated JSON Schema files; do not edit by hand |
 | `sources/` | Raw third-party downloads; gitignored |
 | `src/` | The TypeScript code: `schema`, `text`, `db`, `store`, `validation`, `import`, `auth`, `edit`, `cli` |

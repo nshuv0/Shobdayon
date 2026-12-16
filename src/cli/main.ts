@@ -7,6 +7,7 @@ import { SOURCE_IDS, type SourceId } from "../import/types";
 import { runExport } from "./commands/export";
 import { type ImportOptions, runImport } from "./commands/import";
 import { runLoad } from "./commands/load";
+import { runMediaPrune } from "./commands/media";
 import { runSchema } from "./commands/schema";
 import { runTextExport, runTextImport } from "./commands/text";
 import { runUserCreate, runUserRole } from "./commands/user";
@@ -27,6 +28,8 @@ Commands:
   import <source> [--input <file>] [--dry-run]
   export [--output <dir>]   Write the public download (default data/exports/)
   load <file.jsonl>         Fill an empty database from a download
+  media prune [--days <n>] [--dry-run]   Delete uploads (older than n days, default 7) that no
+                            word, version or proposal uses
   text import <dir>         Make interface text match <dir>/bn.json and en.json
   text export <dir>         Write interface text to <dir>/bn.json and en.json
   user create <username> <email> [--role <role>]   Password from $SHOBDAYON_PASSWORD or a prompt
@@ -64,6 +67,8 @@ export async function main(argv: string[]): Promise<number> {
                 return await exportCommand(rest);
             case "load":
                 return await loadCommand(rest);
+            case "media":
+                return mediaCommand(rest);
             case "text":
                 return textCommand(rest);
             case "user":
@@ -200,6 +205,32 @@ async function loadCommand(args: string[]): Promise<number> {
     const [file, ...extra] = positionals;
     if (file === undefined || extra.length > 0) return usageError("Expected: load <file.jsonl>.");
     return runLoad(file, dataPaths(values));
+}
+
+function mediaCommand(args: string[]): number {
+    const { values, positionals } = parseArgs({
+        args,
+        strict: true,
+        allowPositionals: true,
+        options: {
+            days: { type: "string" },
+            "dry-run": { type: "boolean" },
+            ...DATA_OPTIONS,
+            help: { type: "boolean", short: "h" },
+        },
+    });
+    if (values.help) {
+        out(USAGE);
+        return 0;
+    }
+    if (positionals.length !== 1 || positionals[0] !== "prune") {
+        return usageError("Expected: media prune [--days <n>] [--dry-run].");
+    }
+    const days = values.days === undefined ? 7 : Number(values.days);
+    if (!Number.isInteger(days) || days < 1) {
+        return usageError(`Invalid --days: ${values.days} (expected a whole number, at least 1).`);
+    }
+    return runMediaPrune({ ...dataPaths(values), days, dryRun: values["dry-run"] ?? false });
 }
 
 function textCommand(args: string[]): number {

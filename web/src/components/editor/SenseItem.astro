@@ -1,34 +1,62 @@
 ---
+import type { MediaProblem } from "../../../../src/media/limits";
 import type { Image } from "../../../../src/schema/entry";
 import type { Finding } from "../../../../src/validation/types";
-import { type EditorOptions, indices } from "../../lib/edit";
+import { clip, type EditorOptions, indices, sourcesLine } from "../../lib/edit";
 import Citations from "./Citations.astro";
-import Controls from "./Controls.astro";
 import ExampleItem from "./ExampleItem.astro";
 import Field from "./Field.astro";
+import Fold from "./Fold.astro";
+import ImageRows from "./ImageRows.astro";
 import RelationItem from "./RelationItem.astro";
+import RelationLists from "./RelationLists.astro";
 
-/** One meaning, with its examples and related words. `images` are shown read-only. */
+/** One meaning, with its examples, related words and pictures (`images` are the known ones). */
 type Props = {
     fields: Map<string, string> | null;
     prefix: string;
     errors: Map<string, Finding[]>;
     opts: EditorOptions;
     images?: readonly Image[];
+    problems?: Map<string, MediaProblem>;
+    /** Short lists start open. */
+    open?: boolean;
 };
-const { fields, prefix, errors, opts, images = [] } = Astro.props;
+const {
+    fields,
+    prefix,
+    errors,
+    opts,
+    images = [],
+    problems = new Map(),
+    open = false,
+} = Astro.props;
 const f = { fields, prefix, errors };
+const simple = opts.layout === "simple";
 const examples = fields === null ? [] : indices(fields, `${prefix}[examples]`);
 const relations = fields === null ? [] : indices(fields, `${prefix}[relations]`);
+const value = (name: string): string => fields?.get(`${prefix}[${name}]`) ?? "";
+const pos = opts.pos.find((o) => o.value === value("part_of_speech"))?.label ?? "";
+const text = value("definition_bn") || value("definition_en") || value("glosses_en");
+const summary = [pos, clip(text, 90)].filter((x) => x !== "").join(" · ");
+const meta = fields === null ? "" : sourcesLine(fields, `${prefix}[sources]`, opts.sources);
 ---
-<div class="ed-item ed-sense">
-    <Controls title="fields.sense" prefix={prefix} errors={errors} tpl={fields === null} />
+<Fold fields={fields} prefix={prefix} errors={errors} title="fields.sense" summary={summary} meta={meta} open={open} isNew={fields !== null && value("id") === ""}>
     <Field {...f} field="id" kind="hidden" />
     <Field {...f} field="part_of_speech" label="fields.part_of_speech" kind="select" options={opts.pos} />
-    <Field {...f} field="definition_bn" label="fields.definition_bn" kind="textarea" lang="bn" />
-    <Field {...f} field="definition_en" label="fields.definition_en" kind="textarea" lang="en" />
-    <Field {...f} field="glosses_en" label="fields.glosses_en" kind="textarea" hint="editor.hint.lines" lang="en" />
-    <Field {...f} field="labels" label="fields.labels" hint="editor.hint.comma" />
+    <Field {...f} field="definition_bn" label="fields.definition_bn" kind="textarea" lang="bn" rows={simple ? 3 : 2} />
+    {simple ? (
+        <div class="ed-cols">
+            <Field {...f} field="definition_en" label="fields.definition_en" kind="textarea" lang="en" />
+            <Field {...f} field="glosses_en" label="fields.glosses_en" kind="textarea" hint="editor.hint.lines" lang="en" />
+        </div>
+    ) : (
+        <>
+            <Field {...f} field="definition_en" label="fields.definition_en" kind="textarea" lang="en" />
+            <Field {...f} field="glosses_en" label="fields.glosses_en" kind="textarea" hint="editor.hint.lines" lang="en" />
+        </>
+    )}
+    <Field {...f} field="labels" label="fields.labels" tags="choices" choices={opts.labels} hint={simple ? undefined : "editor.hint.comma"} />
     <div class="ed-list" data-list="examples">
         <span class="label">{t("editor.examples")}</span>
         <div class="ed-items">
@@ -36,15 +64,17 @@ const relations = fields === null ? [] : indices(fields, `${prefix}[relations]`)
         </div>
         <button type="button" class="ed-add" data-add="example">{t("editor.addExample")}</button>
     </div>
-    <div class="ed-list" data-list="relations">
-        <span class="label">{t("fields.relations")}</span>
-        <div class="ed-items">
-            {relations.map((i) => <RelationItem {...f} prefix={`${prefix}[relations][${i}]`} opts={opts} />)}
+    {simple ? (
+        <RelationLists {...f} />
+    ) : (
+        <div class="ed-list" data-list="relations">
+            <span class="label">{t("fields.relations")}</span>
+            <div class="ed-items">
+                {relations.map((i) => <RelationItem {...f} prefix={`${prefix}[relations][${i}]`} opts={opts} />)}
+            </div>
+            <button type="button" class="ed-add" data-add="relation">{t("editor.addRelation")}</button>
         </div>
-        <button type="button" class="ed-add" data-add="relation">{t("editor.addRelation")}</button>
-    </div>
-    {images.length > 0 && (
-        <p class="hint">{t("fields.image")}: {images.map((im) => <code>{im.file} </code>)} ({t("editor.readOnly")})</p>
     )}
-    <Citations {...f} sources={opts.sources} />
-</div>
+    <ImageRows {...f} known={images} problems={problems} />
+    {!simple && <Citations {...f} sources={opts.sources} />}
+</Fold>

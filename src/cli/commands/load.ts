@@ -1,10 +1,18 @@
+import { readFileSync } from "node:fs";
+import { dirname, join } from "node:path";
 import { entryCount, writeEntry } from "../../db/entries";
 import { syncSources } from "../../db/sources";
 import { fileLines } from "../../import/util";
 import type { LexicalEntry } from "../../schema/entry";
+import type { Source } from "../../schema/source";
+import { EXPORT_SOURCES } from "../../store/exports";
 import { isFile } from "../../store/fs";
 import { decodeEntry } from "../../store/read";
-import { createSchemaValidators, defaultSchemaSource } from "../../validation/schema-validator";
+import {
+    createSchemaValidators,
+    defaultSchemaSource,
+    type SchemaValidators,
+} from "../../validation/schema-validator";
 import { checkEntryValue, DatasetIOError, type EntryDeps } from "../../validation/validate";
 import { loadRegistry, openOrCreate } from "./db";
 
@@ -20,6 +28,10 @@ export async function runLoad(file: string, opts: { db: string; data: string }):
         if (!isFile(file)) throw new DatasetIOError(`Dump not found: ${file}`);
         const validators = createSchemaValidators(defaultSchemaSource());
         const sources = loadRegistry(opts.data, validators);
+        // A download's own registry also lists sources added in the admin portal.
+        for (const s of dumpSources(file, validators)) {
+            if (!sources.has(s.id)) sources.set(s.id, s);
+        }
         const deps: EntryDeps = { validators, sources, mediaExists: () => true };
 
         const db = openOrCreate(opts.db);
@@ -82,4 +94,15 @@ export async function runLoad(file: string, opts: { db: string; data: string }):
         }
         throw e;
     }
+}
+
+/** The `sources.json` written beside a dump by `export`, if there is a valid one. */
+function dumpSources(file: string, validators: SchemaValidators): Source[] {
+    const path = join(dirname(file), EXPORT_SOURCES);
+    if (!isFile(path)) return [];
+    const decoded = decodeEntry(new Uint8Array(readFileSync(path)));
+    if (!decoded.ok || validators.registry(decoded.value).length > 0) {
+        throw new DatasetIOError(`Source registry beside the dump is invalid: ${path}`);
+    }
+    return decoded.value as Source[];
 }

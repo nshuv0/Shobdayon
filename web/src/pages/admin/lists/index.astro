@@ -1,0 +1,94 @@
+---
+import {
+    listTerms,
+    saveTerm,
+    TERM_KINDS,
+    type TermKind,
+    type TermProblem,
+} from "../../../../../src/lists/terms";
+import Admin from "../../../layouts/Admin.astro";
+import { field, requireUser } from "../../../lib/auth";
+import { db } from "../../../lib/db";
+import { builtInTerms, termName } from "../../../lib/names";
+
+const user = requireUser(Astro, "lists.manage");
+if (user instanceof Response) return user;
+
+let problem: TermProblem | null = null;
+let failed: { kind: TermKind; create: boolean; code: string; bn: string; en: string } | null = null;
+if (Astro.request.method === "POST") {
+    const form = await Astro.request.formData();
+    const kind: TermKind = field(form, "kind") === "region" ? "region" : "label";
+    const create = field(form, "action") === "add";
+    const term = {
+        kind,
+        code: field(form, "code").trim(),
+        nameBn: field(form, "bn"),
+        nameEn: field(form, "en"),
+        retired: field(form, "retired") === "1",
+    };
+    problem = saveTerm(db(), user, term, { create, builtIn: builtInTerms(kind) });
+    if (problem === null)
+        return Astro.redirect(
+            `/admin/lists/?saved=${encodeURIComponent(term.code)}#${kind}-${term.code}`,
+            303,
+        );
+    failed = { kind, create, code: term.code, bn: term.nameBn, en: term.nameEn };
+}
+const saved = Astro.url.searchParams.get("saved");
+
+const lists = TERM_KINDS.map((kind) => {
+    const stored = new Map(listTerms(db(), kind).map((term) => [term.code, term]));
+    const codes = [...new Set([...builtInTerms(kind), ...stored.keys()])].sort();
+    return {
+        kind,
+        rows: codes.map((code) => ({
+            code,
+            bn: stored.get(code)?.nameBn ?? termName(kind, code, "bn"),
+            en: stored.get(code)?.nameEn ?? termName(kind, code, "en"),
+            retired: stored.get(code)?.retired ?? false,
+        })),
+    };
+});
+---
+<Admin title={t("admin.nav.lists")} section="lists">
+    <h1 class="title">{t("admin.nav.lists")}</h1>
+    <p class="search-hint">{t("admin.lists.intro")}</p>
+    {problem !== null && <ul class="errors" role="alert"><li>{t(`admin.lists.problem.${problem}`)}</li></ul>}
+
+    {lists.map((list) => (
+        <section>
+            <h2 class="pos-heading">{t(`admin.lists.kind.${list.kind}`)}</h2>
+            <details class="action-card" open={failed?.create === true && failed.kind === list.kind}>
+                <summary>{t("admin.lists.add")}</summary>
+                <form class="form" method="post" action="/admin/lists/">
+                    <input type="hidden" name="action" value="add" />
+                    <input type="hidden" name="kind" value={list.kind} />
+                    <div class="ed-cols">
+                        <label class="field"><span class="label">{t("admin.text.langs.bn")}</span><input class="input" name="bn" lang="bn" required maxlength="60" value={failed?.create ? failed.bn : ""} /></label>
+                        <label class="field"><span class="label">{t("admin.text.langs.en")}</span><input class="input" name="en" lang="en" required maxlength="60" value={failed?.create ? failed.en : ""} /></label>
+                    </div>
+                    <label class="field">
+                        <span class="label">{t("admin.lists.code")}</span>
+                        <input class="input" name="code" lang="en" required maxlength="40" pattern="[a-z0-9][a-z0-9\-]*" value={failed?.create ? failed.code : ""} />
+                        <span class="hint">{t("admin.lists.codeHint")}</span>
+                    </label>
+                    <div><button class="btn" type="submit">{t("admin.lists.add")}</button></div>
+                </form>
+            </details>
+            {list.rows.map((row) => (
+                <form class="term-row" method="post" action="/admin/lists/" id={`${list.kind}-${row.code}`} data-retired={row.retired ? "" : undefined}>
+                    <input type="hidden" name="action" value="save" />
+                    <input type="hidden" name="kind" value={list.kind} />
+                    <input type="hidden" name="code" value={row.code} />
+                    <code>{row.code}</code>
+                    <input class="input" name="bn" lang="bn" required maxlength="60" value={row.bn} aria-label={`${row.code}: ${t("admin.text.langs.bn")}`} />
+                    <input class="input" name="en" lang="en" required maxlength="60" value={row.en} aria-label={`${row.code}: ${t("admin.text.langs.en")}`} />
+                    <label class="check"><input type="checkbox" name="retired" value="1" checked={row.retired} /> {t("admin.lists.retired")}</label>
+                    <button class="btn btn-quiet" type="submit">{t("admin.lists.save")}</button>
+                    {saved === row.code && <span class="saved" role="status">{t("admin.lists.saved")}</span>}
+                </form>
+            ))}
+        </section>
+    ))}
+</Admin>

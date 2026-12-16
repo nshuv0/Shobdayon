@@ -8,10 +8,10 @@ import {
 } from "../../../../../src/auth/permissions";
 import { listUsers } from "../../../../../src/auth/users";
 import Pagination from "../../../components/Pagination.astro";
+import Time from "../../../components/Time.astro";
 import Admin from "../../../layouts/Admin.astro";
 import { requireUser } from "../../../lib/auth";
 import { db } from "../../../lib/db";
-import { shortTime } from "../../../lib/labels";
 import { num } from "../../../lib/text";
 
 const user = requireUser(Astro, "users.manage");
@@ -75,8 +75,8 @@ const { users, total } = listUsers(db(), opts);
                         <td>{u.email}{u.emailVerifiedAt === null && <span class="search-hint"> ({t("account.notVerified")})</span>}</td>
                         <td>{t(`roles.${u.role}`)}</td>
                         <td>{t(`statuses.${u.status}`)}</td>
-                        <td>{shortTime(u.createdAt).slice(0, 10)}</td>
-                        <td>{shortTime(u.lastLoginAt)}</td>
+                        <td><Time iso={u.createdAt} /></td>
+                        <td><Time iso={u.lastLoginAt} /></td>
                     </tr>
                 ))}
             </tbody>
