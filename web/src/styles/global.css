@@ -1,6 +1,5 @@
-/* পুঁথি: warm paper, ink brown and alta red, after hand-copied manuscripts. Noto Serif Bengali
-   (the font of the site icon) carries the words; Anek Bangla carries the interface. The dark theme keeps the same red on plain
-   charcoal. */
+/* Warm paper, ink brown and alta red. English is Figtree (fonts.css); Bangla is Kohinoor where
+   installed, bundled Anek elsewhere. */
 :root {
     --paper: #f6efe8;
     --surface: #fcf8f3;
@@ -16,14 +15,16 @@
     --draft-ink: #8a1c14;
     --chevron: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 12 8'%3E%3Cpath d='M1 1.5l5 5 5-5' fill='none' stroke='%236b5650' stroke-width='1.6' stroke-linecap='round' stroke-linejoin='round'/%3E%3C/svg%3E");
     --lens: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 24 24' fill='none' stroke='%236b5650' stroke-width='2' stroke-linecap='round'%3E%3Ccircle cx='10.5' cy='10.5' r='6.5'/%3E%3Cpath d='M15.5 15.5L21 21'/%3E%3C/svg%3E");
-    --grain: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' width='160' height='160'%3E%3Cfilter id='n'%3E%3CfeTurbulence type='fractalNoise' baseFrequency='.8' numOctaves='2' stitchTiles='stitch'/%3E%3CfeColorMatrix values='0 0 0 0 .4 0 0 0 0 .3 0 0 0 0 .25 0 0 0 .14 0'/%3E%3C/filter%3E%3Crect width='160' height='160' filter='url(%23n)'/%3E%3C/svg%3E");
-    --serif: "Noto Serif Bengali Variable", "Noto Serif Bengali", serif;
-    --sans: "Anek Bangla Variable", "Anek Bangla", system-ui, sans-serif;
+    --sans:
+        "Figtree", "Noto Sans Marks", "Kohinoor Bangla", "Anek Bangla Variable", "Anek Bangla",
+        system-ui, sans-serif;
     --measure: 66ch;
-    --page: 58rem;
-    --radius: 8px;
-    --radius-lg: 12px;
-    --control: 2.5rem;
+    --page: 56rem;
+    --radius: 5px;
+    --radius-lg: 7px;
+    --control: 2.15rem;
+    --accent-wash: color-mix(in srgb, var(--accent) 8%, var(--surface));
+    --menu-shadow: 0 8px 24px rgb(48 26 14 / 10%);
     color-scheme: light;
 }
 
@@ -43,7 +44,8 @@
     --draft-ink: #f6c8c0;
     --chevron: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 12 8'%3E%3Cpath d='M1 1.5l5 5 5-5' fill='none' stroke='%23a3a19b' stroke-width='1.6' stroke-linecap='round' stroke-linejoin='round'/%3E%3C/svg%3E");
     --lens: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 24 24' fill='none' stroke='%23a3a19b' stroke-width='2' stroke-linecap='round'%3E%3Ccircle cx='10.5' cy='10.5' r='6.5'/%3E%3Cpath d='M15.5 15.5L21 21'/%3E%3C/svg%3E");
-    --grain: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' width='160' height='160'%3E%3Cfilter id='n'%3E%3CfeTurbulence type='fractalNoise' baseFrequency='.8' numOctaves='2' stitchTiles='stitch'/%3E%3CfeColorMatrix values='0 0 0 0 .95 0 0 0 0 .95 0 0 0 0 .92 0 0 0 .07 0'/%3E%3C/filter%3E%3Crect width='160' height='160' filter='url(%23n)'/%3E%3C/svg%3E");
+    --accent-wash: color-mix(in srgb, var(--accent) 12%, var(--surface));
+    --menu-shadow: 0 8px 24px rgb(0 0 0 / 30%);
     color-scheme: dark;
 }
 
@@ -66,7 +68,7 @@ html:not([data-theme="dark"]) .to-light {
 
 html {
     font-size: 95.625%; /* 15.3px */
-    background: var(--paper);
+    background: var(--surface);
 }
 
 body {
@@ -74,8 +76,7 @@ body {
     min-height: 100vh;
     display: flex;
     flex-direction: column;
-    background: var(--paper) var(--grain);
-    background-size: 160px;
+    background: var(--surface);
     color: var(--ink);
     font-family: var(--sans);
     line-height: 1.6;
@@ -117,6 +118,17 @@ a:hover {
     white-space: nowrap;
 }
 
+/* Lighter than the browser's bold. No specificity, so a heading's own weight applies in both languages. */
+:where(h1, h2, h3, h4, h5, h6):where(:lang(en)) {
+    font-weight: 600;
+}
+
+/* Letters and marks of a pronunciation come from one font (see fonts.css). */
+.ipa,
+input[name$="[ipa]"] {
+    font-family: "Noto Sans IPA", var(--sans);
+}
+
 /* Content column shared by header, page and footer. */
 .wrap {
     width: min(100% - 2rem, var(--page));
@@ -124,7 +136,7 @@ a:hover {
 }
 
 .page {
-    padding-block: 1.75rem 3.5rem;
+    padding-block: clamp(1.2rem, 3vw, 2rem) 2.25rem;
 }
 
 /* #region Loading */
@@ -297,74 +309,72 @@ a:hover {
     display: flex;
     flex-wrap: wrap;
     align-items: center;
-    gap: 0.2rem 0.75rem;
-    padding-block: 0.5rem;
+    gap: 0.85rem;
+    min-height: 3.6rem;
 }
 
 .wordmark {
+    display: inline-flex;
+    align-items: center;
+    gap: 0.34em;
     color: var(--accent);
     margin-right: auto;
-    font-family: var(--serif);
-    font-size: 1.5rem;
-    font-weight: 400;
+    font-size: 1.34rem;
+    font-weight: 500;
     line-height: 1.3;
     text-decoration: none;
-    letter-spacing: 0.01em;
+}
+
+.brand-mark {
+    width: 1.4em;
+    height: 1.4em;
+    background: currentColor;
+    mask-size: contain;
+    mask-repeat: no-repeat;
 }
 
 .site-nav {
     display: flex;
-    flex-wrap: wrap;
-    align-items: center;
-    gap: 0.1rem 0.2rem;
+    align-self: stretch;
+    gap: 0.2rem;
     font-size: 0.95rem;
 }
 
+.site-nav:lang(en) {
+    font-size: 0.92rem;
+}
+
 .site-nav > a {
+    position: relative;
+    display: flex;
+    align-items: center;
     white-space: nowrap;
     text-decoration: none;
     color: var(--muted);
-    padding: 0.25rem 0.7rem;
-    border-radius: 999px;
-    transition:
-        background-color 0.12s,
-        color 0.12s;
+    padding: 0.25rem 0.55rem;
 }
 
-.site-nav > a:hover,
 .site-nav > a[aria-current="page"] {
-    color: var(--ink);
-    background: var(--sunken);
+    color: var(--accent);
+}
+
+.site-nav > a[aria-current="page"]::after {
+    content: "";
+    position: absolute;
+    inset-inline: 0.25rem;
+    bottom: -1px;
+    height: 2px;
+    border-radius: 2px;
+    background: currentColor;
 }
 
 .site-tools {
     display: flex;
     align-items: center;
-    gap: 0.25rem;
-}
-
-/* Phone: the name and the two switches share a row; the links get a row of their own. */
-@media (max-width: 40rem) {
-    .site-nav {
-        order: 3;
-        flex: 1 0 100%;
-        flex-wrap: wrap;
-        justify-content: space-between;
-        font-size: 0.92rem;
-    }
-
-    .site-nav > a,
-    .account-menu summary {
-        padding-inline: 0.4rem;
-    }
-
-    .account-menu summary {
-        display: block;
-        max-width: 6.5rem;
-        overflow: hidden;
-        text-overflow: ellipsis;
-        white-space: nowrap;
-    }
+    gap: 0.15rem;
+    padding-inline-start: 0.55rem;
+    border-inline-start: 1px solid var(--rule);
+    font-size: 0.9rem;
 }
 
 .lang-form {
@@ -372,43 +382,78 @@ a:hover {
     margin: 0;
 }
 
-.lang-switch {
-    font: inherit;
-    font-size: 0.9rem;
-    color: var(--ink);
-    background: var(--surface);
-    border: 1px solid var(--rule-strong);
-    border-radius: 999px;
-    padding: 0.1rem 0.75rem;
-    cursor: pointer;
-    transition: border-color 0.12s;
-}
-
-.lang-switch:hover {
-    border-color: var(--accent);
-}
-
-/* Moon in light mode, sun in dark mode: the icon shows the theme it switches to. */
+.sign-in,
+.lang-switch,
 .theme-switch {
     display: inline-flex;
     align-items: center;
     justify-content: center;
-    width: 2.1rem;
     height: 2.1rem;
-    padding: 0;
-    color: var(--muted);
-    background: none;
+    padding: 0 0.45rem;
+    font: inherit;
+    white-space: nowrap;
+    color: var(--ink);
+    background: transparent;
     border: none;
-    border-radius: 999px;
+    text-decoration: none;
     cursor: pointer;
-    transition:
-        background-color 0.12s,
-        color 0.12s;
 }
 
-.theme-switch:hover {
-    color: var(--ink);
-    background: var(--sunken);
+.lang-switch {
+    padding-inline-end: 0;
+}
+
+.theme-switch {
+    width: 2.1rem;
+    padding: 0;
+}
+
+.site-nav > a:hover,
+.sign-in:hover,
+.theme-switch:hover,
+.lang-switch:hover {
+    color: var(--accent-strong);
+}
+
+@media (max-width: 53rem) {
+    .site-header .wrap {
+        gap: 0 0.35rem;
+        padding-top: 0.5rem;
+    }
+
+    .site-tools {
+        --account-width: clamp(5rem, 100vw - 16rem, 10rem);
+        border: none;
+        padding: 0;
+    }
+
+    .site-nav {
+        order: 3;
+        flex: 1 0 100%;
+        flex-wrap: wrap;
+        justify-content: space-between;
+    }
+
+    .site-nav > a {
+        min-height: 2.7rem;
+        padding-inline: 0.25rem;
+    }
+}
+
+@media (max-width: 25rem) {
+    .site-nav:lang(en) {
+        font-size: clamp(0.78rem, 3.6vw, 0.9rem);
+        letter-spacing: -0.015em;
+    }
+
+    .site-nav {
+        font-size: 0.9rem;
+        gap: 0;
+    }
+
+    .site-nav > a {
+        padding-inline: 0;
+    }
 }
 
 .theme-switch svg {
@@ -422,7 +467,7 @@ a:hover {
 }
 
 .site-footer {
-    margin-top: 1.5rem;
+    margin-top: 0;
     padding-block: 1.25rem;
     background: var(--surface);
     border-top: 1px solid var(--rule);
@@ -453,11 +498,10 @@ a:hover {
 }
 
 .hero h1 {
-    font-family: var(--serif);
-    font-weight: 400;
-    font-size: clamp(1.8rem, 6vw, 2.6rem);
-    line-height: 1.3;
-    margin: 0 0 0.3rem;
+    font-weight: 500;
+    font-size: clamp(1.55rem, 4vw, 2rem);
+    line-height: 1.4;
+    margin: 0 0 0.25rem;
 }
 
 .home-intro {
@@ -467,14 +511,15 @@ a:hover {
 }
 
 .hero .search {
-    margin-top: 1.5rem;
+    margin-top: 1.1rem;
 }
 
 .home-grid {
     display: grid;
     grid-template-columns: minmax(0, 1fr) minmax(0, 1.5fr);
-    margin-top: 1.75rem;
-    padding-top: 1.5rem;
+    margin-top: 1.35rem;
+    gap: 1.25rem;
+    padding-top: 1.25rem;
     border-top: 1px solid var(--rule);
 }
 
@@ -482,19 +527,22 @@ a:hover {
     min-width: 0;
 }
 
+.home-block:only-child {
+    grid-column: 1 / -1;
+}
+
 .home-block + .home-block {
-    padding-left: 2rem;
+    padding-left: 1.5rem;
     border-left: 1px solid var(--rule);
 }
 
 @media (max-width: 46rem) {
     .home-grid {
         grid-template-columns: minmax(0, 1fr);
-        gap: 1.5rem;
     }
 
     .home-block + .home-block {
-        padding: 1.5rem 0 0;
+        padding: 1rem 0 0;
         border-left: 0;
         border-top: 1px solid var(--rule);
     }
@@ -506,41 +554,50 @@ a:hover {
     padding: 0;
 }
 
+.word-rows :where(li) + li {
+    border-top: 1px solid color-mix(in srgb, var(--rule) 68%, transparent);
+}
+
 .word-rows a {
     display: flex;
     gap: 0.9rem;
     align-items: baseline;
-    padding: 0.4rem 0.25rem;
-    border-bottom: 1px solid var(--rule);
+    padding: 0.34rem 0.35rem;
     text-decoration: none;
-    transition:
-        background-color 0.15s,
-        padding-left 0.15s;
+    transition: background-color 0.15s;
 }
 
 .word-rows a:hover {
-    padding-left: 0.6rem;
-    background: var(--sunken);
+    background: var(--paper);
 }
 
 .word-rows .lemma {
     flex: none;
-    font-family: var(--serif);
-    font-size: 1.15rem;
+    max-width: 55%;
+    overflow-wrap: anywhere;
+    font-size: 1.02rem;
+    font-weight: 500;
 }
 
 .word-rows .gloss {
     min-width: 0;
+    font-size: 0.92rem;
     overflow: hidden;
     color: var(--muted);
     text-overflow: ellipsis;
     white-space: nowrap;
 }
 
-.home-letters {
-    margin-top: 1.75rem;
-    padding-top: 1.25rem;
+.home-letters,
+.contribute {
+    margin-top: 1.35rem;
+    padding-top: 1.1rem;
     border-top: 1px solid var(--rule);
+}
+
+.section-head :where(a) {
+    color: var(--accent-strong);
+    font-size: 0.9rem;
 }
 
 .section-head {
@@ -550,34 +607,24 @@ a:hover {
     gap: 1rem;
 }
 
-.section-head .card-title {
-    margin-bottom: 0.75rem;
-}
-
 .contribute {
     display: flex;
     flex-wrap: wrap;
     align-items: center;
     justify-content: space-between;
     gap: 1rem 2rem;
-    margin-top: 1.75rem;
-    padding: 1.1rem 1.4rem;
-    background: var(--surface);
-    border: 1px solid var(--rule);
-    border-left: 4px solid var(--accent);
-    border-radius: 0;
 }
 
 .contribute h2 {
     margin: 0 0 0.2rem;
-    font-family: var(--serif);
-    font-size: 1.25rem;
-    font-weight: 400;
+    font-size: 1.08rem;
+    font-weight: 500;
 }
 
 .contribute p {
     margin: 0;
     max-width: 46ch;
+    font-size: 0.93rem;
     color: var(--muted);
 }
 
@@ -588,28 +635,30 @@ a:hover {
 }
 
 .card-title {
-    font-family: var(--sans);
-    font-size: 0.9rem;
-    font-weight: 600;
+    font-size: 0.92rem;
+    font-weight: 500;
     color: var(--muted);
-    margin: 0 0 0.6rem;
+    margin: 0 0 0.55rem;
 }
 
 .featured-word {
-    display: block;
-    font-family: var(--serif);
-    font-size: clamp(1.8rem, 6vw, 2.3rem);
-    line-height: 1.3;
+    display: inline-block;
+    max-width: 100%;
+    overflow-wrap: anywhere;
+    font-weight: 500;
+    font-size: 1.8rem;
+    line-height: 1.5;
+    color: var(--accent);
     text-decoration: none;
 }
 
 .featured-word:hover {
-    color: var(--accent);
+    text-decoration: underline;
 }
 
 .featured-meaning {
-    margin: 0.35rem 0 0;
-    color: var(--muted);
+    margin: 0.3rem 0 0;
+    line-height: 1.75;
 }
 
 /* Search */
@@ -619,15 +668,15 @@ a:hover {
 
 .search input {
     width: 100%;
-    font-family: var(--serif);
-    font-size: 1.5rem;
+    height: 2.85rem;
+    font: inherit;
+    font-size: 1.1rem;
     color: var(--ink);
     caret-color: var(--accent);
-    background: transparent var(--lens) no-repeat 0.1rem 50% / 1.15rem;
-    border: none;
-    border-bottom: 2px solid var(--ink);
-    padding: 0.55rem 2.75rem 0.55rem 2.1rem;
-    border-radius: 0;
+    background: var(--surface) var(--lens) no-repeat 0.85rem center / 1rem;
+    border: 1px solid var(--rule-strong);
+    padding: 0.4rem 2.7rem 0.4rem 2.55rem;
+    border-radius: var(--radius-lg);
     -webkit-appearance: none;
     appearance: none;
     transition: border-color 0.15s;
@@ -639,24 +688,16 @@ a:hover {
     appearance: none;
 }
 
-/* The hint is quieter than what you type: sans, smaller, never bold. */
 .search input::placeholder {
-    font-family: var(--sans);
-    font-size: 1.05rem;
+    font-size: 0.95rem;
     color: var(--muted);
     opacity: 1;
 }
 
-@media (max-width: 36rem) {
-    .search input::placeholder {
-        font-family: var(--sans);
-        font-size: 1rem;
-    }
-}
-
 .search input:focus {
     outline: none;
-    border-bottom-color: var(--accent);
+    border-color: var(--accent);
+    box-shadow: 0 0 0 2px var(--accent-wash);
 }
 
 .search-clear {
@@ -696,18 +737,17 @@ a:hover {
     }
 }
 
-/* The dropdown lies on the same paper as the page. It is as long as its results; the page scrolls,
-   not the list. */
+/* The page scrolls with the results so the list needs no nested scrollbar. */
 .search-list {
     position: absolute;
     z-index: 10;
-    top: calc(100% + 0.4rem);
+    top: calc(100% + 0.28rem);
     inset-inline: 0;
-    padding-block: 0.4rem;
-    background: var(--paper) var(--grain);
-    background-size: 160px;
-    border: 1px solid var(--rule-strong);
-    border-radius: 6px;
+    padding-block: 0.22rem;
+    background: var(--surface);
+    border: 1px solid var(--rule);
+    border-radius: var(--radius-lg);
+    box-shadow: var(--menu-shadow);
 }
 
 /* One line each: the word, then its meaning. */
@@ -715,25 +755,27 @@ a:hover {
     display: flex;
     flex-wrap: wrap;
     align-items: baseline;
-    column-gap: 0.9rem;
-    padding: 0.3rem 1rem;
-    line-height: 1.5;
+    column-gap: 0.7rem;
+    padding: 0.25rem 0.6rem;
+    margin-inline: 0.22rem;
+    min-height: 2rem;
+    font-size: 0.9rem;
+    border-radius: var(--radius);
+    line-height: 1.45;
     text-decoration: none;
 }
 
 .search-row[aria-selected="true"] {
-    background: color-mix(in srgb, var(--sunken) 75%, transparent);
+    background: var(--paper);
 }
 
 .search-row .lemma {
-    font-family: var(--serif);
-    font-size: 1.1rem;
+    font-size: 1rem;
     overflow-wrap: anywhere;
 }
 
-/* The best match: a little larger, in the accent colour. */
+/* Mark the best match without changing the height of the row. */
 .search-row.is-top .lemma {
-    font-size: 1.25rem;
     color: var(--accent);
 }
 
@@ -770,14 +812,14 @@ a:hover {
     flex-wrap: wrap;
     align-items: baseline;
     gap: 0.3rem 1rem;
-    padding-bottom: 0.2rem;
-    border-bottom: 2px solid var(--accent);
+    padding-bottom: 0.45rem;
+    border-bottom: 1px solid var(--rule-strong);
 }
 
 .headword {
-    font-family: var(--serif);
-    font-weight: 400;
-    font-size: clamp(1.9rem, 7vw, 2.6rem);
+    font-weight: 500;
+    font-size: clamp(1.65rem, 5vw, 2.1rem);
+    overflow-wrap: anywhere;
     line-height: 1.3;
     margin: 0;
 }
@@ -825,9 +867,10 @@ a:hover {
 
 .sense {
     display: grid;
-    grid-template-columns: 2rem 1fr;
+    grid-template-columns: 1.6rem minmax(0, 1fr);
+    overflow-wrap: anywhere;
     gap: 0 0.5rem;
-    padding: 0.6rem 0 0.6rem 0.5rem;
+    padding: 0.65rem 0 0.65rem 0.5rem;
     margin-left: -0.5rem;
     border-left: 3px solid transparent;
 }
@@ -842,7 +885,6 @@ a:hover {
 }
 
 .sense-no {
-    font-family: var(--serif);
     color: var(--accent);
     font-weight: 400;
     font-size: 1.15rem;
@@ -850,8 +892,7 @@ a:hover {
 }
 
 .definition {
-    font-family: var(--serif);
-    font-size: 1.18rem;
+    font-size: 1.1rem;
     line-height: 1.75;
     margin: 0;
 }
@@ -868,17 +909,14 @@ a:hover {
 }
 
 .example {
-    margin: 0.5rem 0 0;
+    margin: 0.65rem 0 0;
+    line-height: 1.75;
     padding-left: 0.9rem;
     border-left: 2px solid color-mix(in srgb, var(--accent) 45%, var(--rule));
 }
 
 .example p {
     margin: 0;
-}
-
-.example .bn {
-    font-family: var(--serif);
 }
 
 .example .meta,
@@ -892,10 +930,10 @@ a:hover {
 }
 
 .facts {
-    margin: 2rem 0 0;
+    margin: 1.5rem 0 0;
     display: grid;
-    grid-template-columns: max-content 1fr;
-    gap: 0.6rem 1.25rem;
+    grid-template-columns: fit-content(42%) minmax(0, 1fr);
+    gap: 0.6rem clamp(0.65rem, 5vw - 0.5rem, 1.25rem);
 }
 
 .facts dt {
@@ -905,17 +943,14 @@ a:hover {
 
 .facts dd {
     margin: 0;
+    overflow-wrap: anywhere;
 }
 
 /* On the word page the facts close the entry under a rule. */
 .facts-side {
     margin: 1.75rem 0 0;
     padding-top: 1rem;
-    border-top: 2px solid var(--ink);
-}
-
-.facts-side dd {
-    overflow-wrap: anywhere;
+    border-top: 1px solid var(--rule-strong);
 }
 
 .word-list {
@@ -932,8 +967,8 @@ a:hover {
 }
 
 .word-list a {
-    font-family: var(--serif);
-    font-size: 1.1rem;
+    font-size: 1.04rem;
+    overflow-wrap: anywhere;
     text-decoration: none;
 }
 
@@ -955,13 +990,12 @@ a:hover {
     display: inline-flex;
     align-items: center;
     justify-content: center;
-    min-width: 2.4rem;
-    height: 2.4rem;
+    min-width: 2.12rem;
+    height: 2.12rem;
     padding: 0 0.5rem;
-    font-family: var(--serif);
-    font-size: 1.2rem;
+    font-size: 1.03rem;
     text-decoration: none;
-    background: var(--surface);
+    background: var(--paper);
     border: 1px solid var(--rule);
     border-radius: var(--radius);
     transition:
@@ -970,7 +1004,9 @@ a:hover {
 }
 
 .letters a:hover {
-    border-color: var(--accent);
+    border-color: var(--rule-strong);
+    color: var(--accent-strong);
+    background: var(--paper);
 }
 
 .letters a[aria-current="page"] {
@@ -984,17 +1020,15 @@ a:hover {
 }
 
 .prose h2 {
-    font-family: var(--serif);
     font-size: 1.35rem;
     font-weight: 400;
     margin: 2rem 0 0.5rem;
 }
 
 h1.title {
-    font-family: var(--serif);
-    font-size: clamp(1.5rem, 5vw, 1.9rem);
+    font-size: clamp(1.4rem, 4vw, 1.75rem);
     line-height: 1.3;
-    font-weight: 400;
+    font-weight: 500;
     margin: 0 0 1rem;
 }
 
@@ -1022,10 +1056,7 @@ details summary {
 
 main > .form-page {
     margin-inline: auto;
-}
-
-main > .form-page {
-    padding: 1.5rem 1.75rem 1.75rem;
+    padding: clamp(1.1rem, 5vw, 1.75rem);
     background: var(--surface);
     border: 1px solid var(--rule);
     border-radius: var(--radius-lg);
@@ -1049,11 +1080,12 @@ main > .form-page > .title {
 .field label,
 .field .label {
     font-size: 0.95rem;
-    color: var(--muted);
+    font-weight: 500;
+    color: var(--ink);
 }
 
 .field .hint {
-    font-size: 0.82rem;
+    font-size: 0.875rem;
     color: var(--muted);
     margin: 0;
 }
@@ -1067,7 +1099,8 @@ main > .form-page > .title {
     background-color: var(--surface);
     border: 1px solid var(--rule-strong);
     border-radius: var(--radius);
-    padding: 0.45rem 0.65rem;
+    padding: 0.28rem 0.65rem;
+    line-height: 1.4;
     width: 100%;
     min-height: var(--control);
     transition: border-color 0.12s;
@@ -1096,7 +1129,7 @@ input.input[type="file"]::file-selector-button {
     color: var(--ink);
     background: var(--sunken);
     border: 1px solid var(--rule-strong);
-    border-radius: 6px;
+    border-radius: var(--radius);
     padding: 0.3rem 0.9rem;
     margin-inline-end: 0.8rem;
     cursor: pointer;
@@ -1131,6 +1164,7 @@ textarea.input {
 }
 
 .select {
+    background-color: var(--paper);
     cursor: pointer;
 }
 
@@ -1320,13 +1354,15 @@ input[type="radio"]:hover {
     align-items: center;
     justify-content: center;
     font: inherit;
-    font-weight: 600;
+    font-size: 0.93rem;
+    font-weight: 500;
     color: var(--on-accent);
     background: var(--accent);
     border: 1px solid var(--accent);
     border-radius: var(--radius);
-    height: var(--control);
-    padding: 0 1.25rem;
+    min-height: var(--control);
+    padding: 0.18rem 0.9rem;
+    text-align: center;
     cursor: pointer;
     justify-self: start;
     -webkit-appearance: none;
@@ -1349,18 +1385,14 @@ input[type="radio"]:hover {
 
 .btn-quiet {
     color: var(--ink);
-    background: var(--surface);
-    border-color: var(--rule-strong);
+    background: var(--paper);
+    border-color: var(--rule);
 }
 
 .btn-quiet:hover {
-    color: var(--accent);
-    background: var(--surface);
-    border-color: var(--accent);
-}
-
-:root[data-theme="dark"] .btn-quiet:hover {
-    color: var(--accent);
+    color: var(--accent-strong);
+    background: var(--paper);
+    border-color: var(--rule-strong);
 }
 
 .errors {
@@ -1394,16 +1426,21 @@ input[type="radio"]:hover {
 }
 
 .account-menu summary {
+    display: block;
+    max-width: var(--account-width, 10rem);
+    overflow: hidden;
+    text-overflow: ellipsis;
+    white-space: nowrap;
     list-style: none;
     color: var(--ink);
-    padding: 0.25rem 0.75rem;
-    border-radius: 999px;
-    transition: background-color 0.12s;
+    padding: 0.25rem 1.25rem 0.25rem 0.4rem;
+    background: var(--chevron) no-repeat right 0.35rem center / 0.6rem;
+    cursor: pointer;
 }
 
 .account-menu summary:hover,
 .account-menu[open] summary {
-    background: var(--sunken);
+    color: var(--accent-strong);
 }
 
 .account-menu summary::-webkit-details-marker {
@@ -1424,7 +1461,8 @@ input[type="radio"]:hover {
     list-style: none;
     background: var(--surface);
     border: 1px solid var(--rule);
-    border-radius: 12px;
+    border-radius: var(--radius-lg);
+    box-shadow: var(--menu-shadow);
 }
 
 .account-menu li > a,
@@ -1437,7 +1475,7 @@ input[type="radio"]:hover {
     color: var(--ink);
     background: none;
     border: none;
-    border-radius: 8px;
+    border-radius: var(--radius);
     text-decoration: none;
     cursor: pointer;
 }
@@ -1453,7 +1491,7 @@ input[type="radio"]:hover {
 .admin {
     display: grid;
     grid-template-columns: 12rem minmax(0, 1fr);
-    gap: 2rem;
+    gap: 1.4rem;
     align-items: start;
 }
 
@@ -1481,10 +1519,11 @@ input[type="radio"]:hover {
 
 .admin-nav li a {
     display: block;
-    padding: 0.35rem 0.7rem;
+    padding: 0.32rem 0.65rem;
+    border: 1px solid transparent;
     color: var(--muted);
     text-decoration: none;
-    border-radius: 8px;
+    border-radius: var(--radius);
     transition:
         background-color 0.12s,
         color 0.12s;
@@ -1497,9 +1536,9 @@ input[type="radio"]:hover {
 
 .admin-nav li a[aria-current="page"] {
     color: var(--ink);
-    font-weight: 600;
-    background: var(--sunken);
-    box-shadow: inset 3px 0 0 var(--accent);
+    font-weight: 500;
+    background: var(--paper);
+    border-color: var(--rule);
 }
 
 .stat-grid {
@@ -1554,15 +1593,15 @@ a.stat:hover {
     text-align: left;
     font-weight: 600;
     color: var(--muted);
-    background: var(--sunken);
+    background: var(--paper);
     border-bottom: 1px solid var(--rule);
-    padding: 0.6rem 0.9rem;
+    padding: 0.48rem 0.75rem;
     white-space: nowrap;
 }
 
 .table td {
     border-bottom: 1px solid var(--rule);
-    padding: 0.6rem 0.9rem;
+    padding: 0.48rem 0.75rem;
     vertical-align: top;
 }
 
@@ -1634,7 +1673,7 @@ a.stat:hover {
     padding: 0 0.7rem;
     color: var(--ink);
     text-decoration: none;
-    background: var(--surface);
+    background: var(--paper);
     border: 1px solid var(--rule);
     border-radius: var(--radius);
     transition:
@@ -1796,9 +1835,9 @@ a.pg:hover {
     font: inherit;
     font-size: 0.85rem;
     color: var(--ink);
-    background: var(--surface);
+    background: var(--paper);
     border: 1px solid var(--rule-strong);
-    border-radius: 6px;
+    border-radius: var(--radius);
     padding: 0.1rem 0.6rem;
     cursor: pointer;
     justify-self: start;
@@ -1941,7 +1980,7 @@ a.pg:hover {
     overflow: hidden;
     padding: 0.55rem 0.3rem 0.8rem;
     text-decoration: none;
-    background: var(--surface);
+    background: var(--paper);
     border: 1px solid var(--rule);
     border-radius: var(--radius);
     transition:
@@ -1950,8 +1989,7 @@ a.pg:hover {
 }
 
 .tile-letter {
-    font-family: var(--serif);
-    font-size: 1.9rem;
+    font-size: 1.65rem;
     line-height: 1.35;
     transition: color 0.15s;
 }
@@ -1987,13 +2025,12 @@ a.pg:hover {
     gap: 0 1.25rem;
     margin: 0 0 1rem;
     padding-bottom: 0.2rem;
-    border-bottom: 2px solid var(--accent);
+    border-bottom: 1px solid var(--rule-strong);
 }
 
 .letter-big {
     margin: 0;
-    font-family: var(--serif);
-    font-size: 3.2rem;
+    font-size: 2.55rem;
     font-weight: 400;
     line-height: 1.3;
     color: var(--accent);
@@ -2062,19 +2099,35 @@ a.pg:hover {
 }
 /* #endregion */
 
+/* Leave more room for taps and for native text input on phones. */
+@media (pointer: coarse) {
+    :root {
+        --control: 2.55rem;
+    }
+
+    .search-row {
+        min-height: 2.45rem;
+        align-content: center;
+    }
+
+    .letters a,
+    .pg {
+        min-width: 2.45rem;
+        height: 2.45rem;
+    }
+
+    .input,
+    .select,
+    .textarea {
+        font-size: max(1rem, 16px);
+    }
+}
+
 /* #region Motion: small and quick, and off for people who ask for less */
 @media (prefers-reduced-motion: no-preference) {
     .tile:hover,
-    .letters a:hover,
     .pg:is(a):hover {
         transform: translateY(-2px);
-    }
-
-    .letters a {
-        transition:
-            border-color 0.15s,
-            background-color 0.15s,
-            transform 0.15s;
     }
 
     .dialog {
@@ -2142,7 +2195,7 @@ a.pg:hover {
     align-items: baseline;
     justify-content: space-between;
     gap: 0.25rem 1.5rem;
-    border-bottom: 2px solid var(--accent);
+    border-bottom: 1px solid var(--rule-strong);
     margin-bottom: 1.25rem;
 }
 
@@ -2176,14 +2229,13 @@ a.pg:hover {
 .doc h2,
 .doc h3,
 .doc h4 {
-    font-family: var(--serif);
-    font-weight: 400;
+    font-weight: 500;
     line-height: 1.35;
     margin: 1.75rem 0 0.5rem;
 }
 
 .doc h2 {
-    font-size: 1.5rem;
+    font-size: 1.35rem;
     padding-bottom: 0.2rem;
     border-bottom: 1px solid var(--rule);
 }
@@ -2241,7 +2293,7 @@ a.pg:hover {
     flex-wrap: wrap;
     gap: 0.25rem;
     padding: 0.4rem;
-    background: var(--sunken);
+    background: var(--surface);
     border-bottom: 1px solid var(--rule);
     border-radius: var(--radius) var(--radius) 0 0;
 }
@@ -2253,9 +2305,9 @@ a.pg:hover {
     font: inherit;
     font-weight: 600;
     color: var(--ink);
-    background: var(--surface);
+    background: var(--paper);
     border: 1px solid var(--rule);
-    border-radius: 6px;
+    border-radius: var(--radius);
     cursor: pointer;
 }
 
@@ -2410,7 +2462,7 @@ a.pg:hover {
     justify-content: space-between;
     gap: 0.5rem;
     padding: 0.3rem 0.6rem;
-    border-radius: 6px;
+    border-radius: var(--radius);
     color: var(--ink);
     text-decoration: none;
 }
