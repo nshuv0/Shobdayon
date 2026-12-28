@@ -167,6 +167,7 @@ or out-of-date schema files (`schema check`). 2 means a usage or IO failure, or 
 ## Documentation
 
 - [Architecture](docs/architecture.md)
+- [The website for Angular developers](docs/angular-developers.md)
 - [Data model](docs/data-model.md)
 - [Bengali Unicode policy](docs/unicode.md)
 - [Data sources](docs/data-sources.md)
