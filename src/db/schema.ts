@@ -73,6 +73,26 @@ export const entries = sqliteTable(
     ],
 );
 
+// Derived lookup data. Neither spelling candidates nor Roman spellings are lexical facts.
+export const search_keys = sqliteTable(
+    "search_keys",
+    {
+        entry_id: text()
+            .notNull()
+            .references(() => entries.id, { onDelete: "cascade" }),
+        kind: text({ enum: ["latin", "alias", "deletion"] }).notNull(),
+        key: text().notNull(),
+    },
+    (t) => [
+        index("search_keys_lookup").on(t.kind, t.key, t.entry_id),
+        index("search_keys_entry").on(t.entry_id),
+    ],
+);
+
+export const search_index_version = sqliteTable("search_index_version", {
+    version: integer().primaryKey(),
+});
+
 export const senses = sqliteTable(
     "senses",
     {
@@ -183,10 +203,12 @@ export const forms = sqliteTable(
         position: integer().notNull(),
         text: text().notNull(),
         type: text().notNull(),
+        normalized: text(),
     },
     (t) => [
         unique("forms_entry_id_position_unique").on(t.entry_id, t.position),
         index("forms_text").on(t.text),
+        index("forms_normalized").on(t.normalized).where(sql`${t.normalized} IS NOT NULL`),
     ],
 );
 

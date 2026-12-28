@@ -102,7 +102,8 @@ function dumpAll(client: Database): Record<string, string> {
         .all();
     const out: Record<string, string> = {};
     for (const { name } of tables) {
-        out[name] = JSON.stringify(client.query(`SELECT * FROM "${name}" ORDER BY 1, 2`).all());
+        const order = name === "search_index_version" ? "1" : "1, 2";
+        out[name] = JSON.stringify(client.query(`SELECT * FROM "${name}" ORDER BY ${order}`).all());
     }
     return out;
 }
@@ -131,7 +132,7 @@ describe("schema.ts", () => {
         const b = shapes(fromSchema);
         expect(Object.keys(b).sort()).toEqual(Object.keys(a).sort());
         for (const table of Object.keys(a)) expect([table, b[table]]).toEqual([table, a[table]]);
-        expect(Object.keys(a)).toHaveLength(29);
+        expect(Object.keys(a)).toHaveLength(31);
     });
 
     test("has no change waiting to be generated (run `bun run db:generate`)", async () => {

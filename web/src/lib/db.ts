@@ -2,7 +2,7 @@ import { join } from "node:path";
 import { and, asc, count, desc, eq, gte, inArray, lt, sql } from "drizzle-orm";
 import { dbPathOf, settings } from "../../../src/config/settings";
 import { readEntry } from "../../../src/db/entries";
-import { type Connection, openDatabase } from "../../../src/db/open";
+import { type Connection, type Db, openDatabase } from "../../../src/db/open";
 import { entries, sense_glosses, senses } from "../../../src/db/schema";
 import { readSources } from "../../../src/db/sources";
 import type { LexicalEntry } from "../../../src/schema/entry";
@@ -170,10 +170,10 @@ export function sameSpelling(
 }
 
 /** Bangla search: exact matches first, then lemmas starting with the query (shortest first). */
-export function searchBangla(query: string): SearchRow[] {
+export function searchBangla(query: string, database: Db = db()): SearchRow[] {
     const key = searchKey(query);
     if (key === "") return [];
-    const rows = db()
+    const rows = database
         .select({
             id: entries.id,
             lemma: entries.lemma,
@@ -190,7 +190,10 @@ export function searchBangla(query: string): SearchRow[] {
         )
         .limit(SEARCH_LIMIT)
         .all();
-    const meaning = meanings(rows.map((r) => r.id));
+    const meaning = meanings(
+        rows.map((r) => r.id),
+        database,
+    );
     return rows.map((r) => [
         r.lemma,
         slugOf(r.id),
@@ -204,12 +207,12 @@ export function searchBangla(query: string): SearchRow[] {
  * English search over glosses and definitions: every word of the query must appear, the last one
  * as a prefix. Glosses that start with the query ("to" and articles ignored) come first.
  */
-export function searchEnglish(query: string): SearchRow[] {
+export function searchEnglish(query: string, database: Db = db()): SearchRow[] {
     const words = searchKey(query).match(/[\p{L}\p{N}]+/gu) ?? [];
     if (words.length === 0) return [];
     const match = words.map((w, i) => (i === words.length - 1 ? `"${w}"*` : `"${w}"`)).join(" ");
     // Drizzle has no builder for the FTS5 index, so this one query is written out.
-    const rows = db().all<{
+    const rows = database.all<{
         entry_id: string;
         term: string;
         lemma: string;
@@ -241,13 +244,11 @@ export function searchEnglish(query: string): SearchRow[] {
         ]);
 }
 
-// Private helpers
-
 /** Short meanings (first sense) of the given entries. */
-function meanings(ids: readonly string[]): Map<string, string> {
+export function meanings(ids: readonly string[], database: Db = db()): Map<string, string> {
     const out = new Map<string, string>();
     if (ids.length === 0) return out;
-    const first = db()
+    const first = database
         .select({
             id: senses.id,
             entry_id: senses.entry_id,
@@ -260,7 +261,7 @@ function meanings(ids: readonly string[]): Map<string, string> {
     const glosses = new Map<string, string[]>();
     const needGlosses = first.filter((r) => r.definition_bn === null && r.definition_en === null);
     if (needGlosses.length > 0) {
-        const rows = db()
+        const rows = database
             .select({ sense_id: sense_glosses.sense_id, text: sense_glosses.text })
             .from(sense_glosses)
             .where(
