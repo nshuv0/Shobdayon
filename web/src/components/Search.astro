@@ -1,96 +1,43 @@
 ---
-/** Search box. Asks the server as you type (Bangla lemmas, or English meanings). */
+import { FORM_TYPES } from "../../../src/schema/vocab";
 
+const labels = {
+    bangla: t("search.bangla"),
+    banglish: t("search.banglish"),
+    english: t("search.english"),
+    base: t("search.base"),
+    spelling: t("search.spelling"),
+    none: t("search.none"),
+    failed: t("search.failed"),
+    loading: t("search.loading"),
+    total: t("search.total"),
+    unreviewed: t("search.unreviewed"),
+    ...Object.fromEntries(FORM_TYPES.map((type) => [type, t(`formTypes.${type}`)])),
+};
 ---
-<form
-    class="search"
-    role="search"
-    action="/browse/"
-    onsubmit="return false"
-    data-none={t("search.none")}
-    data-unreviewed={t("search.unreviewed")}
->
+<form class="search" role="search" action="/browse/" data-labels={JSON.stringify(labels)}>
     <label for="q" style="position:absolute;left:-9999px">{t("search.label")}</label>
     <input
         id="q"
         name="q"
         type="search"
+        role="combobox"
+        aria-autocomplete="list"
+        aria-controls="results"
+        aria-expanded="false"
         autocomplete="off"
         spellcheck="false"
-        placeholder={t("search.placeholder")}
+        maxlength="100"
+        placeholder={t("search.prompt")}
     />
-    <p class="search-hint" id="search-status" aria-live="polite"></p>
-    <ul class="results" id="results"></ul>
+    <p class="search-hint" id="search-status" role="status" aria-live="polite"></p>
+    <button type="button" id="search-retry" hidden>{t("search.retry")}</button>
+    <div class="results" id="results" role="listbox" aria-label={t("search.label")}></div>
 </form>
-
 <script>
-    type Row = [lemma: string, slug: string, meaning: string, draft: 0 | 1, homograph: number];
-
-    // Runs on the first load and after every page change, when the search box is a new element.
+    import { initSearch } from "../scripts/search";
     document.addEventListener("astro:page-load", () => {
-        const input = document.getElementById("q") as HTMLInputElement | null;
-        const list = document.getElementById("results");
-        const status = document.getElementById("search-status");
-        if (input === null || list === null || status === null) return;
-        // Texts in the page's language, put on the form by the server.
-        const words = input.form?.dataset ?? {};
-        const DELAY_MS = 120;
-
-        function render(rows: Row[], query: string) {
-            list?.replaceChildren(
-                ...rows.map(([lemma, slug, meaning, draft, homograph]) => {
-                    const li = document.createElement("li");
-                    const a = document.createElement("a");
-                    a.href = `/word/${slug}/`;
-                    const l = document.createElement("span");
-                    l.className = "lemma";
-                    l.lang = "bn";
-                    l.textContent = lemma;
-                    if (homograph > 0) {
-                        // The page's digits, as the server writes them elsewhere.
-                        const sup = document.createElement("sup");
-                        sup.className = "homograph";
-                        sup.textContent = new Intl.NumberFormat(document.documentElement.lang === "en" ? "en" : "bn-BD").format(homograph);
-                        l.append(sup);
-                    }
-                    const g = document.createElement("span");
-                    g.className = "gloss";
-                    g.textContent = meaning;
-                    a.append(l, g);
-                    if (draft === 1) a.title = words["unreviewed"] ?? "";
-                    li.append(a);
-                    return li;
-                }),
-            );
-            if (status)
-                status.textContent = query !== "" && rows.length === 0 ? (words["none"] ?? "") : "";
-        }
-
-        let latest = 0;
-        let timer: ReturnType<typeof setTimeout> | undefined;
-        async function search() {
-            const query = (input?.value ?? "").trim();
-            const ticket = ++latest;
-            if (query === "") return render([], "");
-            let rows: Row[] = [];
-            try {
-                const r = await fetch(`/api/search.json?q=${encodeURIComponent(query)}`);
-                if (r.ok) rows = (await r.json()) as Row[];
-            } catch {
-                // Offline or server error: show no results rather than stale ones.
-            }
-            if (ticket === latest) render(rows, query);
-        }
-
-        input.addEventListener("input", () => {
-            clearTimeout(timer);
-            timer = setTimeout(search, DELAY_MS);
-        });
-        input.form?.addEventListener("submit", () => {
-            const first = list.querySelector("a");
-            if (first instanceof HTMLAnchorElement) location.href = first.href;
-        });
-        // Restore results if the browser kept the typed text (back navigation).
-        if (input.value !== "") search();
+        const form = document.querySelector<HTMLFormElement>("form.search");
+        if (form) initSearch(form);
     });
 </script>

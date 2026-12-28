@@ -872,9 +872,19 @@
         "trusted": "Trusted contributor"
     },
     "search": {
+        "bangla": "Bangla words",
+        "banglish": "Banglish",
+        "base": "Possible base word",
+        "english": "English meaning",
+        "failed": "Search failed.",
         "label": "Search for a word",
+        "loading": "Searching…",
         "none": "No matching word yet.",
         "placeholder": "Type a word, in Bangla or English",
+        "prompt": "Type in Bangla, Banglish or English",
+        "retry": "Try again",
+        "spelling": "Did you mean?",
+        "total": "Results: {count}",
         "unreviewed": "unreviewed"
     },
     "site": {

@@ -12,6 +12,7 @@ import type {
     Review,
     Sense,
 } from "../schema/entry";
+import { normalizedForm } from "../search/rules";
 import { searchKey } from "../text/unicode";
 import type { Db } from "./open";
 import {
@@ -24,11 +25,13 @@ import {
     images,
     pronunciations,
     relations,
+    search_keys,
     search_terms,
     sense_glosses,
     sense_labels,
     senses,
 } from "./schema";
+import { lookupKeys } from "./search-index";
 
 // Rows read back are trusted to have the vocabulary values they were written with; `validate`
 // still runs the schema over every assembled entry.
@@ -166,6 +169,7 @@ export function writeEntry(db: Db, entry: LexicalEntry): void {
             entry_id: entry.id,
             position: i,
             text: f.text,
+            normalized: normalizedForm(f.text),
             type: String(f.type),
         });
         f.features.forEach((feature, j) => {
@@ -227,6 +231,7 @@ export function writeEntry(db: Db, entry: LexicalEntry): void {
     insertAll(db, etymologies, rows.etymologies);
     insertAll(db, citations, rows.citations);
     insertAll(db, search_terms, rows.terms);
+    insertAll(db, search_keys, lookupKeys(entry.id, searchKey(entry.lemma)));
 }
 
 /** Removes an entry and everything under it. No-op if it does not exist. */

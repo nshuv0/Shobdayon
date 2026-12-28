@@ -4,9 +4,9 @@
   "type": "module",
   "license": "MIT",
   "scripts": {
-    "dev": "bun --bun astro dev",
+    "dev": "bun ../src/cli/prepare-search.ts && bun --bun astro dev",
     "build": "bun --bun astro build",
-    "start": "bun dist/server/entry.mjs",
+    "start": "bun ../src/cli/prepare-search.ts && bun dist/server/entry.mjs",
     "check": "../node_modules/.bin/tsc --noEmit -p ."
   },
   "dependencies": {

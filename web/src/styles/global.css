@@ -637,6 +637,13 @@ a:hover {
     opacity: 1;
 }
 
+@media (max-width: 36rem) {
+    .search input::placeholder {
+        font-family: var(--sans);
+        font-size: 1rem;
+    }
+}
+
 .search input:focus {
     outline: none;
     border-bottom-color: var(--accent);
@@ -662,7 +669,7 @@ a:hover {
     display: none;
 }
 
-.results li a {
+.results [role="option"] {
     display: flex;
     gap: 0.75rem;
     align-items: baseline;
@@ -671,8 +678,9 @@ a:hover {
     text-decoration: none;
 }
 
-.results li a:hover,
-.results li a:focus-visible {
+.results [role="option"][aria-selected="true"],
+.results [role="option"]:hover,
+.results [role="option"]:focus-visible {
     background: var(--sunken);
 }
 
@@ -680,10 +688,36 @@ a:hover {
     font-family: var(--serif);
     font-size: 1.2rem;
     font-weight: 400;
-    flex: none;
+    flex: 0 1 auto;
+    max-width: 50%;
+    overflow-wrap: anywhere;
+}
+
+.results .result-heading {
+    display: block;
+    margin-top: 0.85rem;
+    color: var(--accent);
+    font-weight: 600;
+}
+
+.results .result-details {
+    min-width: 0;
+}
+
+.results .result-note {
+    display: block;
+    color: var(--muted);
+    font-size: 0.85rem;
+    overflow-wrap: anywhere;
+}
+
+#search-retry {
+    color: var(--accent);
+    text-decoration: underline;
 }
 
 .results .gloss {
+    display: block;
     color: var(--muted);
     overflow: hidden;
     text-overflow: ellipsis;

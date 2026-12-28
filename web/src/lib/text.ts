@@ -1,4 +1,7 @@
 import { AsyncLocalStorage } from "node:async_hooks";
+import { search as bnSearch } from "../../../locales/bn.json";
+import { search as enSearch } from "../../../locales/en.json";
+import { localizations } from "../../../src/db/schema";
 import { LANGS, type Lang, type TextParams, TextStore } from "../../../src/text/i18n";
 import { db } from "./db";
 import { bnNumber } from "./labels";
@@ -12,7 +15,21 @@ let store: TextStore | undefined;
 
 /** Interface text, loaded from the database once and then served from memory. */
 export function texts(): TextStore {
-    store ??= TextStore.load(db());
+    if (store === undefined) {
+        // Older installations lack the new labels. Never overwrite a maintainer's translation.
+        const database = db();
+        const current = TextStore.load(database);
+        const updated_at = new Date().toISOString();
+        const missing = LANGS.flatMap((lang) =>
+            Object.entries(lang === "bn" ? bnSearch : enSearch)
+                .map(([name, text]) => ({ lang, key: `search.${name}`, text, updated_at }))
+                .filter((row) => !current.has(lang, row.key)),
+        );
+        if (missing.length) {
+            database.insert(localizations).values(missing).onConflictDoNothing().run();
+        }
+        store = missing.length ? TextStore.load(database) : current;
+    }
     return store;
 }
 
