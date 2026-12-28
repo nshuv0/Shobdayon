@@ -15,7 +15,7 @@ import { RateLimiter } from "../../src/auth/rate-limit";
 import { createSession, sessionUser } from "../../src/auth/sessions";
 import { getUser } from "../../src/auth/users";
 import { type Connection, openDatabase } from "../../src/db/open";
-import { sessions, users } from "../../src/db/schema";
+import { audit_log, sessions, users } from "../../src/db/schema";
 import type { MailMessage } from "../../src/mail/mail";
 
 const BASE = "https://dict.example.org";
@@ -104,6 +104,19 @@ describe("login", () => {
         const failed = listAudit(db, { action: "user.login_failed", limit: 10, offset: 0 });
         expect(failed.total).toBe(2);
         expect(getUser(db, userId)?.lastLoginAt).not.toBeNull();
+    });
+
+    test("a failed sign-in keeps the IP and the typed name encrypted", async () => {
+        const db = openDatabase(":memory:");
+        const limiter = new RateLimiter(10, 900_000);
+        await login(db, "someone@example.org", "wrong password!", "203.0.113.7", limiter);
+        const raw = db.select().from(audit_log).get();
+        expect(raw?.ip).toMatch(/^enc:dev:/u);
+        expect(raw?.details).toMatch(/^"enc:dev:/u);
+        expect(listAudit(db, { limit: 1, offset: 0 }).entries[0]).toMatchObject({
+            ip: "203.0.113.7",
+            details: { login: "someone@example.org" },
+        });
     });
 
     test("too many attempts are refused", async () => {

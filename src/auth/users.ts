@@ -1,8 +1,9 @@
-import { and, count, desc, eq, like, ne, or, type SQL, sql } from "drizzle-orm";
+import { and, count, desc, eq, like, ne, type SQL, sql } from "drizzle-orm";
 import type { Db } from "../db/open";
 import { email_tokens, proposals, sessions, users } from "../db/schema";
 import { searchKey } from "../text/unicode";
 import { logAudit } from "./audit";
+import { type KeyRing, lookupKey, seal, unseal } from "./crypto";
 import { canManageUser, type Refusal, type Role, type Status } from "./permissions";
 
 export type User = {
@@ -83,8 +84,8 @@ export async function registerUser(
         .insert(users)
         .values({
             username,
-            username_key: searchKey(username),
-            email,
+            username_key: usernameKey(username),
+            email: seal("users.email", email),
             email_key: emailKey(email),
             password_hash: hash,
             role: "contributor",
@@ -117,7 +118,7 @@ export function getUserByUsername(db: Db, username: string): User | null {
     const row = db
         .select(COLUMNS)
         .from(users)
-        .where(eq(users.username_key, searchKey(username.normalize("NFC"))))
+        .where(eq(users.username_key, usernameKey(username)))
         .get();
     return row === undefined ? null : toUser(row);
 }
@@ -136,7 +137,7 @@ export async function verifyPassword(db: Db, userId: number, password: string): 
         .get();
     // A deleted account has no password hash.
     if (row === undefined || row.password_hash === "") return false;
-    return Bun.password.verify(password, row.password_hash);
+    return Bun.password.verify(password, unseal("users.password_hash", row.password_hash));
 }
 
 /** Sets a new password if it passes the rules; returns the problems otherwise. */
@@ -275,15 +276,21 @@ export async function deleteAccount(
     return null;
 }
 
-/** One page of users, newest first; `q` matches username or email. */
+/**
+ * One page of users, newest first; `q` matches part of a username, or a full email address (the
+ * database holds only its hash, which has no parts to match).
+ */
 export function listUsers(
     db: Db,
     opts: { q?: string; role?: Role; status?: Status; limit: number; offset: number },
 ): { users: User[]; total: number } {
     const where: (SQL | undefined)[] = [];
     if (opts.q !== undefined && opts.q.trim() !== "") {
-        const pattern = `%${searchKey(opts.q)}%`;
-        where.push(or(like(users.username_key, pattern), like(users.email_key, pattern)));
+        where.push(
+            opts.q.includes("@")
+                ? eq(users.email_key, emailKey(opts.q))
+                : like(users.username, `%${searchKey(opts.q)}%`),
+        );
     }
     if (opts.role !== undefined) where.push(eq(users.role, opts.role));
     if (opts.status !== undefined) where.push(eq(users.status, opts.status));
@@ -329,6 +336,16 @@ export function markLogin(db: Db, userId: number, now = new Date()): void {
     db.update(users).set({ last_login_at: now.toISOString() }).where(eq(users.id, userId)).run();
 }
 
+/** The lookup hash of an email address, ignoring letter case and outer spaces. */
+export function emailKey(email: string, ring?: KeyRing): string {
+    return lookupKey("users.email_key", email.trim().toLowerCase(), ring);
+}
+
+/** The lookup hash of a username, ignoring letter case and joiners. */
+export function usernameKey(username: string, ring?: KeyRing): string {
+    return lookupKey("users.username_key", searchKey(username), ring);
+}
+
 // Private helpers
 
 function findByEmail(db: Db, email: string): User | null {
@@ -340,12 +357,10 @@ function findByEmail(db: Db, email: string): User | null {
     return row === undefined ? null : toUser(row);
 }
 
-function emailKey(email: string): string {
-    return email.trim().toLowerCase();
-}
-
-function hashPassword(password: string): Promise<string> {
-    return Bun.password.hash(password, { algorithm: "argon2id" });
+/** The argon2id hash, encrypted so a copy of the database cannot be used to guess passwords. */
+async function hashPassword(password: string): Promise<string> {
+    const hash = await Bun.password.hash(password, { algorithm: "argon2id" });
+    return seal("users.password_hash", hash);
 }
 
 /** Refuses to leave no usable super admin (`newRole` null means the account is being disabled). */
@@ -393,7 +408,8 @@ function toUser(r: UserRow): User {
     return {
         id: r.id,
         username: r.username,
-        email: r.email,
+        // A deleted account has no email.
+        email: r.email === "" ? "" : unseal("users.email", r.email),
         role: r.role as Role,
         status: r.status as Status,
         suspendedUntil: r.suspended_until,

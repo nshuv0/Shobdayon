@@ -1,6 +1,6 @@
 import { describe, expect, test } from "bun:test";
-import { count } from "drizzle-orm";
-import { listAudit } from "../../src/auth/audit";
+import { count, eq } from "drizzle-orm";
+import { listAudit, logAudit } from "../../src/auth/audit";
 import type { Role } from "../../src/auth/permissions";
 import {
     changeRole,
@@ -17,7 +17,7 @@ import {
     verifyPassword,
 } from "../../src/auth/users";
 import { type Connection, openDatabase } from "../../src/db/open";
-import { proposals, sessions } from "../../src/db/schema";
+import { audit_log, proposals, sessions, users } from "../../src/db/schema";
 
 const PASSWORD = "correct horse battery";
 
@@ -37,6 +37,52 @@ async function makeUser(
     if (user === null) throw new Error("missing user");
     return user;
 }
+
+describe("what the database holds", () => {
+    test("no readable email or password hash, and hashed lookup keys", async () => {
+        const db = openDatabase(":memory:");
+        const user = await makeUser(db, "nayef");
+        const row = db.select().from(users).get();
+        expect(row?.email).toMatch(/^enc:dev:/u);
+        expect(row?.password_hash).toMatch(/^enc:dev:/u);
+        expect(row?.email_key).toMatch(/^dev:[0-9a-f]{64}$/u);
+        expect(row?.username_key).toMatch(/^dev:[0-9a-f]{64}$/u);
+        expect(row?.username).toBe("nayef");
+        expect(JSON.stringify(row)).not.toContain("example.org");
+        expect(user.email).toBe("nayef@example.org");
+        expect(findUserByLogin(db, "NAYEF")?.id).toBe(user.id);
+        expect(findUserByLogin(db, "  NAYEF@Example.org ")?.id).toBe(user.id);
+        expect(await verifyPassword(db, user.id, PASSWORD)).toBe(true);
+        expect(await setPassword(db, user, "another long password")).toEqual([]);
+        expect(db.select().from(users).get()?.password_hash).toMatch(/^enc:dev:/u);
+        expect(await verifyPassword(db, user.id, "another long password")).toBe(true);
+    });
+
+    test("the reason for blocking someone is encrypted, and shown to admins", async () => {
+        const db = openDatabase(":memory:");
+        const admin = await makeUser(db, "boss", "admin");
+        const target = await makeUser(db, "nayef");
+        const reason = "sent abusive emails";
+        expect(
+            setStatus(db, admin, target.id, { status: "blocked" }, reason, "203.0.113.7"),
+        ).toBeNull();
+        const raw = db.select().from(audit_log).where(eq(audit_log.action, "user.block")).get();
+        expect(raw?.details).toMatch(/^"enc:dev:[A-Za-z0-9_-]+"$/u);
+        expect(raw?.ip).toMatch(/^enc:dev:/u);
+        const [entry] = listAudit(db, { action: "user.block", limit: 1, offset: 0 }).entries;
+        expect(entry?.details).toMatchObject({ reason, to: "blocked" });
+        expect(entry?.ip).toBe("203.0.113.7");
+    });
+
+    test("log entries about words stay readable", () => {
+        const db = openDatabase(":memory:");
+        logAudit(db, { action: "entry.remove", details: { entryId: "bn:000001" } });
+        expect(db.select().from(audit_log).get()?.details).toBe('{"entryId":"bn:000001"}');
+        expect(listAudit(db, { limit: 1, offset: 0 }).entries[0]?.details).toEqual({
+            entryId: "bn:000001",
+        });
+    });
+});
 
 describe("registerUser", () => {
     test("creates an active, unverified contributor", async () => {
@@ -188,6 +234,11 @@ describe("roles and statuses", () => {
         expect(
             listUsers(db, { q: "ALP", limit: 10, offset: 0 }).users.map((u) => u.username),
         ).toEqual(["alpha"]);
+        const found = (q: string) => listUsers(db, { q, limit: 10, offset: 0 }).total;
+        // An email is found only in full, because the database holds just its hash.
+        expect(found("ALPHA@example.org")).toBe(1);
+        expect(found("example.org")).toBe(0);
+        expect(found("alpha@exam")).toBe(0);
         expect(listUsers(db, { role: "maintainer", limit: 10, offset: 0 }).total).toBe(1);
         expect(listUsers(db, { status: "blocked", limit: 10, offset: 0 }).total).toBe(0);
     });

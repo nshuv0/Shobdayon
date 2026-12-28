@@ -18,6 +18,7 @@ services:
     environment:
       SHOBDAYON_LOG_LEVEL: ${SHOBDAYON_LOG_LEVEL:-info}
       RESEND_API_KEY: ${RESEND_API_KEY:-}
+      SHOBDAYON_DATA_KEYS: ${SHOBDAYON_DATA_KEYS:-}
     build: .
     restart: unless-stopped
     volumes:

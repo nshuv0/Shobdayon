@@ -15,6 +15,7 @@ data is open (CC BY-SA 4.0) and downloadable. Code is MIT.
 - **Latest dependencies**, pinned to exact versions (no `^`). `bun.lock` is committed.
 - **Private notes go in `.planning/`** (gitignored): design docs, plans, specs, scratch files. Never put them in `docs/`.
 - **Never invent data.** No made-up definitions, etymologies, citations or licence facts. AI-written text is never verified content, and sample entries belong only in `tests/fixtures/`.
+- **Personal data is stored encrypted.** A new column with personal data goes through `seal`/`unseal` (`src/auth/crypto.ts`) and is added to `rekeyAccounts`. Never log keys, emails or decrypted values.
 - **Schema changes go through Drizzle.** Edit `src/db/schema.ts`, run `bun run db:generate`, read the generated SQL, commit both. Drizzle cannot express `STRICT`, `WITHOUT ROWID` or the search index and triggers, so tables added later are not `STRICT`. Check the SQL for a rebuild (`__new_<table>`) of `search_terms`; `open.ts` refuses it. Back up before changing the real database.
 
 ## Commands
@@ -33,6 +34,7 @@ bun run shobdayon load <file.jsonl>  # fill an empty database from a download
 bun run shobdayon media prune [--days 7] [--dry-run]   # delete old uploads nothing uses
 bun run shobdayon text import|export <dir>   # interface text <-> <dir>/bn.json, en.json (import: the files win)
 bun run shobdayon user create <username> <email> [--role superadmin]  # password from $SHOBDAYON_PASSWORD or a prompt
+bun run shobdayon user rekey      # encrypt account data with the first key in $SHOBDAYON_DATA_KEYS (also runs before the site starts)
 bun run web:build                 # server build in web/dist/ (cd web && bun install first)
 bun run web:start                 # run it (database from the settings, default data/shobdayon.db)
 bun run web:dev
@@ -57,7 +59,7 @@ Exit codes: 0 ok, 1 findings / refused load / out-of-date schema, 2 usage or IO 
 - `src/edit/`: versions, proposals, word actions, comparison, editor form (`form.ts`), and `attribution.ts` (the simple editor layout cites new and changed items to the contributor or the source they name; origins are never credited to Shobdayon).
 - `src/lists/`: what maintainers manage in the portal. `sources.ts` (sources added there; the ones in `data/sources/sources.json` are read-only), `terms.ts` (usage labels and regions, table `list_terms`). The website names them through `web/src/lib/names.ts`.
 - `src/content/`: editable site pages (the Bangla language page): `doc.ts` (safe rich-text JSON to HTML, never stored HTML), `pages.ts` (versions, proposals, review).
-- `src/auth/`: accounts. `permissions.ts` (the only place role rules live), `users.ts`, `sessions.ts`, `tokens.ts`, `flows.ts` (register, verify, login, reset), `audit.ts` (closed list of actions), `rate-limit.ts`. Shared by the CLI and the website.
+- `src/auth/`: accounts. `permissions.ts` (the only place role rules live), `users.ts`, `sessions.ts`, `tokens.ts`, `flows.ts` (register, verify, login, reset), `audit.ts` (closed list of actions), `rate-limit.ts`, `crypto.ts` (encrypted columns and lookup hashes), `rekey.ts` (moves stored values to the current key). Shared by the CLI and the website.
 - `src/mail/`: Nodemailer uses Mailpit locally and Resend SMTP in Production. An explicit `mail.smtpUrl` overrides either default.
 - `locales/`: `bn.json`, `en.json`, the exported copy of the interface text (the database is the master copy).
 - `src/store/`: JSON decoding (duplicate keys, inexact numbers), canonical JSON form, export file names.
