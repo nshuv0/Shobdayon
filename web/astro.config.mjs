@@ -1,5 +1,5 @@
 import node from "@astrojs/node";
-import { defineConfig } from "astro/config";
+import { defineConfig, fontProviders } from "astro/config";
 import { loadSettings } from "../src/config/settings.ts";
 
 // Server-rendered: every page reads the SQLite database named in the settings files on request.
@@ -8,6 +8,17 @@ const domain = loadSettings().site.domain;
 
 export default defineConfig({
     output: "server",
+    fonts: [
+        {
+            provider: fontProviders.fontshare(),
+            name: "General Sans",
+            cssVariable: "--general-sans",
+            weights: [600],
+            styles: ["normal"],
+            formats: ["woff2"],
+            fallbacks: [],
+        },
+    ],
     adapter: node({ mode: "standalone" }),
     trailingSlash: "always",
     // Pages show live data (queues, restored words), so the router must not fetch them ahead of a click.
