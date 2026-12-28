@@ -132,7 +132,7 @@ describe("schema.ts", () => {
         const b = shapes(fromSchema);
         expect(Object.keys(b).sort()).toEqual(Object.keys(a).sort());
         for (const table of Object.keys(a)) expect([table, b[table]]).toEqual([table, a[table]]);
-        expect(Object.keys(a)).toHaveLength(31);
+        expect(Object.keys(a)).toHaveLength(32);
     });
 
     test("has no change waiting to be generated (run `bun run db:generate`)", async () => {

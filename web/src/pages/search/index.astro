@@ -1,0 +1,7 @@
+---
+import SearchResults from "../../components/SearchResults.astro";
+
+// The list alone, fetched by the search box while someone types.
+export const partial = true;
+---
+<SearchResults query={Astro.url.searchParams.get("q") ?? ""} />

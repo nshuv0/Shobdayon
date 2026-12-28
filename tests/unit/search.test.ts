@@ -1,12 +1,18 @@
 import { afterEach, beforeEach, expect, test } from "bun:test";
 import { deleteEntry, readEntry, writeEntry } from "../../src/db/entries";
 import { type Connection, openDatabase } from "../../src/db/open";
-import { forms, search_index_version, search_keys } from "../../src/db/schema";
+import { forms, search_index_version, search_keys, search_uses } from "../../src/db/schema";
 import { ensureSearchIndex } from "../../src/db/search-index";
 import { syncSources } from "../../src/db/sources";
 import { approveProposal, saveProposal } from "../../src/edit/proposals";
-import { editScore, latinKeys, pluralBase, suggestible } from "../../src/search/rules";
-import { type Group, searchResponse } from "../../web/src/lib/search";
+import {
+    banglaSound,
+    latinSound,
+    nearSkeletons,
+    skeleton,
+    soundDistance,
+} from "../../src/search/sound";
+import { search } from "../../web/src/lib/search";
 import { editDeps, makeUser } from "../helpers/edit";
 import { defaultSources, first, makeEntry } from "../helpers/factory";
 
@@ -42,119 +48,158 @@ function add(lemma: string, inflections: string[] = [], english = "head", homogr
     return entry;
 }
 
-function groups(q: string): Group[] {
-    const result = searchResponse(db, new URLSearchParams({ q, v: "2" }));
-    return result.filter((r): r is Group => !Array.isArray(r));
-}
 function results(q: string) {
-    return groups(q).flatMap((g) => g.results);
+    return search(db, q);
+}
+function lemmas(q: string): string[] {
+    return results(q).map((r) => r.lemma);
 }
 
-test("editor retains tuples; exact, form, prefix and distinct homographs stay ordered", () => {
+test("a Bangla word and what people type for it have the same sound", () => {
+    for (const [word, ...typed] of [
+        ["শিক্ষা", "shikkha", "sikkha"],
+        ["বিজ্ঞান", "biggan", "bigyan"],
+        ["স্বপ্ন", "shopno", "sopno"],
+        ["বিদ্যালয়", "bidyaloy", "biddaloy"],
+        ["মৃত্যু", "mrittu", "mrityu"],
+        ["বৃষ্টি", "brishti", "bristi", "brishty"],
+        ["ভালোবাসা", "valobasa", "bhalobasha"],
+        ["যুদ্ধ", "juddho", "yuddho"],
+        ["চাঁদ", "chad", "chand"],
+        ["সূর্য", "shurjo"],
+        ["বই", "boi"],
+        ["বড়", "boro"],
+        ["রাত", "raat"],
+    ] as const) {
+        for (const latin of typed) {
+            const distance = soundDistance(latinSound(latin), banglaSound(word.normalize("NFC")));
+            expect(distance, `${latin} ${word}`).toBeLessThan(0.4);
+        }
+    }
+    // Common misspellings sound exactly the same.
+    for (const [wrong, right] of [
+        ["আকাস", "আকাশ"],
+        ["সন্ধা", "সন্ধ্যা"],
+        ["পরিক্ষা", "পরীক্ষা"],
+        ["উজ্জল", "উজ্জ্বল"],
+    ] as const)
+        expect(banglaSound(wrong), wrong).toBe(banglaSound(right));
+    expect(soundDistance(latinSound("din"), banglaSound("দান"))).toBeGreaterThan(0.45);
+    expect(latinSound("zzzz")).toBe("");
+    expect([banglaSound("abc"), banglaSound("৪২"), latinSound("42")]).toEqual(["", "", ""]);
+});
+
+test("skeletons keep the consonants, and one slip apart is near", () => {
+    expect(skeleton(banglaSound("শিক্ষা"))).toBe("sk");
+    const near = nearSkeletons("sk");
+    for (const key of ["s", "k", "stk", "st"]) expect(near).toContain(key);
+    expect(near).not.toContain("sk");
+    expect(near).not.toContain("tt");
+});
+
+test("the word itself, then its homographs, inflected forms and longer words", () => {
     add("দিগন্ত", ["দিগন্তকে", "দিগন্তকে", "দিগন্তের"]);
     add("দিগন্তকে", [], "head", 2);
     add("দিগন্তকে", [], "head", 1);
     add("দিগন্তকেও");
-    expect(results("দিগন্তকে").map((r) => [r.reasons[0], r.homograph])).toEqual([
+    expect(results("দিগন্তকে").map((r) => [r.via, r.homograph])).toEqual([
         ["exact", 2],
         ["exact", 1],
         ["form", 0],
         ["prefix", 0],
     ]);
     expect(results("দিগন্তের")).toMatchObject([
-        { lemma: "দিগন্ত", matchedForm: "দিগন্তের", formType: "inflection", draft: true },
-    ]);
-    expect(searchResponse(db, new URLSearchParams({ q: "দিগন্তের" }))).toEqual([]);
-    expect(searchResponse(db, new URLSearchParams({ q: "দিগন্ত" }))[0]).toEqual([
-        "দিগন্ত",
-        "bn-000001",
-        first(makeEntry().senses).definition_bn ?? "",
-        1,
-        0,
+        { lemma: "দিগন্ত", via: "form", form: "দিগন্তের", draft: true },
     ]);
 });
 
-test("joiners survive display, exact written headwords win, normalized forms use the same key", () => {
+test("joiners survive display and the spelling that was typed comes first", () => {
     add("ক্\u200Dষ", ["ক্\u200Cষের"]);
     add("ক্ষ");
     expect(first(results("ক্ষ")).lemma).toBe("ক্ষ");
     expect(first(results("ক্\u200Dষ")).lemma).toBe("ক্\u200Dষ");
-    expect(first(results("ক্ষের")).matchedForm).toBe("ক্\u200Cষের");
+    expect(first(results("ক্ষের")).form).toBe("ক্\u200Cষের");
 });
 
-test("plural guesses require an existing base and never override a stored match", () => {
-    add("বই");
-    for (const q of ["বইগুলো", "বইগুলি"])
-        expect(results(q)).toMatchObject([{ lemma: "বই", reasons: ["base"] }]);
-    expect(pluralBase("কগুলো")).toBeNull();
-    expect(pluralBase("বইগুলোও")).toBeNull();
-    expect(pluralBase("বইগুলোওগুলো")).toBe("বইগুলোও");
-    add("বইগুলো");
-    add("আলো", ["বইগুলি"]);
-    expect(first(results("বইগুলো")).reasons).toEqual(["exact"]);
-    expect(first(results("বইগুলি")).reasons).toEqual(["form"]);
+test("Banglish finds words and stored forms, and names the form", () => {
+    add("নদী", ["নদীর"]);
+    add("আকাশ");
+    for (const q of ["nodi", "NODI", "nodee"]) expect(first(results(q)).lemma).toBe("নদী");
+    expect(first(results("nodir"))).toMatchObject({ lemma: "নদী", via: "form", form: "নদীর" });
+    expect(first(results("aka"))).toMatchObject({ lemma: "আকাশ", via: "prefix" });
 });
 
-test("one edit, doubled conjuncts, no fuzzy expansion for direct hits or short/mixed input", () => {
-    for (const [q, w] of [
-        ["অভিধান্ন", "অভিধান"],
-        ["পৃথিবি", "পৃথিবী"],
-        ["পরিক্ষা", "পরীক্ষা"],
-    ] as const) {
-        add(w);
-        expect(first(results(q))).toMatchObject({ lemma: w, reasons: ["spelling"] });
-    }
-    expect(editScore("ইত", "ঈত")).toBe(0);
-    expect(editScore("কখগ", "কগখ")).toBe(1);
-    expect(editScore("কখগ", "কখগঘ")).toBe(1);
-    expect(editScore("কখগ", "কগঘ")).toBeNull();
-    for (const q of ["কখ", "কখগ?", "কখগ৪", "কখগa", "ক".repeat(33)])
-        expect(suggestible(q)).toBe(false);
-    add("পরিক্ষার");
-    expect(first(results("পরিক্ষা")).reasons).toEqual(["prefix"]);
-    expect(results("")).toEqual([]);
-    expect(results(`${" ".repeat(99)}😀`)).toEqual([]);
+test("endings that no stored form covers still lead to the noun", () => {
+    add("পাখি");
+    add("শিক্ষক");
+    for (const q of ["পাখিগুলো", "পাখিটি", "pakhigulo"])
+        expect(results(q)).toMatchObject([{ lemma: "পাখি", via: "form", form: null }]);
+    expect(lemmas("শিক্ষকদের")).toEqual(["শিক্ষক"]);
 });
 
-test("Banglish case, vowel variants, digraphs and exception readings", () => {
-    for (const [word, ...queries] of [
-        ["আকাশ", "akash", "AKaSh", "aakash"],
-        ["শব্দ", "shobdo"],
-        ["বৃষ্টি", "brishti"],
-        ["ভালোবাসা", "valobasha", "bhalobasha"],
-        ["নদী", "nodi", "nodee"],
-    ] as const) {
-        add(word);
-        for (const q of queries)
-            expect(
-                results(q)
-                    .slice(0, 3)
-                    .map((r) => r.lemma),
-            ).toContain(word);
-    }
-    expect(latinKeys("খাতা")).toContain("khata");
-    expect(latinKeys("শক্তি")).toContain("shokti");
-    expect(results("aka").some((r) => r.reasons.includes("latinPrefix"))).toBe(true);
-    for (const q of ["ak", "a", "a-kash", "aka শ", "akash2", "akash akash"])
-        expect(groups(q).some((g) => g.kind === "banglish")).toBe(false);
+test("misspellings are found, and guesses appear only without a better answer", () => {
+    add("পৃথিবী");
+    add("ব্যাকরণ");
+    expect(results("পৃথিবি")).toMatchObject([{ lemma: "পৃথিবী", via: "sound" }]);
+    expect(results("ব্যাকরন")).toMatchObject([{ lemma: "ব্যাকরণ", via: "sound" }]);
+    expect(results("পৃথিকী")).toMatchObject([{ lemma: "পৃথিবী", via: "guess" }]);
+    // A form that is only roughly alike is a guess too, and does not hide a closer one.
+    add("পৃথ্বী", ["পৃথ্বীকে"]);
+    expect(lemmas("পৃথিকী")).toContain("পৃথিবী");
+    add("পৃথিকী");
+    expect(lemmas("পৃথিকী")).toEqual(["পৃথিকী"]);
 });
 
-test("English priority, overlap and group budgets", () => {
+test("nonsense, punctuation and empty input find nothing", () => {
+    add("আকাশ");
+    for (const q of ["", "  ", "????", "৪২", "zzzz", "কখগঘ", `${" ".repeat(99)}😀`, '"', "a-", "%"])
+        expect(lemmas(q), q).toEqual([]);
+});
+
+test("the more used of two equal matches comes first", () => {
+    add("নীর", [], "water");
+    add("জল", ["জলের"], "water");
+    expect(lemmas("water")).toEqual(["নীর", "জল"]);
+    db.insert(search_uses).values({ word: "জল", uses: 500 }).run();
+    expect(lemmas("water")).toEqual(["জল", "নীর"]);
+});
+
+test("an exact English meaning comes before one that only contains the word", () => {
+    add("ঘড়ি", [], "water clock");
+    add("যাওয়া", [], "to go");
+    add("ফলবাগান", [], "garden, orchard (of fruit)");
+    add("জল", [], "water");
+    expect(lemmas("water")).toEqual(["জল", "ঘড়ি"]);
+    expect(first(results("Go"))).toMatchObject({ lemma: "যাওয়া", via: "english" });
+    expect(first(results("orchard"))).toMatchObject({ lemma: "ফলবাগান", via: "english" });
+});
+
+test("a Latin query can be English and Banglish at once, and lists each word once", () => {
+    add("হাত", [], "hand");
+    add("টুপি", [], "hat");
+    expect(lemmas("hat").sort()).toEqual(["টুপি", "হাত"]);
     add("আকাশ", [], "akash");
-    for (let i = 0; i < 22; i++) add("জল", [], "akash", i + 1);
-    for (let i = 0; i < 8; i++) add("আকাশ", [], "sky", i + 1);
-    const both = groups("akash");
-    expect(both.map((g) => [g.kind, g.results.length])).toEqual([
-        ["english", 15],
-        ["banglish", 5],
-    ]);
-    const hits = both.flatMap((g) => g.results);
-    expect(new Set(hits.map((r) => r.slug)).size).toBe(20);
-    expect(first(hits).reasons).toEqual(["english", "latin"]);
-    expect(first(groups("sky")).kind).toBe("english");
-    add("নদী");
-    add("বই", [], "nodical");
-    expect(groups("nodi").map((g) => g.kind)).toEqual(["banglish", "english"]);
+    expect(lemmas("akash")).toEqual(["আকাশ"]);
+});
+
+test("a result carries its first Bangla meaning and never repeats the English", () => {
+    const entry = makeEntry((e) => {
+        const sense = first(e.senses);
+        e.senses = ["water", "এক", "দুই"].map((text, i) => ({
+            ...sense,
+            id: `${e.id}:s${i + 1}`,
+            definition_bn: text,
+            glosses_en: i === 0 ? ["water"] : [],
+            examples: [],
+            relations: [],
+            images: [],
+        }));
+    });
+    writeEntry(db, entry);
+    expect(first(results("water"))).toMatchObject({
+        english: "water",
+        meaning: "এক",
+    });
 });
 
 test("legacy backfill, rollback, replacement and removal keep derived matches in sync", () => {
@@ -167,7 +212,7 @@ test("legacy backfill, rollback, replacement and removal keep derived matches in
     ensureSearchIndex(db);
     ensureSearchIndex(db);
     expect(first(results("akash")).lemma).toBe("আকাশ");
-    expect(first(results("আকাশের")).matchedForm).toBe("আকা\u200Dশের");
+    expect(first(results("আকাশের")).form).toBe("আকা\u200Dশের");
     expect(readEntry(db, entry.id)?.forms).toEqual(entry.forms);
     const change = { ...entry, lemma: "নদী", forms: [] };
     expect(() =>
@@ -184,6 +229,18 @@ test("legacy backfill, rollback, replacement and removal keep derived matches in
     deleteEntry(db, entry.id);
     expect(results("nodi")).toEqual([]);
     expect(db.select().from(search_keys).all()).toHaveLength(0);
+});
+
+test("use counts come from definitions, and an inflected form counts for its headword", () => {
+    const water = add("জল", ["জলের"]);
+    const sense = first(water.senses);
+    sense.definition_bn = "জলের আরেক নাম জল";
+    writeEntry(db, water);
+    db.delete(search_index_version).run();
+    ensureSearchIndex(db);
+    const uses = db.select().from(search_uses).all();
+    expect(uses.find((r) => r.word === "জল")?.uses).toBe(2);
+    expect(uses.some((r) => r.word === "জলের")).toBe(false);
 });
 
 test("unpublished proposals cannot leak into either search path", async () => {

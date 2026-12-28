@@ -107,6 +107,16 @@ a:hover {
     background: color-mix(in srgb, var(--accent) 28%, transparent);
 }
 
+/* Read aloud, not shown. */
+.sr-only {
+    position: absolute;
+    width: 1px;
+    height: 1px;
+    overflow: hidden;
+    clip-path: inset(50%);
+    white-space: nowrap;
+}
+
 /* Content column shared by header, page and footer. */
 .wrap {
     width: min(100% - 2rem, var(--page));
@@ -616,7 +626,7 @@ a:hover {
     background: transparent var(--lens) no-repeat 0.1rem 50% / 1.15rem;
     border: none;
     border-bottom: 2px solid var(--ink);
-    padding: 0.55rem 0 0.55rem 2.1rem;
+    padding: 0.55rem 2.75rem 0.55rem 2.1rem;
     border-radius: 0;
     -webkit-appearance: none;
     appearance: none;
@@ -649,79 +659,105 @@ a:hover {
     border-bottom-color: var(--accent);
 }
 
-.search-hint {
-    color: var(--muted);
-    font-size: 0.85rem;
-    margin: 0.4rem 0 0;
-}
-
-.search-hint:empty {
-    display: none;
-}
-
-.results {
-    list-style: none;
-    margin: 0.5rem 0 0;
+.search-clear {
+    position: absolute;
+    top: 0;
+    right: 0;
+    display: grid;
+    place-items: center;
+    width: 2.75rem;
+    height: 100%;
     padding: 0;
+    color: var(--muted);
+    background: none;
+    border: 0;
+    cursor: pointer;
 }
 
-.results:empty {
+.search-clear:hover {
+    color: var(--accent);
+}
+
+.search-clear svg {
+    width: 1.15rem;
+    fill: none;
+    stroke: currentColor;
+    stroke-width: 2;
+    stroke-linecap: round;
+}
+
+.search input:placeholder-shown ~ .search-clear {
     display: none;
 }
 
-.results [role="option"] {
+@media (scripting: none) {
+    .search-clear {
+        display: none;
+    }
+}
+
+/* The dropdown lies on the same paper as the page. It is as long as its results; the page scrolls,
+   not the list. */
+.search-list {
+    position: absolute;
+    z-index: 10;
+    top: calc(100% + 0.4rem);
+    inset-inline: 0;
+    padding-block: 0.4rem;
+    background: var(--paper) var(--grain);
+    background-size: 160px;
+    border: 1px solid var(--rule-strong);
+    border-radius: 6px;
+}
+
+/* One line each: the word, then its meaning. */
+.search-row {
     display: flex;
-    gap: 0.75rem;
+    flex-wrap: wrap;
     align-items: baseline;
-    padding: 0.45rem 0.25rem;
-    border-bottom: 1px solid var(--rule);
+    column-gap: 0.9rem;
+    padding: 0.3rem 1rem;
+    line-height: 1.5;
     text-decoration: none;
 }
 
-.results [role="option"][aria-selected="true"],
-.results [role="option"]:hover,
-.results [role="option"]:focus-visible {
-    background: var(--sunken);
+.search-row[aria-selected="true"] {
+    background: color-mix(in srgb, var(--sunken) 75%, transparent);
 }
 
-.results .lemma {
+.search-row .lemma {
     font-family: var(--serif);
-    font-size: 1.2rem;
-    font-weight: 400;
-    flex: 0 1 auto;
-    max-width: 50%;
+    font-size: 1.1rem;
     overflow-wrap: anywhere;
 }
 
-.results .result-heading {
-    display: block;
-    margin-top: 0.85rem;
+/* The best match: a little larger, in the accent colour. */
+.search-row.is-top .lemma {
+    font-size: 1.25rem;
     color: var(--accent);
-    font-weight: 600;
 }
 
-.results .result-details {
+.search-form,
+.search-meaning,
+.search-note {
+    color: var(--muted);
+}
+
+.search-form {
+    font-size: 0.9rem;
+}
+
+.search-meaning {
+    flex: 1 1 8rem;
     min-width: 0;
-}
-
-.results .result-note {
-    display: block;
-    color: var(--muted);
-    font-size: 0.85rem;
-    overflow-wrap: anywhere;
-}
-
-#search-retry {
-    color: var(--accent);
-    text-decoration: underline;
-}
-
-.results .gloss {
-    display: block;
-    color: var(--muted);
     overflow: hidden;
     text-overflow: ellipsis;
     white-space: nowrap;
+}
+
+.search-note {
+    margin: 0;
+    padding: 0.3rem 1rem;
 }
 
 /* Word page: a printed-dictionary entry */

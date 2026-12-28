@@ -103,6 +103,12 @@ export function searchKey(s: string): string {
     return comparisonKey(s).toLowerCase();
 }
 
+/** The search key of a form, or null if it is the text itself (most are; only the rest is stored). */
+export function normalizedForm(text: string): string | null {
+    const key = searchKey(text);
+    return key === text ? null : key;
+}
+
 function isBengaliCodePoint(cp: number | undefined): boolean {
     return cp !== undefined && cp >= BENGALI_START && cp <= BENGALI_END;
 }

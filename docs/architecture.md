@@ -39,16 +39,15 @@ description. WAL mode lets the website read while an import writes; foreign keys
 - **Citations** are one table; `owner` is the ID of the entry or item cited. Relations and audio have
   no ID in the model, so they use `<sense id>#r<position>` and `<pronunciation id>#audio`.
 - **Search:** `entries.search_key` (indexed) for Bangla prefix search; an FTS5 index over English
-  glosses and definitions (`search_terms` feeding `search_en` through triggers).
-  Exact inflections use `forms.text`, with a sparse normalized index for spellings where the
-  comparison key differs. `search_keys` holds Roman readings, aliases and one-deletion keys
-  used to find spelling candidates. These derived rows follow published entries through
-  `writeEntry` and cascading deletes. They never enter exports or pending proposals.
-  Bump `VERSION` in `src/db/search-index.ts` whenever key generation changes. Both
-  `bun run web:start` and `bun run web:dev` run `src/cli/prepare-search.ts` before listening.
-  The first start after an upgrade migrates the database, then rebuilds older keys in a
-  separate transaction. If rebuilding fails, the site falls back to headword and English lookup.
-  A custom launcher must run the same preparation step before the server starts.
+  glosses and definitions (`search_terms` feeding `search_en` through triggers). Inflected forms use
+  `forms.text`, with `forms.normalized` for the few whose comparison key differs.
+  `search_keys` holds how each headword and form sounds (`src/search/sound.ts`), looked up by its
+  consonants. `search_uses` counts how often the dictionary's own definitions and examples use each
+  word, so that জল ranks above নীর. All of it is derived: it never enters exports. `writeEntry`
+  keeps the sounds current; the counts change only with a rebuild. Increment `VERSION` in
+  `src/db/search-index.ts` when the sounds change. `bun run web:start` and `bun run web:dev` run
+  `src/cli/prepare-search.ts` first, which rebuilds an older index (a few seconds). If that fails,
+  the site still finds words by spelling, form and English. A custom launcher must run it too.
 - **Import memory:** `import_records` and `import_items` remember which entry and item each source
   record became, with a content hash, so re-imports reuse IDs and never overwrite human edits.
 - **Migrations:** `src/db/schema.ts` is the model. `bun run db:generate` compares it with the last
@@ -77,13 +76,15 @@ per row made `load` over 50% slower.
 mode, run with Bun because of `bun:sqlite`). `src/lib/db.ts` holds the queries.
 
 - Word pages `/word/<id>/`, browse pages `/browse/<letter>/`, about and download pages, and a 404.
-- Search: `/api/search.json?q=` returns up to 20 matches, Bangla lemmas by prefix or English glosses
-  when the query has Latin letters. The editor uses this tuple format. The homepage opts into
-  `/api/search.json?v=2&q=` for groups of up to 20 results total. Bangla headwords precede
-  stored forms and prefixes. Plural guesses and spelling suggestions are labelled separately.
-  A Latin token can match both Banglish and English. A shared entry appears once with both
-  reasons. The website fills missing search labels from the locale files on first use,
-  preserving existing translations.
+- Search: `search()` in `src/lib/search.ts` finds up to 12 words by spelling, inflected form, sound
+  (misspelled Bangla, or Bangla typed in Latin letters) and English meaning, and ranks them together:
+  how close the match is, then how common the word is. Rough guesses show only when nothing else fits.
+  Results show in a dropdown under the search box (`components/Search.astro`, `scripts/search.ts`). The
+  server renders the list (`components/SearchResults.astro`) for `/?q=` and, while someone types, for
+  `/search/?q=`, which returns the list alone. The word editor uses the plainer
+  `/api/search.json?q=`: up to 20 rows, headwords by prefix or English glosses.
+- The website fills missing search labels from the locale files on first use, preserving existing
+  translations.
 - Interface text comes from the database by key (`t("area.key")`), in the language chosen with the
   switch (a `lang` cookie, Bangla by default). See [Interface text](#interface-text).
 - Unreviewed entries carry a badge; every page names its sources and their licences.

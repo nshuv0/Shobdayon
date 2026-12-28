@@ -1,6 +1,11 @@
 import type { APIRoute } from "astro";
-import { db } from "../../lib/db";
-import { searchResponse } from "../../lib/search";
+import { searchBangla, searchEnglish } from "../../lib/db";
 
-/** Opt into grouped results with v=2. Database errors propagate as HTTP failures. */
-export const GET: APIRoute = ({ url }) => Response.json(searchResponse(db(), url.searchParams));
+/** `?q=` searches Bangla lemmas, or English glosses when the query has Latin letters. */
+export const GET: APIRoute = ({ url }) => {
+    const q = (url.searchParams.get("q") ?? "").slice(0, 100);
+    const rows = /[a-z]/iu.test(q) ? searchEnglish(q) : searchBangla(q);
+    return new Response(JSON.stringify(rows), {
+        headers: { "content-type": "application/json; charset=utf-8" },
+    });
+};

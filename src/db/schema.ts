@@ -73,21 +73,29 @@ export const entries = sqliteTable(
     ],
 );
 
-// Derived lookup data. Neither spelling candidates nor Roman spellings are lexical facts.
+// Derived lookup data, rebuilt by src/db/search-index.ts; none of it is a lexical fact.
+/** How a headword or one of its forms sounds: `key` is the consonants, `sound` all of it. */
 export const search_keys = sqliteTable(
     "search_keys",
     {
         entry_id: text()
             .notNull()
             .references(() => entries.id, { onDelete: "cascade" }),
-        kind: text({ enum: ["latin", "alias", "deletion"] }).notNull(),
+        kind: text({ enum: ["word", "form"] }).notNull(),
         key: text().notNull(),
+        sound: text().notNull().default(""),
     },
     (t) => [
         index("search_keys_lookup").on(t.kind, t.key, t.entry_id),
         index("search_keys_entry").on(t.entry_id),
     ],
 );
+
+/** How often the dictionary's own definitions and examples use a word (its search key). */
+export const search_uses = sqliteTable("search_uses", {
+    word: text().primaryKey(),
+    uses: integer().notNull(),
+});
 
 export const search_index_version = sqliteTable("search_index_version", {
     version: integer().primaryKey(),
