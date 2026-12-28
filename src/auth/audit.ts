@@ -2,6 +2,7 @@ import { and, count, desc, eq, or, type SQL, sql } from "drizzle-orm";
 import { alias } from "drizzle-orm/sqlite-core";
 import type { Db } from "../db/open";
 import { audit_log, users } from "../db/schema";
+import { seal, unseal } from "./crypto";
 
 export type AuditAction = (typeof AUDIT_ACTIONS)[number];
 
@@ -63,13 +64,18 @@ export function logAudit(db: Db, entry: AuditInput, now = new Date()): void {
             actor_id: entry.actorId ?? null,
             action: entry.action,
             target_user_id: entry.targetUserId ?? null,
-            ip: entry.ip ?? null,
-            details:
-                entry.details === undefined || entry.details === null
-                    ? null
-                    : JSON.stringify(entry.details),
+            ip: entry.ip == null ? null : seal("audit_log.ip", entry.ip),
+            details: entry.details == null ? null : storedDetails(entry.action, entry.details),
         })
         .run();
+}
+
+/**
+ * Entries about accounts hold what people typed (sign-in names, reasons for a suspension), so
+ * their details are encrypted, kept as a JSON string; the other actions are about words.
+ */
+export function hasPrivateDetails(action: string): boolean {
+    return action.startsWith("user.");
 }
 
 /** Newest first. `userId` matches entries by or about that user. */
@@ -123,8 +129,20 @@ export function listAudit(
             actorName: r.actor_name,
             targetUserId: r.target_user_id,
             targetName: r.target_name,
-            ip: r.ip,
-            details: r.details === null ? null : (JSON.parse(r.details) as Record<string, unknown>),
+            ip: r.ip === null ? null : unseal("audit_log.ip", r.ip),
+            details: r.details === null ? null : readDetails(r.action, r.details),
         })),
     };
+}
+
+function storedDetails(action: AuditAction, details: Record<string, unknown>): string {
+    const json = JSON.stringify(details);
+    return hasPrivateDetails(action) ? JSON.stringify(seal("audit_log.details", json)) : json;
+}
+
+function readDetails(action: string, stored: string): Record<string, unknown> {
+    const json = hasPrivateDetails(action)
+        ? unseal("audit_log.details", String(JSON.parse(stored)))
+        : stored;
+    return JSON.parse(json) as Record<string, unknown>;
 }

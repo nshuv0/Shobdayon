@@ -1,4 +1,5 @@
 import { afterEach, describe, expect, test } from "bun:test";
+import { randomBytes } from "node:crypto";
 import { chmod, cp, mkdir, mkdtemp, readFile, rm, symlink, writeFile } from "node:fs/promises";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
@@ -431,6 +432,39 @@ describe("user", () => {
         expect((await run(["user", "role", "ghost", "admin", "--data", dir])).code).toBe(1);
         expect((await run(["user", "role", "root", "king", "--data", dir])).code).toBe(2);
         expect((await run(["user", "frobnicate", "--data", dir])).code).toBe(2);
+    });
+
+    test("rekey moves accounts to the current key, and stops when a key is missing", async () => {
+        const dir = await makeDataset();
+        const k1 = `k1:${randomBytes(32).toString("base64")}`;
+        const k2 = `k2:${randomBytes(32).toString("base64")}`;
+        const rekey = () => run(["user", "rekey", "--data", dir]);
+        const before = process.env["SHOBDAYON_DATA_KEYS"];
+        try {
+            process.env["SHOBDAYON_DATA_KEYS"] = k1;
+            await withPassword(() =>
+                run(["user", "create", "root", "r@example.org", "--data", dir]),
+            );
+            process.env["SHOBDAYON_DATA_KEYS"] = k2;
+            const missing = await rekey();
+            expect(missing.code).toBe(2);
+            expect(missing.err).toContain('key "k1"');
+            const role = await run(["user", "role", "root", "admin", "--data", dir]);
+            expect(role.code).toBe(2);
+            process.env["SHOBDAYON_DATA_KEYS"] = `${k2},${k1}`;
+            const moved = await rekey();
+            expect(moved.code).toBe(0);
+            // Creating an account from the command line logs one entry with details.
+            expect(moved.out).toContain(
+                'Key "k2" is in use. Re-encrypted: accounts 1, audit log 1.',
+            );
+            process.env["SHOBDAYON_DATA_KEYS"] = k2;
+            expect((await rekey()).out).toContain("accounts 0, audit log 0");
+        } finally {
+            if (before === undefined) delete process.env["SHOBDAYON_DATA_KEYS"];
+            else process.env["SHOBDAYON_DATA_KEYS"] = before;
+        }
+        expect((await run(["user", "rekey", "--data", join(dir, "nope")])).code).toBe(2);
     });
 });
 

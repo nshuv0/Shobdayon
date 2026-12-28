@@ -1,8 +1,11 @@
 import { logAudit } from "../../auth/audit";
+import { KeyError } from "../../auth/crypto";
 import { isRole, ROLES, type Role } from "../../auth/permissions";
+import { type RekeyResult, rekeyAccounts } from "../../auth/rekey";
 import { forceRole, getUserByUsername, markVerified, registerUser } from "../../auth/users";
+import type { Connection } from "../../db/open";
 import { DatasetIOError } from "../../validation/validate";
-import { openOrCreate } from "./db";
+import { openExisting, openOrCreate } from "./db";
 
 /**
  * `user create`: an account with a verified email and any role (how the first super admin is
@@ -23,7 +26,7 @@ export async function runUserCreate(opts: {
             process.stderr.write("Passwords did not match.\n");
             return 1;
         }
-        const db = openOrCreate(opts.db);
+        const db = openAccounts(opts.db);
         try {
             const r = await registerUser(db, {
                 username: opts.username,
@@ -47,11 +50,7 @@ export async function runUserCreate(opts: {
             db.$client.close();
         }
     } catch (e) {
-        if (e instanceof DatasetIOError) {
-            process.stderr.write(`${e.message}\n`);
-            return 2;
-        }
-        throw e;
+        return ioError(e);
     }
 }
 
@@ -64,7 +63,7 @@ export async function runUserRole(opts: {
     if (!isRole(opts.role)) return badRole(opts.role);
     const role: Role = opts.role;
     try {
-        const db = openOrCreate(opts.db);
+        const db = openAccounts(opts.db);
         try {
             const user = getUserByUsername(db, opts.username);
             if (user === null) {
@@ -82,12 +81,53 @@ export async function runUserRole(opts: {
             db.$client.close();
         }
     } catch (e) {
-        if (e instanceof DatasetIOError) {
-            process.stderr.write(`${e.message}\n`);
-            return 2;
+        return ioError(e);
+    }
+}
+
+/** `user rekey`: brings stored account data under the current key and says which one that is. */
+export function runUserRekey(opts: { db: string }): number {
+    try {
+        const db = openExisting(opts.db);
+        try {
+            db.$client.run("PRAGMA busy_timeout = 5000");
+            const result = rekeyAccounts(db, undefined, { compact: true });
+            process.stdout.write(`${rekeyMessage(result)}\n`);
+            return 0;
+        } finally {
+            db.$client.close();
         }
+    } catch (e) {
+        return ioError(e);
+    }
+}
+
+export function rekeyMessage(r: RekeyResult): string {
+    const done = `Key "${r.key}" is in use. Re-encrypted: accounts ${r.users}, audit log ${r.auditRows}.`;
+    return r.compacted
+        ? done
+        : `${done}\nThe database was busy, so old copies may remain in the file. Stop the site and run \`shobdayon user rekey\`.`;
+}
+
+/** Opens the database with its account data under the current key, as sign-in lookups need. */
+function openAccounts(path: string): Connection {
+    const db = openOrCreate(path);
+    try {
+        db.$client.run("PRAGMA busy_timeout = 5000");
+        rekeyAccounts(db);
+        return db;
+    } catch (e) {
+        db.$client.close();
         throw e;
     }
+}
+
+function ioError(e: unknown): number {
+    if (e instanceof DatasetIOError || e instanceof KeyError) {
+        process.stderr.write(`${e.message}\n`);
+        return 2;
+    }
+    throw e;
 }
 
 function badRole(role: string): number {

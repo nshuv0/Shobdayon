@@ -104,6 +104,13 @@ and every rule lives in `src/auth/`, which the website and the CLI share.
   signs the person out everywhere.
 - **Passwords** are hashed with argon2id (`Bun.password`); 10 to 200 characters, not the username
   or email.
+- **Encryption** (`crypto.ts`): `users.email`, `users.password_hash`, `audit_log.ip` and the details of
+  `user.*` audit actions are stored as `enc:<key id>:<data>`, AES-256-GCM with a new nonce per value
+  and the column name authenticated. `email_key` and `username_key` hold `<key id>:<HMAC-SHA-256>`, so
+  sign-in and the uniqueness rule work without readable values. Usernames themselves are public and
+  stay readable. `rekey.ts` brings everything under the current key in one transaction, then rewrites
+  the file so no old value stays in its free space; it runs before the web server starts and before
+  `user` commands. Encryption protects copies of the database, not a server someone else controls.
 - **Email verification** is required for sign-in and existing sessions. The public form at
   `/verify/` lets an unverified user request a new link without signing in. It limits requests
   by account and IP. A password reset does not verify an email address.
@@ -116,7 +123,8 @@ and every rule lives in `src/auth/`, which the website and the CLI share.
   and resets, role and status changes, each with who, whom, when, IP and details (a reason for admin
   actions).
 - **Admin portal** (`/admin/`): dashboard, review queue, interface text, users (search, role,
-  status) and the audit log, each shown only to roles that may use it.
+  status) and the audit log, each shown only to roles that may use it. Users are found by part of a
+  username or by a full email address.
 - **Deleting an account** (from `/account/`, with the password): email, password and username are
   erased (the username becomes `deleted:<id>`, which registration cannot produce), the account is
   blocked with `deleted_at` set, and its sessions and email tokens go. Pending proposals are
@@ -290,6 +298,11 @@ All settings files are gitignored except `config/settings.example.json`, which h
 | `mail.from` | `Shobdayon <no-reply@localhost>` | Sender of account emails. Use a verified domain in Production. |
 
 The CLI's `--data` and `--db` override the data settings. `user create` accepts `SHOBDAYON_PASSWORD`.
+
+`SHOBDAYON_DATA_KEYS` holds the encryption keys as `id:key,id:key`, each key 32 bytes in base64. The
+first encrypts; the others only read older values. Production requires it. Other environments fall
+back to a public development key, which every environment can read, so a local database can move to
+the server and is re-encrypted there. See "Encryption keys" in the README.
 
 ## Operational logs
 

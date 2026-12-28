@@ -10,7 +10,7 @@ import { runLoad } from "./commands/load";
 import { runMediaPrune } from "./commands/media";
 import { runSchema } from "./commands/schema";
 import { runTextExport, runTextImport } from "./commands/text";
-import { runUserCreate, runUserRole } from "./commands/user";
+import { runUserCreate, runUserRekey, runUserRole } from "./commands/user";
 import { runValidate } from "./commands/validate";
 
 const DATA_OPTIONS = {
@@ -34,6 +34,7 @@ Commands:
   text export <dir>         Write interface text to <dir>/bn.json and en.json
   user create <username> <email> [--role <role>]   Password from $SHOBDAYON_PASSWORD or a prompt
   user role <username> <role>                      Emergency role change
+  user rekey                Encrypt account data with the first key in $SHOBDAYON_DATA_KEYS
 
 Sources: wiktionary-en, wikidata-lexemes, wiktionary-bn
 Roles: contributor, trusted, maintainer, admin, superadmin
@@ -277,8 +278,11 @@ async function userCommand(args: string[]): Promise<number> {
         const [username = "", role = ""] = rest;
         return runUserRole({ username, role, db });
     }
+    if (sub === "rekey" && rest.length === 0 && values.role === undefined) {
+        return runUserRekey({ db });
+    }
     return usageError(
-        "Expected: user create <username> <email> [--role <role>] | user role <username> <role>.",
+        "Expected: user create <username> <email> [--role <role>] | user role <username> <role> | user rekey.",
     );
 }
 

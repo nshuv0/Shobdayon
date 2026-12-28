@@ -127,6 +127,46 @@ Compose passes the key to the web container at runtime. After rotating it, run
 and `RESEND_API_KEY` in the server process environment. Allow outbound TCP port 465.
 An explicit `mail.smtpUrl` overrides both defaults. No account links are printed to the log.
 
+## Encryption keys
+
+Emails, password hashes, IP addresses and the audit log's account details are encrypted in the
+database. The server needs the key in `SHOBDAYON_DATA_KEYS`; Production does not start without it.
+Development needs no setup: it uses a public key that protects nothing.
+
+Create a key:
+
+```sh
+openssl rand -base64 32
+```
+
+Add it to the untracked `.env` on the server with a short ID of your choice (a-z and 0-9).
+
+```dotenv
+SHOBDAYON_DATA_KEYS=k1:replace_with_the_generated_key
+```
+
+**Keep a copy of the key somewhere safe, away from the database backups.** If it is lost, emails and
+passwords cannot be recovered and nobody can sign in. A backup can be read only with the key that was
+in use when it was made.
+
+To change the key, generate a new one and put it first, with the old one after it:
+
+```dotenv
+SHOBDAYON_DATA_KEYS=k2:the_new_key,k1:the_old_key
+```
+
+1. Run `docker compose up -d --force-recreate web` straight away. The site encrypts everything with
+   the first key before it starts. Either every value changes or none does.
+2. Run `docker compose run --rm web bun run shobdayon user rekey`. It says which key is in use.
+3. Remove the old key from `.env` and run the first command again. Keep the old key for as long as
+   you keep backups made with it.
+
+If the data needs a key that is not listed, the site does not start and names the missing ID.
+
+An existing database is encrypted the first time the new version starts. Copy it before upgrading,
+because older versions cannot read it afterwards. That copy and any older `data/shobdayon.db.backup-*`
+files still hold readable emails, so delete them once sign-in works.
+
 ## Application logs
 
 The server writes one JSON object per line in `data/logs/` under the configured data directory.
@@ -158,7 +198,7 @@ docker compose build
 docker compose run --rm web bun run shobdayon load data/shobdayon-entries.jsonl
 docker compose run --rm web bun run shobdayon text import locales   # the interface text
 docker compose run --rm web bun run shobdayon export      # the files /download/ serves
-# Configure .env as described in Production email with Resend before starting the containers.
+# Configure .env as described in Production email with Resend and Encryption keys first.
 docker compose up -d
 docker compose run --rm web bun run shobdayon user create <you> <your-email> --role superadmin
 ```
