@@ -1,4 +1,5 @@
-/* Warm paper, ink brown and alta red. Kohinoor Bangla where installed, bundled Anek elsewhere. */
+/* Warm paper, ink brown and alta red. English is Figtree (fonts.css); Bangla is Kohinoor where
+   installed, bundled Anek elsewhere. */
 :root {
     --paper: #f6efe8;
     --surface: #fcf8f3;
@@ -15,7 +16,7 @@
     --chevron: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 12 8'%3E%3Cpath d='M1 1.5l5 5 5-5' fill='none' stroke='%236b5650' stroke-width='1.6' stroke-linecap='round' stroke-linejoin='round'/%3E%3C/svg%3E");
     --lens: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 24 24' fill='none' stroke='%236b5650' stroke-width='2' stroke-linecap='round'%3E%3Ccircle cx='10.5' cy='10.5' r='6.5'/%3E%3Cpath d='M15.5 15.5L21 21'/%3E%3C/svg%3E");
     --sans:
-        "IBM Plex Sans Variable", "Kohinoor Bangla", "Anek Bangla Variable", "Anek Bangla",
+        "Figtree", "Noto Sans Marks", "Kohinoor Bangla", "Anek Bangla Variable", "Anek Bangla",
         system-ui, sans-serif;
     --measure: 66ch;
     --page: 56rem;
@@ -117,10 +118,15 @@ a:hover {
     white-space: nowrap;
 }
 
-:is(h1, h2, h3, h4, h5, h6):lang(en) {
-    font-family: var(--general-sans), var(--sans);
+/* Lighter than the browser's bold. No specificity, so a heading's own weight applies in both languages. */
+:where(h1, h2, h3, h4, h5, h6):where(:lang(en)) {
     font-weight: 600;
-    letter-spacing: -0.2px;
+}
+
+/* Letters and marks of a pronunciation come from one font (see fonts.css). */
+.ipa,
+input[name$="[ipa]"] {
+    font-family: "Noto Sans IPA", var(--sans);
 }
 
 /* Content column shared by header, page and footer. */
@@ -336,7 +342,6 @@ a:hover {
 
 .site-nav:lang(en) {
     font-size: 0.92rem;
-    font-weight: 600;
 }
 
 .site-nav > a {

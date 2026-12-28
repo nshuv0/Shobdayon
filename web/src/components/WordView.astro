@@ -94,7 +94,7 @@ const others = sameSpelling(entry.lemma, entry.id);
         <p class="pron">
             {pronunciations.map((p) => (
                 <span class="pron-item">
-                    {p.ipa ?? p.phonetic_bn}
+                    {p.ipa === null ? p.phonetic_bn : <span class="ipa">{p.ipa}</span>}
                     {p.region !== null && <span> ({termName("region", p.region)})</span>}
                     {p.audio !== null && (
                         <>

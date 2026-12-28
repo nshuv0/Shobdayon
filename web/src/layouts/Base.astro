@@ -1,9 +1,8 @@
 ---
 import "@fontsource-variable/anek-bangla";
-import "@fontsource-variable/ibm-plex-sans";
-import { Font } from "astro:assets";
 import { ClientRouter } from "astro:transitions";
 import anekBn from "@fontsource-variable/anek-bangla/files/anek-bangla-bengali-wght-normal.woff2?url";
+import "../styles/fonts.css";
 import "../styles/global.css";
 import { can } from "../../../src/auth/permissions";
 import { queueCounts } from "../../../src/edit/proposals";
@@ -43,7 +42,6 @@ const nav = [
         <title>{title}</title>
         <link rel="icon" href={logo} type="image/svg+xml" />
         <link rel="apple-touch-icon" href={logo.replace(".svg", ".png")} />
-        <Font cssVariable="--general-sans" />
         <link rel="preload" as="font" type="font/woff2" href={anekBn} crossorigin />
         {description !== undefined && <meta name="description" content={description} />}
         <ClientRouter />
