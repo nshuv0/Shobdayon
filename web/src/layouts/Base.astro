@@ -1,10 +1,7 @@
 ---
-import "@fontsource-variable/noto-serif-bengali";
 import "@fontsource-variable/anek-bangla";
 import { ClientRouter } from "astro:transitions";
-// The Bangla font files are fetched early, so text does not jump when they arrive.
 import anekBn from "@fontsource-variable/anek-bangla/files/anek-bangla-bengali-wght-normal.woff2?url";
-import notoSerifBn from "@fontsource-variable/noto-serif-bengali/files/noto-serif-bengali-bengali-wght-normal.woff2?url";
 import "../styles/global.css";
 import { can } from "../../../src/auth/permissions";
 import { queueCounts } from "../../../src/edit/proposals";
@@ -20,6 +17,8 @@ type Props = {
     wide?: boolean;
 };
 const { title, description, current, wide = false } = Astro.props;
+// Change this path to "/logos/kothar-sho.svg" for the speech bubble.
+const logo = "/logos/matra.svg";
 const user = Astro.locals.user;
 const lang = Astro.locals.lang;
 const here = encodeURIComponent(Astro.url.pathname);
@@ -40,11 +39,9 @@ const nav = [
         <meta charset="utf-8" />
         <meta name="viewport" content="width=device-width, initial-scale=1" />
         <title>{title}</title>
-        <link rel="icon" href="/favicon.ico" sizes="32x32" />
-        <link rel="icon" href="/favicon.svg" type="image/svg+xml" />
-        <link rel="apple-touch-icon" href="/apple-touch-icon.png" />
+        <link rel="icon" href={logo} type="image/svg+xml" />
+        <link rel="apple-touch-icon" href={logo.replace(".svg", ".png")} />
         <link rel="preload" as="font" type="font/woff2" href={anekBn} crossorigin />
-        <link rel="preload" as="font" type="font/woff2" href={notoSerifBn} crossorigin />
         {description !== undefined && <meta name="description" content={description} />}
         <ClientRouter />
         <script is:inline>
@@ -74,7 +71,10 @@ const nav = [
     <body class={wide ? "is-wide" : undefined} data-validation={JSON.stringify(validationMessages(t))}>
         <header class="site-header">
             <div class="wrap">
-                <a class="wordmark" href="/" lang="bn">{t("site.wordmark")}</a>
+                <a class="wordmark" href="/" lang="bn">
+                    <span class="brand-mark" aria-hidden="true" style={{ maskImage: `url(${logo})` }}></span>
+                    {t("site.wordmark")}
+                </a>
                 <nav class="site-nav" aria-label={t("nav.main")}>
                     {nav.map((n) => (
                         <a href={n.href} aria-current={current === n.key ? "page" : undefined}>
