@@ -3,6 +3,7 @@ import { logAudit } from "../auth/audit";
 import type { User } from "../auth/users";
 import type { Db } from "../db/open";
 import { localizations } from "../db/schema";
+import { logger } from "../logging/logger";
 
 export type Lang = (typeof LANGS)[number];
 export type TextParams = Readonly<Record<string, string>>;
@@ -57,7 +58,7 @@ export class TextStore {
             if (this.strict) throw new Error(`Missing interface text ${lang}:${key}`);
             if (!this.warned.has(`${lang}:${key}`)) {
                 this.warned.add(`${lang}:${key}`);
-                console.warn(`[text] missing ${lang}:${key}`);
+                logger.write("warn", { event: "text.missing", lang, key });
             }
             return key;
         }

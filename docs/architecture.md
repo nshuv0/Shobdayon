@@ -104,6 +104,9 @@ and every rule lives in `src/auth/`, which the website and the CLI share.
   signs the person out everywhere.
 - **Passwords** are hashed with argon2id (`Bun.password`); 10 to 200 characters, not the username
   or email.
+- **Email verification** is required for sign-in and existing sessions. The public form at
+  `/verify/` lets an unverified user request a new link without signing in. It limits requests
+  by account and IP. A password reset does not verify an email address.
 - **Sessions:** a random token in an `HttpOnly`, `SameSite=Lax` cookie (`Secure` over HTTPS); the
   database keeps only its SHA-256. Thirty days, extended on use. Email links work the same way, once,
   for 24 hours (verification) or 1 hour (reset).
@@ -283,11 +286,21 @@ All settings files are gitignored except `config/settings.example.json`, which h
 | `data.dir` | `data` | Data directory: source registry, media, exports. Relative to the repository root. |
 | `data.db` | `null` | Database file; `null` means `<data.dir>/shobdayon.db`. |
 | `site.domain` | `null` | Public domain, such as `dict.example.org`. Read when the site is built (Astro trusts forwarded headers only for it). |
-| `mail.smtpUrl` | `null` | SMTP server, such as `smtps://user:password@smtp.example.org:465`; `null` prints emails to the log. |
-| `mail.from` | `Shobdayon <no-reply@localhost>` | Sender of account emails. |
+| `mail.smtpUrl` | `null` | Optional SMTP override. With `null`, Production uses Resend over TLS on port 465 with `RESEND_API_KEY`. Other environments use Mailpit at `127.0.0.1:1025`. |
+| `mail.from` | `Shobdayon <no-reply@localhost>` | Sender of account emails. Use a verified domain in Production. |
 
-The CLI's `--data` and `--db` override the data settings. `SHOBDAYON_PASSWORD` (for `user create`)
-is the only other environment variable.
+The CLI's `--data` and `--db` override the data settings. `user create` accepts `SHOBDAYON_PASSWORD`.
+
+## Operational logs
+
+`src/logging/logger.ts` writes daily JSON Lines under `<data.dir>/logs`. The first write each
+UTC day removes Shobdayon logs older than the current day and the previous 13 days.
+`SHOBDAYON_LOG_LEVEL` sets the minimum severity (info, warn or error). Request and mail
+events share a server-generated request ID. The account audit trail stays in SQLite.
+
+File writes run asynchronously. If storage fails or the 2,048-event queue fills, the site
+continues serving requests and reports the lost count as `logger.dropped` on recovery.
+Short-lived commands should await `logger.flush()` before exiting.
 
 ## Interface text
 

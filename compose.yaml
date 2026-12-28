@@ -7,7 +7,17 @@
 #   docker compose run --rm web bun run shobdayon text import locales
 
 services:
+  mailpit:
+    image: axllent/mailpit:v1.35.1
+    profiles: ["local"]
+    ports:
+      - "127.0.0.1:1025:1025"
+      - "127.0.0.1:8025:8025"
+
   web:
+    environment:
+      SHOBDAYON_LOG_LEVEL: ${SHOBDAYON_LOG_LEVEL:-info}
+      RESEND_API_KEY: ${RESEND_API_KEY:-}
     build: .
     restart: unless-stopped
     volumes:

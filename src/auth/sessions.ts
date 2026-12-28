@@ -41,7 +41,7 @@ export function sessionUser(db: Db, token: string, now = new Date()): User | nul
         return null;
     }
     const user = getUser(db, row.user_id);
-    if (user === null || !isUsable(user, now)) return null;
+    if (user === null || user.emailVerifiedAt === null || !isUsable(user, now)) return null;
     if (now.getTime() - Date.parse(row.last_seen_at) > DAY_MS) {
         db.update(sessions)
             .set({ last_seen_at: now.toISOString(), expires_at: expiry(now) })

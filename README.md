@@ -78,7 +78,8 @@ An import makes the database match the files exactly.
 
 ## Accounts
 
-Anyone can register on the site. Create the first super admin from the command line (it asks for
+Anyone can register on the site. Verify your email before signing in. Request a new link at
+`/verify/` if the first one expires. Create the first super admin from the command line (it asks for
 the password; `SHOBDAYON_PASSWORD` can supply it in scripts):
 
 ```sh
@@ -86,9 +87,61 @@ bun run shobdayon user create <username> <email> --role superadmin
 bun run shobdayon user role <username> <role>   # emergency role change
 ```
 
-Email (verification and password reset) is sent over SMTP when `mail.smtpUrl` is set in the
-settings, for example `smtps://user:password@smtp.example.org:465`, from `mail.from`. Without it,
-emails are printed to the server log, which is how development works.
+### Local email with Mailpit
+
+Run Mailpit in Docker and the website on the host. Leave `mail.smtpUrl` and `site.domain` null
+in development. The default SMTP destination is `127.0.0.1:1025`.
+
+```sh
+docker compose up -d mailpit
+bun run web:dev
+```
+
+Register with a test address at [the local site](http://localhost:4321/register/), then open
+[Mailpit](http://127.0.0.1:8025/) to follow the verification link. Test password reset at
+`/forgot/` the same way. Mailpit captures messages locally. Both ports are bound to loopback.
+Stop it with `docker compose stop mailpit`. The inbox is temporary.
+
+### Production email with Resend
+
+[Verify a sending domain and create a sending key](https://resend.com/docs/send-with-smtp).
+In `config/settings.Production.json`, set the public hostname and a sender on the verified domain.
+For example, merge these keys into your existing settings.
+
+```json
+{
+  "site": { "domain": "dict.example.org" },
+  "mail": { "smtpUrl": null, "from": "Shobdayon <no-reply@example.org>" }
+}
+```
+
+Set these values in the repository's untracked `.env` on the server, replacing both examples.
+
+```dotenv
+SHOBDAYON_DOMAIN=dict.example.org
+RESEND_API_KEY=replace_with_your_sending_key
+```
+
+Compose passes the key to the web container at runtime. After rotating it, run
+`docker compose up -d --force-recreate web`. Outside Docker set `SHOBDAYON_ENV=Production`
+and `RESEND_API_KEY` in the server process environment. Allow outbound TCP port 465.
+An explicit `mail.smtpUrl` overrides both defaults. No account links are printed to the log.
+
+## Application logs
+
+The server writes one JSON object per line in `data/logs/` under the configured data directory.
+It keeps 14 UTC days of logs. Set `SHOBDAYON_LOG_LEVEL` to `info` (default), `warn` or `error`
+and restart the process. For Docker, edit `.env` and run `docker compose up -d web`.
+
+```sh
+tail -f "data/logs/shobdayon-$(date -u +%F).jsonl"
+jq -c 'select(.level == "error")' data/logs/shobdayon-*.jsonl
+```
+
+Match events by `requestId` to trace a request through mail delivery. `mail.accepted` means
+the SMTP server accepted the message. `mail.failed` includes the provider, purpose, duration
+and available error codes. Logs use route patterns and omit query strings, cookies, recipient
+addresses, message content and raw exception messages.
 
 ## Deploying with Docker
 
@@ -105,8 +158,7 @@ docker compose build
 docker compose run --rm web bun run shobdayon load data/shobdayon-entries.jsonl
 docker compose run --rm web bun run shobdayon text import locales   # the interface text
 docker compose run --rm web bun run shobdayon export      # the files /download/ serves
-# Caddy can't read the settings files, so it gets the domain too:
-echo 'SHOBDAYON_DOMAIN=dict.example.org' > .env
+# Configure .env as described in Production email with Resend before starting the containers.
 docker compose up -d
 docker compose run --rm web bun run shobdayon user create <you> <your-email> --role superadmin
 ```

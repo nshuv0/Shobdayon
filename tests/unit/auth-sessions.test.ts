@@ -8,7 +8,7 @@ import {
     sessionUser,
 } from "../../src/auth/sessions";
 import { createEmailToken, useEmailToken } from "../../src/auth/tokens";
-import { registerUser } from "../../src/auth/users";
+import { markVerified, registerUser } from "../../src/auth/users";
 import { type Connection, openDatabase } from "../../src/db/open";
 import { sessions, users } from "../../src/db/schema";
 
@@ -23,6 +23,7 @@ async function setup(): Promise<{ db: Connection; userId: number }> {
         password: "correct horse battery",
     });
     if (!r.ok) throw new Error("register failed");
+    markVerified(db, r.user.id, T0);
     return { db, userId: r.user.id };
 }
 

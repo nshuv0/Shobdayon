@@ -1,17 +1,8 @@
 ---
-import { changePassword, sendVerification } from "../../../../src/auth/flows";
+import { changePassword } from "../../../../src/auth/flows";
 import { deleteAccount } from "../../../../src/auth/users";
 import Base from "../../layouts/Base.astro";
-import {
-    baseUrl,
-    clearSessionCookie,
-    clientIp,
-    field,
-    getMailer,
-    limiter,
-    requireUser,
-    setSessionCookie,
-} from "../../lib/auth";
+import { clearSessionCookie, clientIp, field, requireUser, setSessionCookie } from "../../lib/auth";
 import { db } from "../../lib/db";
 
 const user = requireUser(Astro);
@@ -28,10 +19,6 @@ if (Astro.request.method === "POST") {
             return Astro.redirect("/?deleted=1", 303);
         }
         errors = [r === "password" ? "wrong-password" : r];
-    } else if (field(form, "action") === "verify") {
-        if (limiter.hit(`verify:user:${user.id}`))
-            await sendVerification(db(), getMailer(), t, user, baseUrl(Astro));
-        notice = t("account.linkSent");
     } else {
         const next = field(form, "password");
         if (next !== field(form, "password2")) errors = ["password.mismatch"];
@@ -59,23 +46,11 @@ if (Astro.request.method === "POST") {
             <dt>{t("form.username")}</dt>
             <dd><a href={`/u/${encodeURIComponent(user.username)}/`}>{user.username}</a></dd>
             <dt>{t("form.email")}</dt>
-            <dd>
-                {user.email}{" "}
-                {user.emailVerifiedAt === null ? (
-                    <span class="badge-draft">{t("account.notVerified")}</span>
-                ) : null}
-            </dd>
+            <dd>{user.email}</dd>
             <dt>{t("profile.role")}</dt>
             <dd>{t(`roles.${user.role}`)}</dd>
         </dl>
         <p><a href="/account/contributions/">{t("nav.contributions")}</a></p>
-        {user.emailVerifiedAt === null && (
-            <form class="form" method="post">
-                <input type="hidden" name="action" value="verify" />
-                <p class="hint">{t("account.verifyHint")}</p>
-                <button class="btn btn-quiet" type="submit">{t("account.sendAgain")}</button>
-            </form>
-        )}
         <h2 class="pos-heading">{t("form.changePassword")}</h2>
         {errors.length > 0 && (
             <ul class="errors" role="alert">{errors.map((c) => <li>{t(`errors.${c}`)}</li>)}</ul>

@@ -58,7 +58,7 @@ Exit codes: 0 ok, 1 findings / refused load / out-of-date schema, 2 usage or IO 
 - `src/lists/`: what maintainers manage in the portal. `sources.ts` (sources added there; the ones in `data/sources/sources.json` are read-only), `terms.ts` (usage labels and regions, table `list_terms`). The website names them through `web/src/lib/names.ts`.
 - `src/content/`: editable site pages (the Bangla language page): `doc.ts` (safe rich-text JSON to HTML, never stored HTML), `pages.ts` (versions, proposals, review).
 - `src/auth/`: accounts. `permissions.ts` (the only place role rules live), `users.ts`, `sessions.ts`, `tokens.ts`, `flows.ts` (register, verify, login, reset), `audit.ts` (closed list of actions), `rate-limit.ts`. Shared by the CLI and the website.
-- `src/mail/`: SMTP via nodemailer when `mail.smtpUrl` is set, else the log.
+- `src/mail/`: Nodemailer uses Mailpit locally and Resend SMTP in Production. An explicit `mail.smtpUrl` overrides either default.
 - `locales/`: `bn.json`, `en.json`, the exported copy of the interface text (the database is the master copy).
 - `src/store/`: JSON decoding (duplicate keys, inexact numbers), canonical JSON form, export file names.
 - `src/validation/`: schema validator, per-entry rules, cross-entry rules, report.

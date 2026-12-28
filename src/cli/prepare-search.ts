@@ -2,6 +2,7 @@
 import { dbPathOf, settings } from "../config/settings";
 import { openDatabase } from "../db/open";
 import { ensureSearchIndex } from "../db/search-index";
+import { logger } from "../logging/logger";
 
 const db = openDatabase(dbPathOf(settings()));
 try {
@@ -9,7 +10,8 @@ try {
     ensureSearchIndex(db);
 } catch (error) {
     // The rebuild is transactional. Old versions are ignored by the grouped search route.
-    console.error("Could not prepare enhanced search. Serving headword and English lookup.", error);
+    logger.write("error", { event: "search.fallback" }, error);
+    await logger.flush();
 } finally {
     db.$client.close();
 }

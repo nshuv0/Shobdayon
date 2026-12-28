@@ -419,6 +419,7 @@
         "until": {
             "invalid": "The suspension must end in the future."
         },
+        "unverified": "Verify your email before signing in. If you need another link, choose “Resend verification email” below.",
         "username": {
             "invalid": "Usernames are 3–30 characters: Bangla or Latin letters, digits, _ or -.",
             "taken": "That username is taken."
@@ -548,14 +549,25 @@
     "form": {
         "changePassword": "Change password",
         "email": "Email",
-        "invalid": "Check this field.",
         "newPassword": "New password",
         "newPassword2": "Repeat new password",
         "password": "Password",
         "password2": "Repeat password",
         "passwordHint": "At least 10 characters",
         "required": "Fill in this field.",
-        "username": "Username"
+        "username": "Username",
+        "validation": {
+            "choose": "Choose an option to continue.",
+            "code": "Start with a lowercase letter (a–z) or digit (0–9). After that, you can also use hyphens (-).",
+            "date": "Enter a complete, valid date.",
+            "earliest": "Choose {date} or a later date.",
+            "email": "Enter an email address like name@example.com.",
+            "maximum": "Use no more than {count} characters.",
+            "minimum": "Use at least {count} characters.",
+            "minimumNamed": "“{field}” must be at least {count} characters long.",
+            "named": "“{field}” is required.",
+            "url": "Enter a full web address like https://example.com."
+        }
     },
     "formTypes": {
         "abbreviation": "Abbreviation",
@@ -683,13 +695,17 @@
         "registered": "Account created. Open the link we emailed you to verify your address, then sign in."
     },
     "mail": {
+        "deliveryFailed": "Could not send the verification email. Please try again later.",
+        "registrationFailed": "Your account was created, but we couldn’t send the verification email. Choose “Resend verification email” below to try again.",
         "reset": {
-            "body": "{username},\n\nTo choose a new password, open this link (valid for 1 hour):\n\n{link}\n\nIf you did not ask for this, ignore this email; your password stays the same.\n",
-            "subject": "Shobdayon: reset your password"
+            "body": "Hi {username},\n\nWe received a request to reset the password for your Shobdayon account.\n\nTo choose a new password, open the link below within 1 hour. It works only once.\n\n{link}\n\nAfter you change your password, you’ll be signed out on all devices. Sign in again with your new password.\n\nIf you didn’t request this change, ignore this email. Your password will stay the same. Never share this link with anyone.\n\nThe Shobdayon team\n",
+            "subject": "Shobdayon: reset your password",
+            "action": "Choose a new password"
         },
         "verify": {
-            "body": "{username},\n\nTo verify your email address, open this link (valid for 24 hours):\n\n{link}\n\nIf you did not create a Shobdayon account, ignore this email.\n",
-            "subject": "Shobdayon: verify your email"
+            "body": "Hi {username},\n\nWelcome to Shobdayon, a Bangla dictionary built by its readers. Once you verify your email, you can sign in to add words, suggest corrections and share pronunciations.\n\nUse this link within 24 hours to confirm your email address.\n\n{link}\n\nThe link works once. If it expires, choose “Resend verification email” on the sign-in page.\n\nIf you didn’t create this account, you can ignore this message. Please don’t share the link.\n\nThe Shobdayon team\n",
+            "subject": "Shobdayon: verify your email",
+            "action": "Verify my email"
         }
     },
     "media": {
@@ -901,7 +917,9 @@
         "continue": "Continue",
         "done": "Email verified",
         "failed": "This link doesn't work",
-        "failedHint": "It was already used or has expired. Sign in and send a new link from your account page.",
+        "failedHint": "This link has expired or has already been used. If you’ve already verified your email, sign in. Otherwise, request a new link below.",
+        "requested": "If this address belongs to an account awaiting verification, we’ll send a new link. Check your inbox and spam folder.",
+        "resend": "Resend verification email",
         "thanks": "Thank you! You can now add and correct words.",
         "title": "Verify email"
     },

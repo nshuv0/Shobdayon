@@ -19,17 +19,22 @@ if (Astro.request.method === "POST") {
     }
     error = r.code;
 }
-const notice = Astro.url.searchParams.has("registered")
-    ? t("login.registered")
-    : Astro.url.searchParams.has("reset")
-      ? t("login.passwordReset")
-      : null;
+const registrationUnsent = Astro.url.searchParams.get("registered") === "unsent";
+const showResend = error === "unverified" || (error === null && registrationUnsent);
+const notice = registrationUnsent
+    ? t("mail.registrationFailed")
+    : Astro.url.searchParams.has("registered")
+      ? t("login.registered")
+      : Astro.url.searchParams.has("reset")
+        ? t("login.passwordReset")
+        : null;
 ---
 <Base title={`${t("nav.signIn")}: ${t("site.name")}`}>
     <div class="form-page">
         <h1 class="title">{t("login.heading")}</h1>
-        {notice !== null && <p class="notice">{notice}</p>}
+        {notice !== null && error === null && <p class="notice">{notice}</p>}
         {error !== null && <ul class="errors" role="alert"><li>{t(`errors.${error}`)}</li></ul>}
+        {showResend && <p><a href="/verify/">{t("verify.resend")}</a></p>}
         <form class="form" method="post">
             <div class="field">
                 <label for="login">{t("login.login")}</label>

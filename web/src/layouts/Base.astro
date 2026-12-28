@@ -9,6 +9,7 @@ import "../styles/global.css";
 import { can } from "../../../src/auth/permissions";
 import { queueCounts } from "../../../src/edit/proposals";
 import { db } from "../lib/db";
+import { validationMessages } from "../lib/form-validation";
 import { num } from "../lib/text";
 
 type Props = {
@@ -70,7 +71,7 @@ const nav = [
             });
         </script>
     </head>
-    <body class={wide ? "is-wide" : undefined} data-required={t("form.required")} data-invalid={t("form.invalid")}>
+    <body class={wide ? "is-wide" : undefined} data-validation={JSON.stringify(validationMessages(t))}>
         <header class="site-header">
             <div class="wrap">
                 <a class="wordmark" href="/" lang="bn">{t("site.wordmark")}</a>
@@ -128,6 +129,8 @@ const nav = [
             document.documentElement.classList.add("ready");
         </script>
         <script>
+            import "../scripts/form-validation";
+
             // One listener for the life of the page: the buttons are replaced on every page change.
             document.addEventListener("click", (event) => {
                 if (!(event.target instanceof Element) || !event.target.closest("#theme-switch")) return;
@@ -139,43 +142,6 @@ const nav = [
                 } catch {}
             });
 
-            // The browser's own "fill out this field" bubble is replaced by a message under the
-            // field, in the site's language. The form is still stopped; only the bubble is not shown.
-            let focused = false;
-            document.addEventListener(
-                "invalid",
-                (event) => {
-                    const el = event.target;
-                    if (
-                        !(
-                            el instanceof HTMLInputElement ||
-                            el instanceof HTMLSelectElement ||
-                            el instanceof HTMLTextAreaElement
-                        )
-                    )
-                        return;
-                    event.preventDefault();
-                    const data = document.body.dataset;
-                    const text = el.validity.valueMissing ? data["required"] : data["invalid"];
-                    let note = el.parentElement?.querySelector(":scope > .field-error");
-                    if (!note) {
-                        note = document.createElement("p");
-                        note.className = "field-error";
-                        note.setAttribute("role", "alert");
-                        el.insertAdjacentElement("afterend", note);
-                    }
-                    note.textContent = text ?? "";
-                    el.setAttribute("aria-invalid", "true");
-                    if (!focused) {
-                        focused = true;
-                        el.focus();
-                        setTimeout(() => {
-                            focused = false;
-                        });
-                    }
-                },
-                true,
-            );
             // Chrome's customizable drop-down needs a button showing the chosen text before it can
             // cut a long one short; every select gets one, now and when the page changes.
             function upgradeSelects(root: ParentNode) {
@@ -194,15 +160,6 @@ const nav = [
                     for (const node of record.addedNodes)
                         if (node instanceof Element) upgradeSelects(node.parentNode ?? node);
             }).observe(document, { childList: true, subtree: true });
-
-            const clearError = (event: Event) => {
-                const el = event.target;
-                if (!(el instanceof HTMLElement) || el.getAttribute("aria-invalid") !== "true") return;
-                el.removeAttribute("aria-invalid");
-                el.parentElement?.querySelector(":scope > .field-error")?.remove();
-            };
-            document.addEventListener("input", clearError);
-            document.addEventListener("change", clearError);
 
             // A bar shows if the next page takes longer than a moment; the swap removes it.
             let timer: ReturnType<typeof setTimeout> | undefined;

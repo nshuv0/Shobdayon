@@ -37,7 +37,8 @@ export function clearSessionCookie(astro: AstroGlobal): void {
 
 /** The site's own origin, for links in emails. */
 export function baseUrl(astro: AstroGlobal): string {
-    return astro.url.origin;
+    const domain = settings().site.domain;
+    return domain ? `https://${domain}` : astro.url.origin;
 }
 
 /** The visitor's IP (Astro uses X-Forwarded-For only for an allowed domain, i.e. behind Caddy). */

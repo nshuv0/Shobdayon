@@ -1,7 +1,7 @@
 import { eq } from "drizzle-orm";
 import type { Db } from "../db/open";
 import { users } from "../db/schema";
-import type { Mailer } from "../mail/mail";
+import { accountEmail, type Mailer, type MailMessage } from "../mail/mail";
 import type { TextFn } from "../text/i18n";
 import { logAudit } from "./audit";
 import type { RateLimiter } from "./rate-limit";
@@ -22,7 +22,7 @@ import {
 } from "./users";
 
 /** Why sign-in failed. `invalid` covers both unknown accounts and wrong passwords. */
-export type LoginFailure = "rate" | "invalid" | "blocked" | "suspended";
+export type LoginFailure = "rate" | "invalid" | "unverified" | "blocked" | "suspended";
 
 // Hashed once so sign-in with an unknown account takes as long as with a known one.
 const DUMMY_HASH = Bun.password.hash("not a real password", { algorithm: "argon2id" });
@@ -35,7 +35,9 @@ export async function startRegistration(
     input: { username: string; email: string; password: string },
     baseUrl: string,
     ip: string | null,
-): Promise<{ ok: true; user: User } | { ok: false; errors: FieldError[] }> {
+): Promise<
+    { ok: true; user: User; verificationSent: boolean } | { ok: false; errors: FieldError[] }
+> {
     const result = await registerUser(db, input);
     if (!result.ok) return result;
     logAudit(db, {
@@ -44,34 +46,46 @@ export async function startRegistration(
         targetUserId: result.user.id,
         ip,
     });
-    await sendVerification(db, mailer, text, result.user, baseUrl);
-    return result;
+    const verificationSent = await sendVerification(db, mailer, text, result.user, baseUrl);
+    return { ...result, verificationSent };
 }
 
-/**
- * Emails a fresh verification link (also used by "send again" on the account page). `text` gives
- * the wording in the language of the page that asked.
- */
+/** Keep the public response identical for unknown, verified and throttled accounts. */
+export async function requestVerification(
+    db: Db,
+    mailer: Mailer,
+    text: TextFn,
+    email: string,
+    baseUrl: string,
+    ip: string | null,
+    limiter: RateLimiter,
+): Promise<void> {
+    if (!limiter.hit(`verify:ip:${ip ?? "?"}`) || !email.includes("@")) return;
+    const user = findUserByLogin(db, email);
+    if (!user || user.emailVerifiedAt !== null || !isUsable(user)) return;
+    if (!limiter.hit(`verify:user:${user.id}`)) return;
+    await sendVerification(db, mailer, text, user, baseUrl);
+}
+
+/** Issue a verification link in the language of the page requesting it. */
 export async function sendVerification(
     db: Db,
     mailer: Mailer,
     text: TextFn,
     user: User,
     baseUrl: string,
-): Promise<void> {
+): Promise<boolean> {
     const token = createEmailToken(db, user.id, "verify");
     const link = `${baseUrl}/verify/?token=${token}`;
-    await mailer({
-        to: user.email,
-        subject: text("mail.verify.subject"),
-        text: text("mail.verify.body", { username: user.username, link }),
-    });
+    return deliver(mailer, accountEmail("verify", text, user, link));
 }
 
 /** Marks the email verified; false if the link is unknown, used or expired. */
 export function verifyEmail(db: Db, token: string, now = new Date()): boolean {
     const userId = useEmailToken(db, token, "verify", now);
     if (userId === null) return false;
+    // Invalidate outstanding cookies once, when the account becomes verified.
+    if (getUser(db, userId)?.emailVerifiedAt === null) deleteUserSessions(db, userId);
     markVerified(db, userId, now);
     logAudit(db, { action: "user.verify", actorId: userId, targetUserId: userId }, now);
     return true;
@@ -110,6 +124,7 @@ export async function login(
     }
     if (!isUsable(user, now))
         return { ok: false, code: user.status === "blocked" ? "blocked" : "suspended" };
+    if (user.emailVerifiedAt === null) return { ok: false, code: "unverified" };
     if (user.status === "suspended") {
         // The suspension has ended: reactivate the account.
         db.update(users)
@@ -141,14 +156,7 @@ export async function requestReset(
     if (user === null || user.status === "blocked") return;
     if (!limiter.hit(`reset:user:${user.id}`)) return;
     const token = createEmailToken(db, user.id, "reset");
-    await mailer({
-        to: user.email,
-        subject: text("mail.reset.subject"),
-        text: text("mail.reset.body", {
-            username: user.username,
-            link: `${baseUrl}/reset/?token=${token}`,
-        }),
-    });
+    await deliver(mailer, accountEmail("reset", text, user, `${baseUrl}/reset/?token=${token}`));
 }
 
 /** Sets a new password from a reset link and signs the person out everywhere. */
@@ -193,4 +201,16 @@ export async function changePassword(
     deleteUserSessions(db, user.id);
     logAudit(db, { action: "user.password_change", actorId: user.id, targetUserId: user.id, ip });
     return { ok: true, token: createSession(db, user.id) };
+}
+
+// Registration has already persisted the user. A reset request must respond identically
+// for unknown accounts and delivery failures. Keep transport errors and links private.
+async function deliver(mailer: Mailer, message: MailMessage): Promise<boolean> {
+    try {
+        await mailer(message);
+        return true;
+    } catch {
+        // The transport records delivery failures without exposing the message.
+        return false;
+    }
 }

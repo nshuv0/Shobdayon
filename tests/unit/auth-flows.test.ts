@@ -5,7 +5,9 @@ import {
     changePassword,
     login,
     requestReset,
+    requestVerification,
     resetPassword,
+    sendVerification,
     startRegistration,
     verifyEmail,
 } from "../../src/auth/flows";
@@ -13,7 +15,7 @@ import { RateLimiter } from "../../src/auth/rate-limit";
 import { createSession, sessionUser } from "../../src/auth/sessions";
 import { getUser } from "../../src/auth/users";
 import { type Connection, openDatabase } from "../../src/db/open";
-import { users } from "../../src/db/schema";
+import { sessions, users } from "../../src/db/schema";
 import type { MailMessage } from "../../src/mail/mail";
 
 const BASE = "https://dict.example.org";
@@ -35,7 +37,9 @@ function tokenFrom(message: MailMessage | undefined, path: string): string {
     return token;
 }
 
-async function registered(): Promise<{ db: Connection; userId: number; sent: MailMessage[] }> {
+async function registered(
+    verified = true,
+): Promise<{ db: Connection; userId: number; sent: MailMessage[] }> {
     const db = openDatabase(":memory:");
     const { sent, mailer } = fakeMailer();
     const r = await startRegistration(
@@ -47,12 +51,13 @@ async function registered(): Promise<{ db: Connection; userId: number; sent: Mai
         "1.1.1.1",
     );
     if (!r.ok) throw new Error("register failed");
+    if (verified) verifyEmail(db, tokenFrom(sent[0], "/verify/"));
     return { db, userId: r.user.id, sent };
 }
 
 describe("registration", () => {
     test("sends a verification link that verifies once", async () => {
-        const { db, userId, sent } = await registered();
+        const { db, userId, sent } = await registered(false);
         expect(sent).toHaveLength(1);
         expect(sent[0]?.to).toBe("n@example.org");
         const token = tokenFrom(sent[0], "/verify/");
@@ -197,4 +202,89 @@ describe("changePassword", () => {
         expect(r.ok).toBe(true);
         if (r.ok && "token" in r) expect(sessionUser(db, r.token)?.id).toBe(userId);
     });
+});
+
+test("a failed email leaves registration recoverable and reset responses private", async () => {
+    const db = openDatabase(":memory:");
+    const failed = async (message: MailMessage) => {
+        throw new Error(message.text);
+    };
+    try {
+        const input = { username: "nayef", email: "n@example.org", password: PASSWORD };
+        const result = await startRegistration(db, failed, TEXT, input, BASE, null);
+        if (!result.ok) throw new Error("registration failed");
+        expect(result.verificationSent).toBe(false);
+        const { mailer, sent } = fakeMailer();
+        expect(await sendVerification(db, mailer, TEXT, result.user, BASE)).toBe(true);
+        expect(verifyEmail(db, tokenFrom(sent[0], "/verify/"))).toBe(true);
+        const limiter = new RateLimiter(10, 900_000);
+        for (const email of [input.email, "nobody@example.org"]) {
+            expect(
+                await requestReset(db, failed, TEXT, email, BASE, null, limiter),
+            ).toBeUndefined();
+        }
+    } finally {
+        db.$client.close();
+    }
+});
+
+test("verification gates both sign-in names and legacy sessions, even after a reset", async () => {
+    const { db, userId, sent } = await registered(false);
+    const limiter = new RateLimiter(10, 900000);
+    const legacy = createSession(db, userId);
+    const other = createSession(db, userId);
+    expect(sessionUser(db, legacy)).toBeNull();
+    expect(db.select().from(sessions).all()).toHaveLength(2);
+    expect(await login(db, "nayef", "wrong password", null, limiter)).toEqual({
+        ok: false,
+        code: "invalid",
+    });
+    for (const name of ["nayef", "n@example.org"]) {
+        expect(await login(db, name, PASSWORD, null, limiter)).toEqual({
+            ok: false,
+            code: "unverified",
+        });
+    }
+    expect(getUser(db, userId)?.lastLoginAt).toBeNull();
+    const reset = fakeMailer();
+    await requestReset(db, reset.mailer, TEXT, "n@example.org", BASE, null, limiter);
+    const next = "new password for test";
+    expect(await resetPassword(db, tokenFrom(reset.sent[0], "/reset/"), next, null)).toEqual({
+        ok: true,
+    });
+    expect(await login(db, "nayef", next, null, limiter)).toEqual({
+        ok: false,
+        code: "unverified",
+    });
+    const old = createSession(db, userId);
+    expect(verifyEmail(db, tokenFrom(sent[0], "/verify/"))).toBe(true);
+    for (const cookie of [legacy, other, old]) expect(sessionUser(db, cookie)).toBeNull();
+    expect((await login(db, "nayef", next, null, limiter)).ok).toBe(true);
+    db.$client.close();
+});
+
+test("public resend limits requests and skips unknown and verified addresses", async () => {
+    const { db } = await registered(false);
+    const { sent, mailer } = fakeMailer();
+    const limiter = new RateLimiter(1, 900000);
+    const request = (email: string, ip: string) =>
+        requestVerification(db, mailer, TEXT, email, BASE, ip, limiter);
+    await request("unknown@example.org", "1");
+    await request("n@example.org", "1");
+    expect(sent).toHaveLength(0);
+    await request("N@example.org", "2");
+    await request("n@example.org", "3");
+    expect(sent).toHaveLength(1);
+    expect(verifyEmail(db, tokenFrom(sent[0], "/verify/"))).toBe(true);
+    await requestVerification(
+        db,
+        mailer,
+        TEXT,
+        "n@example.org",
+        BASE,
+        null,
+        new RateLimiter(10, 900000),
+    );
+    expect(sent).toHaveLength(1);
+    db.$client.close();
 });

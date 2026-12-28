@@ -26,7 +26,10 @@ if (Astro.request.method === "POST") {
             baseUrl(Astro),
             ip,
         );
-        if (r.ok) return Astro.redirect("/login/?registered=1");
+        if (r.ok)
+            return Astro.redirect(
+                r.verificationSent ? "/login/?registered=1" : "/login/?registered=unsent",
+            );
         errors = r.errors;
     }
 }
