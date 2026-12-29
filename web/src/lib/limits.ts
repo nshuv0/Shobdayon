@@ -27,7 +27,7 @@ export function tooManyRequests(): Response {
     return new Response(
         `<!doctype html><html lang="${currentLang()}"><meta charset="utf-8">` +
             `<meta name="viewport" content="width=device-width"><title>${title}</title>` +
-            "<style>:root{color-scheme:light dark}body{max-width:34rem;margin:15vh auto;" +
+            "<style>:root{color-scheme:light}body{max-width:34rem;margin:15vh auto;" +
             "padding:0 1rem;font:1rem/1.6 system-ui,sans-serif}h1{font-size:1.4rem}</style>" +
             `<h1>${title}</h1><p>${escapeHtml(t("limit.text"))}</p></html>`,
         {

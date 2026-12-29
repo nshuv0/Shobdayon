@@ -28,7 +28,7 @@
     color-scheme: light;
 }
 
-/* Set before first paint from the saved choice, else the system setting (see Base.astro). */
+/* Set before first paint when someone picked dark; light is the default (see Base.astro). */
 :root[data-theme="dark"] {
     --paper: #1c1c1e;
     --surface: #26262a;

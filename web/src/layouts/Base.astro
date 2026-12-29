@@ -53,18 +53,13 @@ const nav = [
         <script is:inline>
             // Set before first paint, and again on every page change (the router swaps the <html>
             // attributes): "js" for the loading styles, "ready" once a page is in place, and the
-            // saved theme; with none saved, follow the system.
+            // saved theme; light until someone picks dark.
             function setUpRoot() {
                 const root = document.documentElement;
                 root.classList.add("js");
                 try {
-                    const theme = localStorage.getItem("theme");
                     root.dataset.theme =
-                        theme === "light" || theme === "dark"
-                            ? theme
-                            : matchMedia("(prefers-color-scheme: dark)").matches
-                              ? "dark"
-                              : "light";
+                        localStorage.getItem("theme") === "dark" ? "dark" : "light";
                 } catch {}
             }
             setUpRoot();
