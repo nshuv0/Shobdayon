@@ -10,6 +10,7 @@ export type Permission =
     | "text.edit"
     | "sources.manage"
     | "lists.manage"
+    | "reports.manage"
     | "audit.view"
     | "users.manage";
 
@@ -29,6 +30,7 @@ const MIN_ROLE: Readonly<Record<Permission, Role>> = {
     "text.edit": "maintainer",
     "sources.manage": "maintainer",
     "lists.manage": "maintainer",
+    "reports.manage": "maintainer",
     "audit.view": "admin",
     "users.manage": "admin",
 };

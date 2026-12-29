@@ -3080,6 +3080,231 @@ a.pg:hover {
     margin-top: 1.5rem;
 }
 
+/* Reports and suggestions (pages/reports) */
+.report-page {
+    max-width: 45rem;
+    margin-inline: auto;
+    overflow-wrap: anywhere;
+}
+
+.report-back {
+    display: inline-block;
+    margin-bottom: 1.3rem;
+    font-size: 0.9rem;
+}
+
+.report-note,
+.report-meta,
+.report-byline,
+.report-count {
+    color: var(--muted);
+    font-size: 0.9rem;
+    font-weight: 400;
+}
+
+.report-meta,
+.report-byline,
+.report-row {
+    display: flex;
+    flex-wrap: wrap;
+    align-items: baseline;
+    gap: 0.25rem 0.75rem;
+    margin: 0;
+}
+
+.report-meta {
+    align-items: center;
+}
+
+.report-number {
+    margin-inline-start: auto;
+}
+
+.report-post .report-meta {
+    padding-bottom: 0.65rem;
+    border-bottom: 1px solid var(--rule);
+    margin-bottom: 0.6rem;
+}
+
+.report-meta .status-chip:not([data-status="closed"]) {
+    background: var(--accent-wash);
+    border-color: var(--accent);
+    color: var(--accent);
+}
+
+.report-byline > span {
+    color: var(--ink);
+    font-size: 0.95rem;
+    font-weight: 600;
+}
+
+.report-body {
+    margin: 1.1rem 0 0.8rem;
+    white-space: pre-wrap;
+    line-height: 1.75;
+}
+
+.report-link {
+    margin: 0;
+    font-size: 0.9rem;
+}
+
+.report-replies {
+    margin: 1.6rem 0 0.75rem;
+    font-size: 1rem;
+    font-weight: 600;
+}
+
+.report-list,
+.report-comments {
+    margin: 0;
+    padding: 0;
+    list-style: none;
+}
+
+.report-list li,
+.report-comments li {
+    padding-block: 1rem;
+    border-top: 1px solid var(--rule);
+}
+
+.report-comments li:first-child {
+    border-color: var(--rule-strong);
+}
+
+.report-comments .comment-body {
+    margin-top: 0.6rem;
+}
+
+.report-row,
+.report-page div.report-actions {
+    justify-content: space-between;
+}
+
+.report-title {
+    font-size: 1.1rem;
+    font-weight: 500;
+}
+
+.report-list .report-meta {
+    margin-top: 0.3rem;
+}
+
+.report-page .page-actions {
+    margin-bottom: 0.5rem;
+}
+
+.report-tabs {
+    flex-wrap: wrap;
+    row-gap: 0.25rem;
+}
+
+.report-filters {
+    padding: 0;
+    background: none;
+    border: 0;
+    margin-bottom: 1rem;
+}
+
+.report-filters .field {
+    min-width: 0;
+    max-width: none;
+}
+
+.report-filters .field:first-of-type {
+    flex-grow: 2;
+}
+
+.report-entry,
+.report-tools {
+    margin-top: 1.25rem;
+    border-top: 1px solid var(--rule);
+    padding-top: 1rem;
+}
+
+.report-tools > summary {
+    font-weight: 500;
+    cursor: pointer;
+}
+
+.report-types {
+    grid-template-columns: repeat(auto-fit, minmax(min(100%, 16rem), 1fr));
+    gap: 0.5rem 1.25rem;
+    min-width: 0;
+}
+
+.report-types > legend {
+    padding: 0;
+    margin-bottom: 0.5rem;
+    font-size: 0.95rem;
+    font-weight: 500;
+}
+
+.report-types .check {
+    align-items: flex-start;
+    cursor: pointer;
+    padding-block: 0.3rem;
+    font-weight: 500;
+}
+
+.report-types .check:has(:checked) {
+    color: var(--accent);
+}
+
+.report-types input {
+    margin-top: 0.2rem;
+}
+
+.report-types .hint,
+.report-word.hint {
+    display: block;
+    color: var(--muted);
+    font-size: 0.875rem;
+    font-weight: 400;
+}
+
+.report-word {
+    margin: 0;
+}
+
+.report-actions {
+    display: flex;
+    flex-wrap: wrap;
+    align-items: center;
+    gap: 0.5rem 0.8rem;
+}
+
+.report-actions > p {
+    margin: 0;
+}
+
+.report-actions > .select {
+    max-width: 100%;
+    width: auto;
+}
+
+.link-button {
+    padding: 0;
+    font: inherit;
+    font-size: 0.875rem;
+    color: var(--muted);
+    text-decoration: underline;
+    background: none;
+    border: 0;
+    cursor: pointer;
+}
+
+/* A field only programs fill in. */
+.off-screen {
+    position: absolute;
+    left: -100vw;
+}
+
+.word-reports {
+    max-width: 46rem;
+    overflow-wrap: anywhere;
+}
+
 /* Interface text editor: sections, then one row per text */
 .text-search {
     display: flex;

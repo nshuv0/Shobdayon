@@ -12,6 +12,7 @@ describe("can", () => {
             "changes.review",
             "admin.portal",
             "text.edit",
+            "reports.manage",
         ],
         admin: [
             "changes.suggest",
@@ -19,6 +20,7 @@ describe("can", () => {
             "changes.review",
             "admin.portal",
             "text.edit",
+            "reports.manage",
             "audit.view",
             "users.manage",
         ],
@@ -28,6 +30,7 @@ describe("can", () => {
             "changes.review",
             "admin.portal",
             "text.edit",
+            "reports.manage",
             "audit.view",
             "users.manage",
         ],
@@ -38,6 +41,7 @@ describe("can", () => {
         "changes.review",
         "admin.portal",
         "text.edit",
+        "reports.manage",
         "audit.view",
         "users.manage",
     ];

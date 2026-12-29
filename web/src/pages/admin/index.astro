@@ -4,6 +4,7 @@ import { can, ROLES, STATUSES } from "../../../../src/auth/permissions";
 import { userCounts } from "../../../../src/auth/users";
 import { listPageProposals } from "../../../../src/content/pages";
 import { listProposals, queueCounts } from "../../../../src/edit/proposals";
+import { managesReports, reportCounts } from "../../../../src/reports/reports";
 import ProposalList from "../../components/ProposalList.astro";
 import Time from "../../components/Time.astro";
 import Admin from "../../layouts/Admin.astro";
@@ -19,11 +20,12 @@ const { byRole, byStatus } = userCounts(db());
 const queue = queueCounts(db());
 const oldest = listProposals(db(), { status: "pending", limit: 5, offset: 0 }).proposals;
 const pages = listPageProposals(db(), { status: "pending", limit: 1, offset: 0 }).total;
+const reports = managesReports(user) ? reportCounts(db()) : null;
 const recent = viewAudit ? listAudit(db(), { limit: 15, offset: 0 }).entries : [];
 ---
 <Admin title={t("admin.nav.dashboard")} section="dashboard">
     <h1 class="title">{t("admin.nav.dashboard")}</h1>
-    {queue.proposals === 0 && pages === 0 && <p class="notice">{t("review.empty")}</p>}
+    {queue.proposals === 0 && pages === 0 && (reports?.waiting ?? 0) === 0 && <p class="notice">{t("review.empty")}</p>}
     {queue.proposals > 0 && (<>
         <h2 class="pos-heading">{t("admin.dashboard.waiting", { count: num(queue.proposals) })}</h2>
         <ProposalList proposals={oldest} />
@@ -31,6 +33,12 @@ const recent = viewAudit ? listAudit(db(), { limit: 15, offset: 0 }).entries : [
     </>)}
     {pages > 0 && (
         <p><a href="/admin/review/?tab=pages">{t("admin.dashboard.pagesWaiting", { count: num(pages) })}</a></p>
+    )}
+    {reports !== null && reports.waiting > 0 && (
+        <p><a href="/reports/?view=waiting">{t("admin.dashboard.reportsWaiting", { count: num(reports.waiting) })}</a></p>
+    )}
+    {reports !== null && reports.open > 0 && (
+        <p><a href="/reports/">{t("admin.dashboard.reportsOpen", { count: num(reports.open) })}</a></p>
     )}
     <p class="search-hint">
         <a href="/admin/review/?tab=unchecked">{t("admin.dashboard.unchecked", { count: num(queue.unchecked) })}</a>

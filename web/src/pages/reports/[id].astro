@@ -1,0 +1,176 @@
+---
+import {
+    addReply,
+    approveReport,
+    closeReport,
+    closingReasons,
+    editReport,
+    getReport,
+    listReplies,
+    managesReports,
+    REPORT_BODY_MAX,
+    type ReportInput,
+    type ReportProblem,
+    reopenReport,
+    setReplyHidden,
+    setReportHidden,
+} from "../../../../src/reports/reports";
+import ReportFields from "../../components/ReportFields.astro";
+import Time from "../../components/Time.astro";
+import Base from "../../layouts/Base.astro";
+import { field, requireUser } from "../../lib/auth";
+import { slugOf } from "../../lib/data";
+import { db, lemmasOf } from "../../lib/db";
+import { mayPost, reportInput } from "../../lib/reports";
+import { num } from "../../lib/text";
+
+const param = Astro.params["id"] ?? "";
+const id = /^\d{1,9}$/u.test(param) ? Number(param) : 0;
+const user = Astro.locals.user;
+const found = getReport(db(), user, id);
+if (found === null) return Astro.rewrite("/404/");
+
+let notice: string | null = null;
+let reply = "";
+let edit: ReportInput = {
+    type: found.type,
+    title: found.title,
+    body: found.body,
+    url: found.url ?? "",
+    entryId: found.entryId,
+};
+let problems: ReportProblem[] = [];
+if (Astro.request.method === "POST") {
+    const actor = requireUser(Astro);
+    if (actor instanceof Response) return actor;
+    const form = await Astro.request.formData();
+    const action = field(form, "action");
+    let ok = false;
+    notice = "reports.failed";
+    if (action === "reply") {
+        reply = field(form, "body");
+        if (mayPost(Astro, "reply")) ok = addReply(db(), actor, id, reply);
+        else notice = "reports.problem.rate";
+    } else if (action === "edit") {
+        edit = { ...reportInput(form), entryId: found.entryId };
+        const r = editReport(db(), actor, id, edit);
+        ok = r.ok;
+        if (!r.ok && r.problems.length > 0) {
+            problems = r.problems;
+            notice = null;
+        }
+    } else if (action === "close") ok = closeReport(db(), actor, id, field(form, "reason"));
+    else if (action === "reopen") ok = reopenReport(db(), actor, id);
+    else if (action === "approve") ok = approveReport(db(), actor, id);
+    else if (action === "hide" || action === "show") {
+        const replyId = field(form, "reply");
+        ok =
+            replyId === ""
+                ? setReportHidden(db(), actor, id, action === "hide")
+                : setReplyHidden(db(), actor, id, Number(replyId), action === "hide");
+    }
+    // Show the page again by GET, so a refresh does not send the form twice.
+    if (ok) return Astro.redirect(`/reports/${id}/`, 303);
+}
+
+const report = getReport(db(), user, id) ?? found;
+const replies = listReplies(db(), user, id);
+const manager = managesReports(user);
+const own = user !== null && report.authorId === user.id;
+const lemma = report.entryId === null ? undefined : lemmasOf([report.entryId]).get(report.entryId);
+const status =
+    report.state === "closed"
+        ? `reports.reasons.${report.closeReason}`
+        : `reports.views.${report.state}`;
+---
+<Base title={`${report.title}: ${t("reports.title")}: ${t("site.name")}`} noindex>
+    <div class="report-page">
+        <a class="report-back" href="/reports/"><span aria-hidden="true">←</span> {t("reports.seeAll")}</a>
+        <article class="report-post">
+            <p class="report-meta">
+                <span class="status-chip" data-status={report.state}>{t(status)}</span>
+                {report.hidden && <span class="badge-draft">{t("reports.views.hidden")}</span>}
+                <span>{t(`reports.types.${report.type}`)}</span>
+                {report.entryId !== null && <a href={`/word/${slugOf(report.entryId)}/`} lang="bn">{lemma ?? report.entryId}</a>}
+                <span class="report-number">#{num(report.id)}</span>
+            </p>
+            <h1 class="title">{report.title}</h1>
+            <p class="report-byline">
+                <span>{report.visitor ? t("reports.visitor") : report.authorName === null ? t("history.deletedUser") : <a href={`/u/${encodeURIComponent(report.authorName)}/`}>{report.authorName}</a>}</span>
+                <Time iso={report.createdAt} />
+            </p>
+            {notice !== null && <p class="notice" role="alert">{t(notice)}</p>}
+            <p class="report-body">{report.body}</p>
+            {report.url && <p class="report-link"><a href={report.url} rel="ugc nofollow noreferrer"><span aria-hidden="true">↗ </span>{report.url}</a></p>}
+            {report.closedAt !== null && (
+                <p class="report-note">{t("reports.closedBy")}: {report.closedByName ?? t("history.deletedUser")}, <Time iso={report.closedAt} /></p>
+            )}
+        </article>
+        {own && report.state === "open" && (
+            <details class="report-tools" open={problems.length > 0}>
+                <summary>{t("reports.edit")}</summary>
+                <form class="form" method="post">
+                    <input type="hidden" name="action" value="edit" />
+                    <ReportFields input={edit} problems={problems} />
+                    <div><button class="btn" type="submit">{t("reports.save")}</button></div>
+                </form>
+                <form method="post">
+                    <input type="hidden" name="reason" value="withdrawn" />
+                    <button class="btn btn-quiet" type="submit" name="action" value="close">{t("reports.withdraw")}</button>
+                </form>
+            </details>
+        )}
+
+        {manager && (
+            <section class="report-tools" aria-label={t("reports.manage")}>
+                {report.state === "waiting" && <p class="report-note">{t("reports.waitingNote")}</p>}
+                {report.hidden && <p class="report-note">{t("reports.hiddenNote")}</p>}
+                <div class="report-actions">
+                    {report.state === "open" && (
+                        <form class="report-actions" method="post">
+                            <select class="select" name="reason" required aria-label={t("reports.reason")}>
+                                <option value="">{t("reports.reason")}</option>
+                                {closingReasons(report.type).map((r) => <option value={r}>{t(`reports.reasons.${r}`)}</option>)}
+                            </select>
+                            <button class="btn" type="submit" name="action" value="close">{t("reports.close")}</button>
+                        </form>
+                    )}
+                    <form class="report-actions" method="post">
+                        {report.state === "waiting" && !report.hidden && <button class="btn" type="submit" name="action" value="approve">{t("reports.approve")}</button>}
+                        {report.state === "closed" && <button class="btn btn-quiet" type="submit" name="action" value="reopen">{t("reports.reopen")}</button>}
+                        <button class="btn btn-quiet" type="submit" name="action" value={report.hidden ? "show" : "hide"}>{t(report.hidden ? "reports.show" : "reports.hide")}</button>
+                    </form>
+                </div>
+            </section>
+        )}
+
+        <h2 class="report-replies">{t("reports.replies")} <span class="report-count">{num(replies.length)}</span></h2>
+        {replies.length === 0 && <p class="report-note">{t("reports.noReplies")}</p>}
+        <ul class="report-comments">
+            {replies.map((r) => (
+                <li>
+                    <div class="report-actions">
+                        <p class="report-byline"><span>{r.authorName ?? t("history.deletedUser")}</span><Time iso={r.at} /></p>
+                        {r.hidden && <span class="badge-draft">{t("reports.views.hidden")}</span>}
+                        {manager && (
+                            <form method="post">
+                                <input type="hidden" name="reply" value={r.id} />
+                                <button class="link-button" type="submit" name="action" value={r.hidden ? "show" : "hide"}>{t(r.hidden ? "reports.show" : "reports.hide")}</button>
+                            </form>
+                        )}
+                    </div>
+                    <p class="comment-body">{r.body}</p>
+                </li>
+            ))}
+        </ul>
+        {user === null ? (
+            <p><a href={`/login/?next=${encodeURIComponent(`/reports/${id}/`)}`}>{t("reports.signInToReply")}</a></p>
+        ) : (
+            <form class="form" method="post">
+                <input type="hidden" name="action" value="reply" />
+                <label class="field"><span class="label">{t("reports.addReply")}</span><textarea class="textarea" name="body" rows="3" required maxlength={REPORT_BODY_MAX}>{reply}</textarea><span class="hint">{t("reports.publicHint")}</span></label>
+                <div><button class="btn btn-quiet" type="submit">{t("reports.sendReply")}</button></div>
+            </form>
+        )}
+    </div>
+</Base>

@@ -37,6 +37,8 @@ download, because they are far too large for git.
   maintainers.
 - **Sources and word lists (backend phase 3):** maintainers add books, dictionaries and websites
   to cite, and add, rename or retire usage labels and regions, in the admin portal.
+- **Reports and suggestions:** a public list at `/reports/` of word corrections, site issues, missing words and suggestions.
+  Anyone can add one; a visitor's report appears after a maintainer approves it.
 
 ## Getting the data
 

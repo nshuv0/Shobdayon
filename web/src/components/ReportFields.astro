@@ -1,0 +1,44 @@
+---
+import {
+    REPORT_BODY_MAX,
+    REPORT_TITLE_MAX,
+    REPORT_TYPES,
+    REPORT_URL_MAX,
+    type ReportInput,
+    type ReportProblem,
+} from "../../../src/reports/reports";
+import { num } from "../lib/text";
+
+/** The fields of a report, for sending one and for editing it. */
+type Props = { input: ReportInput; problems: readonly ReportProblem[] };
+const { input, problems } = Astro.props;
+const limits = { titleLong: num(REPORT_TITLE_MAX), bodyLong: num(REPORT_BODY_MAX) };
+---
+{problems.length > 0 && (
+    <ul class="errors" role="alert">
+        {problems.map((p) => <li>{t(`reports.problem.${p}`, p in limits ? { count: limits[p as keyof typeof limits] } : {})}</li>)}
+    </ul>
+)}
+<fieldset class="status-choices report-types">
+    <legend class="label">{t("reports.type")}</legend>
+    {REPORT_TYPES.map((type) => (
+        <label class="check">
+            <input type="radio" name="type" value={type} required checked={input.type === type} />
+            <span>{t(`reports.types.${type}`)}<span class="hint">{t(`reports.hints.${type}`)}</span></span>
+        </label>
+    ))}
+</fieldset>
+<label class="field">
+    <span class="label">{t("reports.titleLabel")}</span>
+    <input class="input" name="title" required maxlength={REPORT_TITLE_MAX} value={input.title} />
+</label>
+<label class="field">
+    <span class="label">{t("reports.body")}</span>
+    <textarea class="textarea" name="body" rows="6" required maxlength={REPORT_BODY_MAX}>{input.body}</textarea>
+</label>
+<label class="field">
+    <span class="label">{t("reports.url")}</span>
+    <input class="input" name="url" type="url" inputmode="url" maxlength={REPORT_URL_MAX} placeholder="https://…" value={input.url} />
+    <span class="hint">{t("reports.urlHint")}</span>
+</label>
+<p class="hint report-word">{t("reports.publicHint")}</p>

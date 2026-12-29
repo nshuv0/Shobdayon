@@ -61,6 +61,7 @@ Exit codes: 0 ok, 1 findings / refused load / out-of-date schema, 2 usage or IO 
 - `src/content/`: editable site pages (the Bangla language page): `doc.ts` (safe rich-text JSON to HTML, never stored HTML), `pages.ts` (versions, proposals, review).
 - `src/auth/`: accounts. `permissions.ts` (the only place role rules live), `users.ts`, `sessions.ts`, `tokens.ts`, `flows.ts` (register, verify, login, reset), `audit.ts` (closed list of actions), `crypto.ts` (encrypted columns and lookup hashes), `rekey.ts` (moves stored values to the current key). Shared by the CLI and the website.
 - `src/limits/`: `rate-limit.ts` (the counter, also used by sign-in; `visitorKey` says what an IP counts as), `request-limits.ts` (limits on every request, applied in the web middleware through `web/src/lib/limits.ts`).
+- `src/reports/reports.ts`: public reports and suggestions (`/reports/`): who may post, see, close and hide. Visitors' reports wait for approval; reading functions take the viewer and leave out what they may not see.
 - `src/mail/`: Nodemailer uses Mailpit locally and Resend SMTP in Production. An explicit `mail.smtpUrl` overrides either default.
 - `locales/`: `bn.json`, `en.json`, the exported copy of the interface text (the database is the master copy).
 - `src/store/`: JSON decoding (duplicate keys, inexact numbers), canonical JSON form, export file names.

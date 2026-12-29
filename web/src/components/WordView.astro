@@ -75,6 +75,7 @@ const others = sameSpelling(entry.lemma, entry.id);
         {!preview && <span class="word-actions" lang={lang}>
             <a href={`/word/${slugOf(entry.id)}/edit/`}>{t("word.edit")}</a>
             <a href={`/word/${slugOf(entry.id)}/history/`}>{t("word.history")}</a>
+            <a href={`/reports/new/?word=${slugOf(entry.id)}`}>{t("word.report")}</a>
         </span>}
     </div>
 
