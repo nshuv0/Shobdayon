@@ -74,10 +74,12 @@ export function initSearch(): void {
         }
         const request = new AbortController();
         pending = request;
+        let failure = form.dataset["failed"];
         try {
             const response = await fetch(`/search/?${new URLSearchParams({ q: query })}`, {
                 signal: request.signal,
             });
+            if (response.status === 429) failure = form.dataset["busy"];
             if (!response.ok) throw new Error("Search failed");
             const html = await response.text();
             if (!request.signal.aborted) show(query, html);
@@ -85,7 +87,7 @@ export function initSearch(): void {
             if (request.signal.aborted) return;
             const message = document.createElement("p");
             message.className = "search-note";
-            message.textContent = form.dataset["failed"] ?? "";
+            message.textContent = failure ?? "";
             show(query, message.outerHTML);
             shown = ""; // Enter tries again
         }

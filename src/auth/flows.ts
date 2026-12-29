@@ -4,7 +4,7 @@ import { users } from "../db/schema";
 import { accountEmail, type Mailer, type MailMessage } from "../mail/mail";
 import type { TextFn } from "../text/i18n";
 import { logAudit } from "./audit";
-import type { RateLimiter } from "./rate-limit";
+import { type RateLimiter, visitorKey } from "./rate-limit";
 import { createSession, deleteUserSessions } from "./sessions";
 import { createEmailToken, peekEmailToken, useEmailToken } from "./tokens";
 import {
@@ -60,7 +60,7 @@ export async function requestVerification(
     ip: string | null,
     limiter: RateLimiter,
 ): Promise<void> {
-    if (!limiter.hit(`verify:ip:${ip ?? "?"}`) || !email.includes("@")) return;
+    if (!limiter.hit(`verify:ip:${visitorKey(ip)}`) || !email.includes("@")) return;
     const user = findUserByLogin(db, email);
     if (!user || user.emailVerifiedAt !== null || !isUsable(user)) return;
     if (!limiter.hit(`verify:user:${user.id}`)) return;
@@ -102,7 +102,7 @@ export async function login(
 ): Promise<{ ok: true; token: string; user: User } | { ok: false; code: LoginFailure }> {
     const user = findUserByLogin(db, loginName);
     const allowed =
-        limiter.hit(`login:ip:${ip ?? "?"}`) &&
+        limiter.hit(`login:ip:${visitorKey(ip)}`) &&
         (user === null || limiter.hit(`login:user:${user.id}`));
     if (!allowed) return { ok: false, code: "rate" };
     const valid =
@@ -151,7 +151,7 @@ export async function requestReset(
     ip: string | null,
     limiter: RateLimiter,
 ): Promise<void> {
-    if (!limiter.hit(`reset:ip:${ip ?? "?"}`)) return;
+    if (!limiter.hit(`reset:ip:${visitorKey(ip)}`)) return;
     const user = email.includes("@") ? findUserByLogin(db, email) : null;
     if (user === null || user.status === "blocked") return;
     if (!limiter.hit(`reset:user:${user.id}`)) return;

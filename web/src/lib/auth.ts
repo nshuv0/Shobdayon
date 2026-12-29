@@ -42,7 +42,7 @@ export function baseUrl(astro: AstroGlobal): string {
 }
 
 /** The visitor's IP (Astro uses X-Forwarded-For only for an allowed domain, i.e. behind Caddy). */
-export function clientIp(astro: AstroGlobal): string | null {
+export function clientIp(astro: Pick<AstroGlobal, "clientAddress">): string | null {
     try {
         return astro.clientAddress;
     } catch {

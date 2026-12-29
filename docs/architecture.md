@@ -119,6 +119,15 @@ and every rule lives in `src/auth/`, which the website and the CLI share.
   for 24 hours (verification) or 1 hour (reset).
 - **Abuse limits:** sign-in, reset and registration attempts are counted per IP and per account in
   memory; form posts from other sites are refused by Astro's origin check.
+- **Request limits** (`request-limits.ts`, checked in the middleware): 600 requests a minute, of
+  which 300 searches and 30 form posts, per account when signed in and per IP address otherwise. An
+  IPv6 /64 counts as one address. Over the limit the answer is 429 with `Retry-After`, and only a
+  visitor's first refusal in a minute is logged. Static files are not counted. The counts are in
+  memory, so they restart with the site. The address comes from Caddy, which replaces any
+  `X-Forwarded-For` a visitor sends. So `site.domain` must be set (without it every visitor has
+  Caddy's address and shares one limit), and the Bun server's port must never be public. An attack
+  from thousands of addresses needs a service in front of the site, such as Cloudflare; Caddy would
+  then need `trusted_proxies` to see visitors' addresses.
 - **Audit log:** registrations, verifications, sign-ins (and failures), sign-outs, password changes
   and resets, role and status changes, each with who, whom, when, IP and details (a reason for admin
   actions).
