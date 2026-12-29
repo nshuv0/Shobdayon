@@ -1,6 +1,6 @@
 import type { APIContext } from "astro";
-import { type LimitResult, RequestLimits } from "../../../src/auth/request-limits";
 import { escapeHtml } from "../../../src/content/doc";
+import { type LimitResult, RequestLimits } from "../../../src/limits/request-limits";
 import { clientIp } from "./auth";
 import { currentLang, t } from "./text";
 

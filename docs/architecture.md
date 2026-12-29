@@ -119,7 +119,7 @@ and every rule lives in `src/auth/`, which the website and the CLI share.
   for 24 hours (verification) or 1 hour (reset).
 - **Abuse limits:** sign-in, reset and registration attempts are counted per IP and per account in
   memory; form posts from other sites are refused by Astro's origin check.
-- **Request limits** (`request-limits.ts`, checked in the middleware): 600 requests a minute, of
+- **Request limits** (`src/limits/request-limits.ts`, checked in the middleware): 600 requests a minute, of
   which 300 searches and 30 form posts, per account when signed in and per IP address otherwise. An
   IPv6 /64 counts as one address. Over the limit the answer is 429 with `Retry-After`, and only a
   visitor's first refusal in a minute is logged. Static files are not counted. The counts are in
@@ -213,6 +213,7 @@ chosen, because it is a public contract that is costly to change after publicati
 | `src/db/` | Database: schema, opening and migrating, entries, sources, import memory |
 | `drizzle/` | Generated migrations and snapshots (never edited by hand) |
 | `src/auth/` | Accounts, roles, sessions, audit log |
+| `src/limits/` | Request and attempt limits |
 | `src/edit/` | Versions, proposals, word actions, comparison, editor form |
 | `src/media/` | Uploads: content checks, metadata stripping, storage, who may fetch a file, pruning |
 | `src/store/` | JSON decoding, canonical serialisation, export file names |

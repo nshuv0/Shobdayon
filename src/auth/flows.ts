@@ -1,10 +1,10 @@
 import { eq } from "drizzle-orm";
 import type { Db } from "../db/open";
 import { users } from "../db/schema";
+import { type RateLimiter, visitorKey } from "../limits/rate-limit";
 import { accountEmail, type Mailer, type MailMessage } from "../mail/mail";
 import type { TextFn } from "../text/i18n";
 import { logAudit } from "./audit";
-import { type RateLimiter, visitorKey } from "./rate-limit";
 import { createSession, deleteUserSessions } from "./sessions";
 import { createEmailToken, peekEmailToken, useEmailToken } from "./tokens";
 import {

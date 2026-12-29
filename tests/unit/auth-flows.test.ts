@@ -11,11 +11,11 @@ import {
     startRegistration,
     verifyEmail,
 } from "../../src/auth/flows";
-import { RateLimiter } from "../../src/auth/rate-limit";
 import { createSession, sessionUser } from "../../src/auth/sessions";
 import { getUser } from "../../src/auth/users";
 import { type Connection, openDatabase } from "../../src/db/open";
 import { audit_log, sessions, users } from "../../src/db/schema";
+import { RateLimiter } from "../../src/limits/rate-limit";
 import type { MailMessage } from "../../src/mail/mail";
 
 const BASE = "https://dict.example.org";

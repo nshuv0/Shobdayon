@@ -1,8 +1,8 @@
 import { describe, expect, test } from "bun:test";
 import { login } from "../../src/auth/flows";
-import { RateLimiter, visitorKey } from "../../src/auth/rate-limit";
-import { type RequestInfo, RequestLimits } from "../../src/auth/request-limits";
 import { openDatabase } from "../../src/db/open";
+import { RateLimiter, visitorKey } from "../../src/limits/rate-limit";
+import { type RequestInfo, RequestLimits } from "../../src/limits/request-limits";
 
 const MINUTE = 60_000;
 

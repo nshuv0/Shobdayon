@@ -1,9 +1,9 @@
 import type { AstroGlobal } from "astro";
 import { can, type Permission } from "../../../src/auth/permissions";
-import { RateLimiter } from "../../../src/auth/rate-limit";
 import { SESSION_DAYS } from "../../../src/auth/sessions";
 import type { User } from "../../../src/auth/users";
 import { settings } from "../../../src/config/settings";
+import { RateLimiter } from "../../../src/limits/rate-limit";
 import { createMailer, type Mailer } from "../../../src/mail/mail";
 
 export const SESSION_COOKIE = "sid";

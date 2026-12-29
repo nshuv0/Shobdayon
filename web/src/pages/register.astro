@@ -1,6 +1,6 @@
 ---
 import { startRegistration } from "../../../src/auth/flows";
-import { visitorKey } from "../../../src/auth/rate-limit";
+import { visitorKey } from "../../../src/limits/rate-limit";
 import Base from "../layouts/Base.astro";
 import { baseUrl, clientIp, field, getMailer, registerLimiter } from "../lib/auth";
 import { db } from "../lib/db";
