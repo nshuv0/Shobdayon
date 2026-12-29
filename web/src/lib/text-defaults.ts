@@ -12,11 +12,12 @@ export function loadSiteText(db: Db): TextStore {
     const updated_at = new Date().toISOString();
     const missing = LANGS.flatMap((lang) => {
         const text = lang === "bn" ? bn : en;
-        const { admin, footer, form, mail, nav, verify, errors, site, word } = text;
+        const { admin, footer, form, mail, nav, review, verify, errors, site, word } = text;
         const defaults: Record<string, string> = {
             ...section("search", text.search),
             ...section("limit", text.limit),
             ...section("reports", text.reports),
+            ...section("review.quick", review.quick),
             ...section("form.validation", form.validation),
             "admin.users.search": admin.users.search,
             "admin.text.areas.limit": admin.text.areas.limit,

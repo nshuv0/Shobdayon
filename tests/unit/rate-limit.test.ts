@@ -10,6 +10,7 @@ const page = (over: Partial<RequestInfo> = {}): RequestInfo => ({
     method: "GET",
     search: false,
     userId: null,
+    reviewer: false,
     ip: "203.0.113.7",
     ...over,
 });
@@ -77,6 +78,13 @@ describe("RequestLimits", () => {
         const limits = new RequestLimits();
         expect(served(limits, 40, page({ method: "POST" }))).toBe(30);
         expect(limits.check(page(), 1000)).toBe("ok");
+    });
+
+    test("reviewers may post 120 times a minute, because checking a word is one post", () => {
+        const limits = new RequestLimits();
+        const post = page({ method: "POST", userId: 1, reviewer: true });
+        expect(served(limits, 150, post)).toBe(120);
+        expect(served(limits, 150, { ...post, userId: 2, reviewer: false })).toBe(30);
     });
 
     test("one visitor over the limit does not affect another", () => {

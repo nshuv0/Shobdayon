@@ -5,7 +5,7 @@ import { openDatabase } from "../../src/db/open";
 import { localizations } from "../../src/db/schema";
 import { loadSiteText } from "../../web/src/lib/text-defaults";
 
-test("a database from before reports gets every text they use, in both languages", () => {
+test("an older database gets the texts of newer pages, in both languages", () => {
     const db = openDatabase(":memory:");
     const store = loadSiteText(db);
     for (const lang of ["bn", "en"] as const) {
@@ -24,6 +24,7 @@ test("a database from before reports gets every text they use, in both languages
             "nav.reportsWaiting",
             "word.report",
             "word.openReports",
+            "review.quick.approve",
         ]) {
             expect(store.has(lang, key) ? "" : `${lang} ${key}`).toBe("");
         }

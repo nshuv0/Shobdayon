@@ -115,6 +115,7 @@ const waitingPages = listPageProposals(db(), { status: "pending", limit: 1, offs
         </>
     ) : (
         <>
+            <p class="page-actions"><a class="btn" href="/admin/review/check/">{t("review.quick.start")}</a></p>
             <form class="filters" method="get">
                 <input type="hidden" name="tab" value="unchecked" />
                 <div class="field">

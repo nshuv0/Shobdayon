@@ -120,7 +120,7 @@ and every rule lives in `src/auth/`, which the website and the CLI share.
 - **Abuse limits:** sign-in, reset and registration attempts are counted per IP and per account in
   memory; form posts from other sites are refused by Astro's origin check.
 - **Request limits** (`src/limits/request-limits.ts`, checked in the middleware): 600 requests a minute, of
-  which 300 searches and 30 form posts, per account when signed in and per IP address otherwise. An
+  which 300 searches and 30 form posts (120 for reviewers), per account when signed in and per IP address otherwise. An
   IPv6 /64 counts as one address. Over the limit the answer is 429 with `Retry-After`, and only a
   visitor's first refusal in a minute is logged. Static files are not counted. The counts are in
   memory, so they restart with the site. The address comes from Caddy, which replaces any
@@ -180,6 +180,13 @@ importer.
 Pages: `/word/<id>/edit/` and `/word/new/` (the editor), `/proposals/<id>/`, `/word/<id>/history/`
 and `/word/<id>/history/<n>/` (public), `/admin/review/` (the queue: proposals, and words never
 checked), `/account/contributions/`, and the contributions list on `/u/<username>/`.
+
+**Checking words one by one** (`src/edit/checking.ts`, `/admin/review/check/`). A reviewer sees the
+next unchecked word and approves it (A), opens it in the editor (F) or skips it (S). Edited words
+come first, then the words the dictionary's own text uses most (`search_uses`). Words with a pending
+proposal are left out. Skips are per person (`check_skips`) and come back on request. An approval is
+an ordinary `check` version, so it is refused when the word changed after it was shown, and the
+person who gave it can undo it while it is the word's last version and changed nothing else.
 
 ## Reports and suggestions
 

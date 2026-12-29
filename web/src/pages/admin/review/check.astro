@@ -1,0 +1,135 @@
+---
+import {
+    approveWord,
+    canUndoApproval,
+    clearSkips,
+    nextUnchecked,
+    skipWord,
+    undoApproval,
+} from "../../../../../src/edit/checking";
+import { currentVersion } from "../../../../../src/edit/history";
+import { openReportsFor } from "../../../../../src/reports/reports";
+import { checkEntryValue } from "../../../../../src/validation/validate";
+import WordView from "../../../components/WordView.astro";
+import Admin from "../../../layouts/Admin.astro";
+import { field, requireUser } from "../../../lib/auth";
+import { idOfSlug, slugOf } from "../../../lib/data";
+import { db, getEntry, letters } from "../../../lib/db";
+import { checkUrl, entryDeps } from "../../../lib/edit";
+import { num } from "../../../lib/text";
+
+const user = requireUser(Astro, "changes.review");
+if (user instanceof Response) return user;
+
+const params = Astro.url.searchParams;
+const letter = params.get("letter") ?? "";
+
+if (Astro.request.method === "POST") {
+    const form = await Astro.request.formData();
+    const slug = field(form, "word");
+    const id = idOfSlug(slug) ?? "";
+    const after: Record<string, string> = {};
+    switch (field(form, "action")) {
+        case "approve": {
+            const baseN = Number.parseInt(field(form, "baseN"), 10);
+            const r = approveWord(db(), entryDeps(), user, id, baseN);
+            if (r.ok) after["done"] = slug;
+            else if ("reason" in r && r.reason === "stale") after["changed"] = "1";
+            break;
+        }
+        case "undo":
+            if (undoApproval(db(), user, id)) after["undone"] = slug;
+            break;
+        case "skip":
+            skipWord(db(), user, id);
+            break;
+        case "unskip":
+            clearSkips(db(), user);
+            break;
+    }
+    return Astro.redirect(checkUrl(letter, after), 303);
+}
+
+// Written out on each form: without it the page router posts to the path and drops the letter.
+const here = checkUrl(letter);
+const wordAt = (name: string) => {
+    const id = idOfSlug(params.get(name) ?? "");
+    return id === null ? null : getEntry(id);
+};
+const done = wordAt("done");
+const undone = wordAt("undone");
+const queue = nextUnchecked(db(), user.id, letter === "" ? undefined : letter);
+const entry = queue.entryId === null ? null : getEntry(queue.entryId);
+const findings = entry === null ? [] : checkEntryValue(entry.id, entry, entryDeps()).findings;
+const blocked = findings.some((f) => f.severity === "error");
+const reports = entry === null ? [] : openReportsFor(db(), entry.id);
+---
+<Admin title={t("review.quick.start")} section="review">
+    <div class="check-page">
+    <div class="check-head">
+        <a href="/admin/review/?tab=unchecked">{t("review.tab.unchecked")}</a>
+        <span>{t("review.quick.left", { count: num(queue.left) })}</span>
+        {queue.skipped > 0 && (
+            <form method="post" action={here} class="check-skipped">
+                <span>{t("review.quick.skipped", { count: num(queue.skipped) })}</span>
+                <button class="link-button" name="action" value="unskip">{t("review.quick.showSkipped")}</button>
+            </form>
+        )}
+        {entry !== null && <a href={`/word/${slugOf(entry.id)}/`}>{t("review.quick.wordPage")}</a>}
+        <form method="get" class="check-letter">
+            <select class="select" name="letter" lang="bn" aria-label={t("review.letter")}>
+                <option value="">{t("review.quick.allLetters")}</option>
+                {letters().map((l) => <option value={l.letter} selected={l.letter === letter}>{l.letter}</option>)}
+            </select>
+            <button class="btn btn-quiet" type="submit">{t("admin.filter")}</button>
+        </form>
+    </div>
+
+    {done !== null && done.review.status === "approved" && (
+        <form class="notice check-done" method="post" action={here} role="status">
+            <span>{t("review.quick.approved", { lemma: done.lemma })}</span>
+            {canUndoApproval(db(), user, done.id) && (
+                <>
+                    <input type="hidden" name="word" value={slugOf(done.id)} />
+                    <button class="link-button" name="action" value="undo" data-key="KeyU" aria-keyshortcuts="U">{t("review.quick.undo")}<kbd>U</kbd></button>
+                </>
+            )}
+        </form>
+    )}
+    {undone !== null && <p class="notice" role="status">{t("review.quick.undone", { lemma: undone.lemma })}</p>}
+    {params.has("changed") && <p class="notice" role="status">{t("review.quick.changed")}</p>}
+
+    {entry === null ? (
+        <p class="search-hint">{t("review.quick.empty")}</p>
+    ) : (
+        <>
+            <div class="check-word">
+                {findings.length > 0 && (
+                    <div class="errors">
+                        <p>{t("review.quick.problems")}</p>
+                        <ul>{findings.map((f) => <li>{t(`findings.${f.code}`)} <span class="search-hint" lang="en">{f.message}</span></li>)}</ul>
+                    </div>
+                )}
+                <WordView entry={entry} preview />
+                {reports.length > 0 && (
+                    <section class="word-reports">
+                        <h2 class="pos-heading">{t("word.openReports")}</h2>
+                        <ul class="word-rows">{reports.map((r) => <li><a href={`/reports/${r.id}/`}>{r.title}</a></li>)}</ul>
+                    </section>
+                )}
+            </div>
+            <form class="ed-bar check-bar" method="post" action={here}>
+                <input type="hidden" name="word" value={slugOf(entry.id)} />
+                <input type="hidden" name="baseN" value={String(currentVersion(db(), entry.id))} />
+                <button class="btn" name="action" value="approve" disabled={blocked} data-key="KeyA" aria-keyshortcuts="A">{t("review.quick.approve")}<kbd>A</kbd></button>
+                <a class="btn btn-quiet" href={`/word/${slugOf(entry.id)}/edit/?check=${encodeURIComponent(letter)}`} data-key="KeyF" aria-keyshortcuts="F">{t("review.quick.fix")}<kbd>F</kbd></a>
+                <button class="btn btn-quiet" name="action" value="skip" data-key="KeyS" aria-keyshortcuts="S">{t("review.quick.skip")}<kbd>S</kbd></button>
+                <span class="search-hint">{t("review.quick.hint")}</span>
+            </form>
+        </>
+    )}
+    </div>
+</Admin>
+<script>
+    import "../../../scripts/check-words";
+</script>
