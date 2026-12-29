@@ -4,7 +4,7 @@ import SearchResults from "./SearchResults.astro";
 type Props = { query: string };
 const { query } = Astro.props;
 ---
-<form class="search" role="search" action="/" data-failed={t("search.failed")}>
+<form class="search" role="search" action="/" data-failed={t("search.failed")} data-busy={t("search.busy")}>
     <input
         id="q"
         name="q"

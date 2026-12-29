@@ -141,6 +141,7 @@
                 "home": "Home page",
                 "labels": "Usage labels",
                 "language": "Bangla language page",
+                "limit": "Too many requests",
                 "login": "Sign in",
                 "mail": "Emails",
                 "media": "Pictures and recordings",
@@ -686,6 +687,10 @@
         "versionTitle": "Version {n}",
         "withdraw": "Withdraw this suggestion"
     },
+    "limit": {
+        "text": "You sent a lot of requests in a short time. Wait a minute, then try again.",
+        "title": "Too many requests"
+    },
     "login": {
         "forgot": "Forgot your password?",
         "heading": "Sign in",
@@ -888,6 +893,7 @@
         "trusted": "Trusted contributor"
     },
     "search": {
+        "busy": "Too many searches. Try again in a minute.",
         "clear": "Clear",
         "failed": "Search failed.",
         "form": "“{form}” is a form of this word",

@@ -1,5 +1,6 @@
 ---
 import { startRegistration } from "../../../src/auth/flows";
+import { visitorKey } from "../../../src/limits/rate-limit";
 import Base from "../layouts/Base.astro";
 import { baseUrl, clientIp, field, getMailer, registerLimiter } from "../lib/auth";
 import { db } from "../lib/db";
@@ -16,7 +17,7 @@ if (Astro.request.method === "POST") {
     const password = field(form, "password");
     const ip = clientIp(Astro);
     if (password !== field(form, "password2")) errors = ["password.mismatch"];
-    else if (!registerLimiter.hit(`register:ip:${ip ?? "?"}`)) errors = ["rate"];
+    else if (!registerLimiter.hit(`register:ip:${visitorKey(ip)}`)) errors = ["rate"];
     else {
         const r = await startRegistration(
             db(),

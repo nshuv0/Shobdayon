@@ -7,7 +7,7 @@ export const TEXT_GROUPS = [
         id: "pages",
         areas: [
             ...["home", "search", "word", "browse", "about", "download", "language"],
-            ...["nav", "footer", "site", "pager", "notFound"],
+            ...["nav", "footer", "site", "pager", "notFound", "limit"],
         ],
     },
     {

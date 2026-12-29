@@ -1,6 +1,5 @@
 import { describe, expect, test } from "bun:test";
 import { eq } from "drizzle-orm";
-import { RateLimiter } from "../../src/auth/rate-limit";
 import {
     createSession,
     deleteSession,
@@ -11,6 +10,7 @@ import { createEmailToken, useEmailToken } from "../../src/auth/tokens";
 import { markVerified, registerUser } from "../../src/auth/users";
 import { type Connection, openDatabase } from "../../src/db/open";
 import { sessions, users } from "../../src/db/schema";
+import { RateLimiter } from "../../src/limits/rate-limit";
 
 const T0 = new Date("2026-01-01T00:00:00Z");
 const at = (days: number) => new Date(T0.getTime() + days * 86_400_000);

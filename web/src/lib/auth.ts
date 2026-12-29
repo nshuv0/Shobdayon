@@ -1,9 +1,9 @@
 import type { AstroGlobal } from "astro";
 import { can, type Permission } from "../../../src/auth/permissions";
-import { RateLimiter } from "../../../src/auth/rate-limit";
 import { SESSION_DAYS } from "../../../src/auth/sessions";
 import type { User } from "../../../src/auth/users";
 import { settings } from "../../../src/config/settings";
+import { RateLimiter } from "../../../src/limits/rate-limit";
 import { createMailer, type Mailer } from "../../../src/mail/mail";
 
 export const SESSION_COOKIE = "sid";
@@ -42,7 +42,7 @@ export function baseUrl(astro: AstroGlobal): string {
 }
 
 /** The visitor's IP (Astro uses X-Forwarded-For only for an allowed domain, i.e. behind Caddy). */
-export function clientIp(astro: AstroGlobal): string | null {
+export function clientIp(astro: Pick<AstroGlobal, "clientAddress">): string | null {
     try {
         return astro.clientAddress;
     } catch {

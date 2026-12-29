@@ -9,7 +9,7 @@ export function loadSiteText(db: Db): TextStore {
     const current = TextStore.load(db);
     const updated_at = new Date().toISOString();
     const missing = LANGS.flatMap((lang) => {
-        const { admin, form, mail, search, verify, errors, site } = lang === "bn" ? bn : en;
+        const { admin, form, limit, mail, search, verify, errors, site } = lang === "bn" ? bn : en;
         const defaults: Record<string, string> = {
             ...Object.fromEntries(
                 Object.entries(search).map(([name, text]) => [`search.${name}`, text]),
@@ -21,6 +21,8 @@ export function loadSiteText(db: Db): TextStore {
                 ]),
             ),
             "admin.users.search": admin.users.search,
+            "limit.title": limit.title,
+            "limit.text": limit.text,
             "site.wordmark": site.wordmark,
             "mail.verify.subject": mail.verify.subject,
             "mail.reset.subject": mail.reset.subject,
