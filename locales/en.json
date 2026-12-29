@@ -842,15 +842,31 @@
         "about": "About the word",
         "addReply": "Your reply",
         "allTypes": "Everything",
+        "anonymous": "Anonymous",
+        "anonymousNote": "Anonymous posts need approval. To publish immediately and reply:",
+        "approvalNote": "Sent anonymously. Only maintainers can see it until it is approved.",
         "approve": "Approve and publish",
         "body": "Message",
-        "close": "Close",
-        "closedBy": "Closed by",
+        "cancel": "Cancel",
+        "closeAs": "Close as",
+        "closeNote": "It moves to the Closed list, where everyone can see the reason. You can reopen it later.",
+        "closeQuestion": "Close this report as “{reason}”?",
+        "closeReport": "Close report",
         "edit": "Edit or withdraw",
         "empty": "No reports or suggestions here.",
+        "facts": {
+            "closed": "Closed by",
+            "from": "From",
+            "link": "Link",
+            "number": "Number",
+            "status": "Status",
+            "type": "About",
+            "word": "Word"
+        },
         "failed": "Check your submission and try again.",
         "hiddenNote": "Only maintainers can see this post.",
         "hide": "Hide",
+        "hidePublic": "Hide from the public",
         "hints": {
             "idea": "What would you change and why?",
             "missing": "Give the word and an example of its use.",
@@ -872,7 +888,6 @@
             "word": "That word is no longer in the dictionary."
         },
         "publicHint": "Everyone can read this. Don't include phone numbers, addresses or other private details.",
-        "reason": "Reason for closing",
         "reasons": {
             "duplicate": "Duplicate",
             "fixed": "Fixed",
@@ -891,6 +906,7 @@
         "sendReply": "Send reply",
         "sent": "Thank you. Your post will appear after a maintainer approves it.",
         "show": "Show again",
+        "showPublic": "Show to the public again",
         "signInToReply": "Sign in to reply",
         "title": "Reports and suggestions",
         "titleLabel": "Title",
@@ -909,9 +925,6 @@
             "open": "Open",
             "waiting": "Waiting for approval"
         },
-        "visitor": "Visitor",
-        "visitorNote": "Guest posts need approval. Sign in to publish immediately and reply.",
-        "waitingNote": "A visitor sent this. Only maintainers can see it until it is approved.",
         "withdraw": "Withdraw"
     },
     "reset": {

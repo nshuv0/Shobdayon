@@ -9,6 +9,7 @@ import {
     createReport,
     editReport,
     getReport,
+    linkText,
     listReplies,
     listReports,
     openReportsFor,
@@ -270,6 +271,24 @@ describe("hiding", () => {
         expect(listReplies(db, null, id)).toEqual([]);
         expect(listReplies(db, maint, id).map((r) => r.hidden)).toEqual([true]);
         expect(first(listReports(db, null, { view: "open", ...PAGE }).reports).replies).toBe(0);
+    });
+});
+
+describe("linkText", () => {
+    test("shows Bangla addresses readable and leaves out the scheme", () => {
+        const url = new URL("https://bn.wiktionary.org/wiki/\u0985\u0993\u09b8\u09ce").href;
+        expect(linkText(url)).toBe("bn.wiktionary.org/wiki/\u0985\u0993\u09b8\u09ce");
+        expect(linkText("http://example.org/")).toBe("example.org");
+        expect(linkText("https://example.org/a/?q=1#b")).toBe("example.org/a/?q=1#b");
+    });
+
+    test("keeps spaces, separators, invisible characters and broken codes encoded", () => {
+        for (const path of ["a%20b", "a%2Fb", "a%E2%80%AEb", "a%FFb", "100%"]) {
+            expect(linkText(`https://example.org/${path}`)).toBe(`example.org/${path}`);
+        }
+        expect(linkText("https://example.org/%E0%A6%95%20%E0%A6%96")).toBe(
+            "example.org/\u0995%20\u0996",
+        );
     });
 });
 

@@ -58,7 +58,7 @@ const word =
             <>
                 {user === null && (
                     <p class="report-note">
-                        {t("reports.visitorNote")}{" "}
+                        {t("reports.anonymousNote")}{" "}
                         <a href={`/login/?next=${encodeURIComponent(Astro.url.pathname + Astro.url.search)}`}>{t("nav.signIn")}</a>
                     </p>
                 )}

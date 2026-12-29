@@ -197,7 +197,8 @@ checked), `/account/contributions/`, and the contributions list on `/u/<username
 - **Privacy:** no IP address or email is stored, and reports are not in the public download. The
   pages are marked `noindex`, so posting links for search engines gains nothing. Text is shown as
   written. The optional URL field accepts HTTP(S) links without credentials. The server never
-  fetches them, and the page marks them as user-generated links with no referrer.
+  fetches them, and the page marks them as user-generated links with no referrer. `linkText` shows
+  their letters readable and leaves everything that could disguise an address encoded.
 
 `getReport` and `listReports` take the person looking and leave out what they may not see, so pages
 need no checks of their own. A word page lists its five newest open reports.

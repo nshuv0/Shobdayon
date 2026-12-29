@@ -3095,15 +3095,13 @@ a.pg:hover {
 
 .report-note,
 .report-meta,
-.report-byline,
-.report-count {
+.report-byline {
     color: var(--muted);
     font-size: 0.9rem;
     font-weight: 400;
 }
 
 .report-meta,
-.report-byline,
 .report-row {
     display: flex;
     flex-wrap: wrap;
@@ -3120,64 +3118,18 @@ a.pg:hover {
     margin-inline-start: auto;
 }
 
-.report-post .report-meta {
-    padding-bottom: 0.65rem;
-    border-bottom: 1px solid var(--rule);
-    margin-bottom: 0.6rem;
-}
-
-.report-meta .status-chip:not([data-status="closed"]) {
-    background: var(--accent-wash);
-    border-color: var(--accent);
-    color: var(--accent);
-}
-
-.report-byline > span {
-    color: var(--ink);
-    font-size: 0.95rem;
-    font-weight: 600;
-}
-
-.report-body {
-    margin: 1.1rem 0 0.8rem;
-    white-space: pre-wrap;
-    line-height: 1.75;
-}
-
-.report-link {
-    margin: 0;
-    font-size: 0.9rem;
-}
-
-.report-replies {
-    margin: 1.6rem 0 0.75rem;
-    font-size: 1rem;
-    font-weight: 600;
-}
-
-.report-list,
-.report-comments {
+.report-list {
     margin: 0;
     padding: 0;
     list-style: none;
 }
 
-.report-list li,
-.report-comments li {
+.report-list li {
     padding-block: 1rem;
     border-top: 1px solid var(--rule);
 }
 
-.report-comments li:first-child {
-    border-color: var(--rule-strong);
-}
-
-.report-comments .comment-body {
-    margin-top: 0.6rem;
-}
-
-.report-row,
-.report-page div.report-actions {
+.report-row {
     justify-content: space-between;
 }
 
@@ -3215,16 +3167,10 @@ a.pg:hover {
     flex-grow: 2;
 }
 
-.report-entry,
-.report-tools {
+.report-entry {
     margin-top: 1.25rem;
     border-top: 1px solid var(--rule);
     padding-top: 1rem;
-}
-
-.report-tools > summary {
-    font-weight: 500;
-    cursor: pointer;
 }
 
 .report-types {
@@ -3274,15 +3220,6 @@ a.pg:hover {
     gap: 0.5rem 0.8rem;
 }
 
-.report-actions > p {
-    margin: 0;
-}
-
-.report-actions > .select {
-    max-width: 100%;
-    width: auto;
-}
-
 .link-button {
     padding: 0;
     font: inherit;
@@ -3292,6 +3229,178 @@ a.pg:hover {
     background: none;
     border: 0;
     cursor: pointer;
+}
+
+/* One report: message and replies, with its facts and the maintainers' tools beside them. */
+.report-heading {
+    min-width: 0;
+    overflow-wrap: anywhere;
+}
+
+.report-view {
+    display: grid;
+    grid-template-columns: minmax(0, 1fr) 14.5rem;
+    grid-template-rows: auto 1fr;
+    column-gap: 2.5rem;
+    overflow-wrap: anywhere;
+}
+
+.report-main {
+    grid-area: 1 / 1 / span 2;
+    min-width: 0;
+}
+
+.report-facts,
+.report-manage {
+    grid-column: 2;
+}
+
+.report-facts {
+    margin: 0;
+    font-size: 0.93rem;
+}
+
+.report-facts dt {
+    color: var(--muted);
+    font-size: 0.85rem;
+}
+
+.report-facts dd {
+    margin: 0 0 0.7rem;
+}
+
+.report-body {
+    max-width: var(--measure);
+    margin: 0 0 1.2rem;
+    white-space: pre-wrap;
+}
+
+.report-byline > span:first-child {
+    margin-inline-end: auto;
+}
+
+/* What a maintainer does most is a button; hiding is a small link below it. */
+.report-manage > * {
+    max-width: 22rem;
+}
+
+.report-manage > .pos-heading {
+    max-width: none;
+    margin-bottom: 0.8rem;
+}
+
+.report-buttons {
+    display: grid;
+    gap: 0.9rem;
+    margin-top: 0.9rem;
+}
+
+.report-buttons > .btn {
+    width: 100%;
+}
+
+.report-buttons > .link-button {
+    justify-self: start;
+    text-align: start;
+}
+
+/* The reasons open under the button they belong to. */
+.report-close {
+    position: relative;
+}
+
+.report-close > summary {
+    width: 100%;
+    justify-content: space-between;
+    list-style: none;
+    background: var(--paper) var(--chevron) no-repeat right 0.8rem center / 0.7rem;
+}
+
+.report-close > summary::-webkit-details-marker {
+    display: none;
+}
+
+.report-close > form {
+    position: absolute;
+    inset-inline: 0;
+    z-index: 30;
+    margin-top: 0.3rem;
+    padding: 0.4rem;
+    background: var(--surface);
+    border: 1px solid var(--rule);
+    border-radius: var(--radius-lg);
+    box-shadow: var(--menu-shadow);
+}
+
+.report-close p {
+    margin: 0.1rem 0.75rem 0.25rem;
+    color: var(--muted);
+    font-size: 0.85rem;
+}
+
+.report-close form > button {
+    display: block;
+    width: 100%;
+    padding: 0.35rem 0.75rem;
+    font: inherit;
+    font-size: 0.95rem;
+    text-align: start;
+    color: var(--ink);
+    background: none;
+    border: none;
+    border-radius: var(--radius);
+    cursor: pointer;
+}
+
+.report-close form > button:hover {
+    background: var(--sunken);
+    color: var(--accent);
+}
+
+/* A short question before something happens. */
+.confirm {
+    width: min(26rem, calc(100% - 1.5rem));
+    padding: 1.2rem 1.3rem;
+}
+
+.confirm h2 {
+    margin: 0 0 0.4rem;
+    font-size: 1.1rem;
+    font-weight: 600;
+}
+
+.confirm p {
+    margin: 0 0 1.2rem;
+    color: var(--muted);
+    font-size: 0.95rem;
+}
+
+.confirm-buttons {
+    display: flex;
+    flex-wrap: wrap;
+    justify-content: flex-end;
+    gap: 0.6rem;
+}
+
+/* On a phone the facts become short rows above the message, and the tools follow the replies. */
+@media (max-width: 46rem) {
+    .report-view {
+        display: block;
+    }
+
+    .report-facts {
+        display: grid;
+        grid-template-columns: auto minmax(0, 1fr);
+        gap: 0.15rem 1rem;
+        align-items: baseline;
+        margin-bottom: 1rem;
+        padding-bottom: 0.9rem;
+        border-bottom: 1px solid var(--rule);
+    }
+
+    .report-facts dd {
+        margin: 0;
+    }
 }
 
 /* A field only programs fill in. */

@@ -6,6 +6,7 @@ import {
     closingReasons,
     editReport,
     getReport,
+    linkText,
     listReplies,
     managesReports,
     REPORT_BODY_MAX,
@@ -84,93 +85,131 @@ const status =
         : `reports.views.${report.state}`;
 ---
 <Base title={`${report.title}: ${t("reports.title")}: ${t("site.name")}`} noindex>
-    <div class="report-page">
-        <a class="report-back" href="/reports/"><span aria-hidden="true">←</span> {t("reports.seeAll")}</a>
-        <article class="report-post">
-            <p class="report-meta">
-                <span class="status-chip" data-status={report.state}>{t(status)}</span>
+    <div class="page-head">
+        <h1 class="title report-heading">{report.title}</h1>
+        <p class="page-actions"><a href="/reports/">{t("reports.seeAll")}</a></p>
+    </div>
+    {notice !== null && <p class="notice" role="alert">{t(notice)}</p>}
+    <div class="report-view">
+        <dl class="report-facts">
+            <dt>{t("reports.facts.status")}</dt>
+            <dd class="report-actions">
+                <span class="status-chip" data-status={report.state === "waiting" ? "pending" : undefined}>{t(status)}</span>
                 {report.hidden && <span class="badge-draft">{t("reports.views.hidden")}</span>}
-                <span>{t(`reports.types.${report.type}`)}</span>
-                {report.entryId !== null && <a href={`/word/${slugOf(report.entryId)}/`} lang="bn">{lemma ?? report.entryId}</a>}
-                <span class="report-number">#{num(report.id)}</span>
-            </p>
-            <h1 class="title">{report.title}</h1>
-            <p class="report-byline">
-                <span>{report.visitor ? t("reports.visitor") : report.authorName === null ? t("history.deletedUser") : <a href={`/u/${encodeURIComponent(report.authorName)}/`}>{report.authorName}</a>}</span>
-                <Time iso={report.createdAt} />
-            </p>
-            {notice !== null && <p class="notice" role="alert">{t(notice)}</p>}
-            <p class="report-body">{report.body}</p>
-            {report.url && <p class="report-link"><a href={report.url} rel="ugc nofollow noreferrer"><span aria-hidden="true">↗ </span>{report.url}</a></p>}
+            </dd>
             {report.closedAt !== null && (
-                <p class="report-note">{t("reports.closedBy")}: {report.closedByName ?? t("history.deletedUser")}, <Time iso={report.closedAt} /></p>
+                <>
+                    <dt>{t("reports.facts.closed")}</dt>
+                    <dd>{report.closedByName ?? t("history.deletedUser")}, <Time iso={report.closedAt} /></dd>
+                </>
             )}
-        </article>
-        {own && report.state === "open" && (
-            <details class="report-tools" open={problems.length > 0}>
-                <summary>{t("reports.edit")}</summary>
+            <dt>{t("reports.facts.number")}</dt>
+            <dd>#{num(report.id)}</dd>
+            <dt>{t("reports.facts.type")}</dt>
+            <dd>{t(`reports.types.${report.type}`)}</dd>
+            {report.entryId !== null && (
+                <>
+                    <dt>{t("reports.facts.word")}</dt>
+                    <dd><a href={`/word/${slugOf(report.entryId)}/`} lang="bn">{lemma ?? report.entryId}</a></dd>
+                </>
+            )}
+            <dt>{t("reports.facts.from")}</dt>
+            <dd>{report.visitor ? t("reports.anonymous") : report.authorName === null ? t("history.deletedUser") : <a href={`/u/${encodeURIComponent(report.authorName)}/`}>{report.authorName}</a>}, <Time iso={report.createdAt} /></dd>
+            {report.url && (
+                <>
+                    <dt>{t("reports.facts.link")}</dt>
+                    <dd><a href={report.url} rel="ugc nofollow noreferrer">{linkText(report.url)}</a></dd>
+                </>
+            )}
+        </dl>
+
+        <div class="report-main">
+            <p class="report-body">{report.body}</p>
+            {own && report.state === "open" && (
+                <details class="action-card" open={problems.length > 0}>
+                    <summary>{t("reports.edit")}</summary>
+                    <form class="form" method="post">
+                        <input type="hidden" name="action" value="edit" />
+                        <ReportFields input={edit} problems={problems} />
+                        <div><button class="btn" type="submit">{t("reports.save")}</button></div>
+                    </form>
+                    <form method="post">
+                        <input type="hidden" name="reason" value="withdrawn" />
+                        <button class="btn btn-quiet" type="submit" name="action" value="close">{t("reports.withdraw")}</button>
+                    </form>
+                </details>
+            )}
+
+            <h2 class="pos-heading">{t("reports.replies")}</h2>
+            {replies.length === 0 && <p class="report-note">{t("reports.noReplies")}</p>}
+            <ul class="comments">
+                {replies.map((r) => (
+                    <li>
+                        <div class="report-actions report-byline">
+                            <span>{r.authorName ?? t("history.deletedUser")}, <Time iso={r.at} /></span>
+                            {r.hidden && <span class="badge-draft">{t("reports.views.hidden")}</span>}
+                            {manager && (
+                                <form method="post">
+                                    <input type="hidden" name="reply" value={r.id} />
+                                    <button class="link-button" type="submit" name="action" value={r.hidden ? "show" : "hide"}>{t(r.hidden ? "reports.show" : "reports.hide")}</button>
+                                </form>
+                            )}
+                        </div>
+                        <p class="comment-body">{r.body}</p>
+                    </li>
+                ))}
+            </ul>
+            {user === null ? (
+                <p><a href={`/login/?next=${encodeURIComponent(`/reports/${id}/`)}`}>{t("reports.signInToReply")}</a></p>
+            ) : (
                 <form class="form" method="post">
-                    <input type="hidden" name="action" value="edit" />
-                    <ReportFields input={edit} problems={problems} />
-                    <div><button class="btn" type="submit">{t("reports.save")}</button></div>
+                    <input type="hidden" name="action" value="reply" />
+                    <label class="field"><span class="label">{t("reports.addReply")}</span><textarea class="textarea" name="body" rows="3" required maxlength={REPORT_BODY_MAX}>{reply}</textarea><span class="hint">{t("reports.publicHint")}</span></label>
+                    <div><button class="btn" type="submit">{t("reports.sendReply")}</button></div>
                 </form>
-                <form method="post">
-                    <input type="hidden" name="reason" value="withdrawn" />
-                    <button class="btn btn-quiet" type="submit" name="action" value="close">{t("reports.withdraw")}</button>
-                </form>
-            </details>
-        )}
+            )}
+        </div>
 
         {manager && (
-            <section class="report-tools" aria-label={t("reports.manage")}>
-                {report.state === "waiting" && <p class="report-note">{t("reports.waitingNote")}</p>}
+            <section class="report-manage">
+                <h2 class="pos-heading">{t("reports.manage")}</h2>
+                {report.state === "waiting" && <p class="report-note">{t("reports.approvalNote")}</p>}
                 {report.hidden && <p class="report-note">{t("reports.hiddenNote")}</p>}
-                <div class="report-actions">
-                    {report.state === "open" && (
-                        <form class="report-actions" method="post">
-                            <select class="select" name="reason" required aria-label={t("reports.reason")}>
-                                <option value="">{t("reports.reason")}</option>
-                                {closingReasons(report.type).map((r) => <option value={r}>{t(`reports.reasons.${r}`)}</option>)}
-                            </select>
-                            <button class="btn" type="submit" name="action" value="close">{t("reports.close")}</button>
+                {report.state === "open" && (
+                    <details class="report-close">
+                        <summary class="btn btn-quiet">{t("reports.closeReport")}</summary>
+                        <form method="post">
+                            <p>{t("reports.closeAs")}</p>
+                            <input type="hidden" name="action" value="close" />
+                            {closingReasons(report.type).map((r) => (
+                                <button type="submit" name="reason" value={r} data-question={t("reports.closeQuestion", { reason: t(`reports.reasons.${r}`) })}>{t(`reports.reasons.${r}`)}</button>
+                            ))}
                         </form>
-                    )}
-                    <form class="report-actions" method="post">
-                        {report.state === "waiting" && !report.hidden && <button class="btn" type="submit" name="action" value="approve">{t("reports.approve")}</button>}
-                        {report.state === "closed" && <button class="btn btn-quiet" type="submit" name="action" value="reopen">{t("reports.reopen")}</button>}
-                        <button class="btn btn-quiet" type="submit" name="action" value={report.hidden ? "show" : "hide"}>{t(report.hidden ? "reports.show" : "reports.hide")}</button>
-                    </form>
-                </div>
+                    </details>
+                )}
+                <form class="report-buttons" method="post">
+                    {report.state === "waiting" && !report.hidden && <button class="btn" type="submit" name="action" value="approve">{t("reports.approve")}</button>}
+                    {report.state === "closed" && <button class="btn btn-quiet" type="submit" name="action" value="reopen">{t("reports.reopen")}</button>}
+                    <button class="link-button" type="submit" name="action" value={report.hidden ? "show" : "hide"}>{t(report.hidden ? "reports.showPublic" : "reports.hidePublic")}</button>
+                </form>
             </section>
         )}
-
-        <h2 class="report-replies">{t("reports.replies")} <span class="report-count">{num(replies.length)}</span></h2>
-        {replies.length === 0 && <p class="report-note">{t("reports.noReplies")}</p>}
-        <ul class="report-comments">
-            {replies.map((r) => (
-                <li>
-                    <div class="report-actions">
-                        <p class="report-byline"><span>{r.authorName ?? t("history.deletedUser")}</span><Time iso={r.at} /></p>
-                        {r.hidden && <span class="badge-draft">{t("reports.views.hidden")}</span>}
-                        {manager && (
-                            <form method="post">
-                                <input type="hidden" name="reply" value={r.id} />
-                                <button class="link-button" type="submit" name="action" value={r.hidden ? "show" : "hide"}>{t(r.hidden ? "reports.show" : "reports.hide")}</button>
-                            </form>
-                        )}
-                    </div>
-                    <p class="comment-body">{r.body}</p>
-                </li>
-            ))}
-        </ul>
-        {user === null ? (
-            <p><a href={`/login/?next=${encodeURIComponent(`/reports/${id}/`)}`}>{t("reports.signInToReply")}</a></p>
-        ) : (
-            <form class="form" method="post">
-                <input type="hidden" name="action" value="reply" />
-                <label class="field"><span class="label">{t("reports.addReply")}</span><textarea class="textarea" name="body" rows="3" required maxlength={REPORT_BODY_MAX}>{reply}</textarea><span class="hint">{t("reports.publicHint")}</span></label>
-                <div><button class="btn btn-quiet" type="submit">{t("reports.sendReply")}</button></div>
-            </form>
-        )}
     </div>
+    {manager && report.state === "open" && (
+        <dialog class="dialog confirm" id="close-dialog" aria-labelledby="close-dialog-title" aria-describedby="close-dialog-text">
+            <h2 id="close-dialog-title"></h2>
+            <p id="close-dialog-text">{t("reports.closeNote")}</p>
+            <div class="confirm-buttons">
+                <form method="dialog"><button class="btn btn-quiet" type="submit" autofocus>{t("reports.cancel")}</button></form>
+                <form method="post">
+                    <input type="hidden" name="action" value="close" />
+                    <input type="hidden" name="reason" />
+                    <button class="btn" type="submit">{t("reports.closeReport")}</button>
+                </form>
+            </div>
+        </dialog>
+    )}
 </Base>
+<script>
+    import "../../scripts/close-report";
+</script>

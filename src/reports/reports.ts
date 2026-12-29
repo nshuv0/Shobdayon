@@ -57,22 +57,15 @@ export type Reply = {
 type ReportRow = NonNullable<ReturnType<ReturnType<typeof reportRows>["get"]>>;
 
 export const REPORT_TYPES = ["word", "site", "missing", "idea"] as const;
-/** Why a maintainer closes a report. An author's own closing is `withdrawn`. */
-const commonReasons = ["not_needed", "duplicate"] as const;
+const COMMON_REASONS = ["not_needed", "duplicate"] as const;
+/** Why a report was closed. An author's own closing is `withdrawn`. */
 export const CLOSE_REASONS = [
     "fixed",
     "implemented",
     "unconfirmed",
-    ...commonReasons,
+    ...COMMON_REASONS,
     "withdrawn",
 ] as const;
-
-export function closingReasons(type: ReportType): readonly CloseReason[] {
-    return type === "idea" || type === "missing"
-        ? ["implemented", ...commonReasons]
-        : ["fixed", "unconfirmed", ...commonReasons];
-}
-
 /** The lists of reports; `waiting` and `hidden` are for maintainers. */
 export const REPORT_VIEWS = ["open", "closed", "waiting", "hidden"] as const;
 export const REPORT_PROBLEMS = [
@@ -169,6 +162,13 @@ export function editReport(
 export function approveReport(db: Db, user: User, id: number, now = new Date()): boolean {
     if (!managesReports(user)) return false;
     return change(db, id, eq(reports.state, "waiting"), now, { state: "open" });
+}
+
+/** The reasons a maintainer may give for closing a report of this type. */
+export function closingReasons(type: ReportType): readonly CloseReason[] {
+    return type === "idea" || type === "missing"
+        ? ["implemented", ...COMMON_REASONS]
+        : ["fixed", "unconfirmed", ...COMMON_REASONS];
 }
 
 /** Maintainers close with one of their reasons; an author may only withdraw their own report. */
@@ -336,6 +336,25 @@ export function openReportsFor(db: Db, entryId: string): { id: number; title: st
         .orderBy(desc(reports.id))
         .limit(5)
         .all();
+}
+
+/**
+ * A report's link as shown: without the scheme, and with letters and digits readable, so a Bangla
+ * address is not a row of codes. Everything else stays encoded, because it could disguise the link.
+ */
+export function linkText(url: string): string {
+    return url
+        .replace(/^https?:\/\//iu, "")
+        .replace(/^([^/]+)\/$/u, "$1")
+        .replace(/(?:%[\da-f]{2})+/giu, (codes) => {
+            try {
+                return Array.from(decodeURIComponent(codes), (c) =>
+                    /[\p{L}\p{M}\p{N}\u200c\u200d]/u.test(c) ? c : encodeURIComponent(c),
+                ).join("");
+            } catch {
+                return codes;
+            }
+        });
 }
 
 export function reportCounts(db: Db): Record<ReportState, number> {

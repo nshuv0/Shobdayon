@@ -74,7 +74,7 @@ const lemmas = lemmasOf(reports.flatMap((r) => (r.entryId === null ? [] : [r.ent
                     <p class="report-meta">
                         <span>{t(`reports.types.${r.type}`)}</span>
                         {r.entryId !== null && lemmas.has(r.entryId) && <span><a href={`/word/${slugOf(r.entryId)}/`} lang="bn">{lemmas.get(r.entryId)}</a></span>}
-                        <span>{r.visitor ? t("reports.visitor") : (r.authorName ?? t("history.deletedUser"))}</span>
+                        <span>{r.visitor ? t("reports.anonymous") : (r.authorName ?? t("history.deletedUser"))}</span>
                         <Time iso={r.createdAt} />
                         {r.replies > 0 && <span>{t("reports.replyCount", { count: num(r.replies) })}</span>}
                         <span class="report-number">#{num(r.id)}</span>
