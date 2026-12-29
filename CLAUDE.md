@@ -31,6 +31,7 @@ bun run shobdayon fetch <source>  # download + filter one source into sources/ (
 bun run shobdayon import <source> [--dry-run]  # sources: wiktionary-en, wikidata-lexemes, wiktionary-bn
 bun run shobdayon export          # public download (JSONL + sources.json) into data/exports/
 bun run shobdayon load <file.jsonl>  # fill an empty database from a download
+bun run shobdayon backup [--output <dir>]   # checked, compressed database copy + new uploads (default data/backups/; daily in Docker)
 bun run shobdayon media prune [--days 7] [--dry-run]   # delete old uploads nothing uses
 bun run shobdayon text import|export <dir>   # interface text <-> <dir>/bn.json, en.json (import: the files win)
 bun run shobdayon user create <username> <email> [--role superadmin]  # password from $SHOBDAYON_PASSWORD or a prompt
@@ -56,6 +57,7 @@ Exit codes: 0 ok, 1 findings / refused load / out-of-date schema, 2 usage or IO 
 - `drizzle/`: generated migrations and snapshots (`0000_baseline.sql` is the pre-Drizzle schema). In git, never edit by hand, like `schema/`. The Dockerfile copies it.
 - `src/search/`: `sound.ts`, how a Bangla word or Latin typing sounds and how far apart two sounds are. Used by the index (`src/db/search-index.ts`; raise its `VERSION` when sounds change) and the website's ranking (`web/src/lib/search.ts`).
 - `src/media/`: uploads (pictures and recordings in the word editor). `image.ts` and `audio.ts` decide what a file is from its bytes and strip metadata, `store.ts` writes `data/images|audio/<ab>/<hash>.<ext>` and the `media_files` ledger, `uploads.ts` turns the form's file inputs into rows and rejects files the person did not upload, `access.ts` says who may fetch a file, `prune.ts` removes unused ones. Every upload is CC BY-SA 4.0, credited to the uploader; `items.ts` builds those items, the form never carries licence or author.
+- `src/backup/`: `backup.ts` copies the database (read-only, `VACUUM INTO`, integrity check, gzip) and new uploads, and says which old copies to delete. Restoring is in the README.
 - `src/edit/`: versions, proposals, word actions, comparison, editor form (`form.ts`), and `attribution.ts` (the simple editor layout cites new and changed items to the contributor or the source they name; origins are never credited to Shobdayon).
 - `src/lists/`: what maintainers manage in the portal. `sources.ts` (sources added there; the ones in `data/sources/sources.json` are read-only), `terms.ts` (usage labels and regions, table `list_terms`). The website names them through `web/src/lib/names.ts`.
 - `src/content/`: editable site pages (the Bangla language page): `doc.ts` (safe rich-text JSON to HTML, never stored HTML), `pages.ts` (versions, proposals, review).

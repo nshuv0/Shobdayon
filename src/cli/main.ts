@@ -4,6 +4,7 @@ import { dbPathOf, settings } from "../config/settings";
 import { defaultDbPath } from "../db/open";
 import { runFetch } from "../import/fetch";
 import { SOURCE_IDS, type SourceId } from "../import/types";
+import { runBackup } from "./commands/backup";
 import { runExport } from "./commands/export";
 import { type ImportOptions, runImport } from "./commands/import";
 import { runLoad } from "./commands/load";
@@ -28,6 +29,8 @@ Commands:
   import <source> [--input <file>] [--dry-run]
   export [--output <dir>]   Write the public download (default data/exports/)
   load <file.jsonl>         Fill an empty database from a download
+  backup [--output <dir>]   Save a compressed copy of the database, and new uploads (default
+                            <data>/backups/); keeps 7 daily and 4 weekly copies
   media prune [--days <n>] [--dry-run]   Delete uploads (older than n days, default 7) that no
                             word, version or proposal uses
   text import <dir>         Make interface text match <dir>/bn.json and en.json
@@ -68,6 +71,8 @@ export async function main(argv: string[]): Promise<number> {
                 return await exportCommand(rest);
             case "load":
                 return await loadCommand(rest);
+            case "backup":
+                return await backupCommand(rest);
             case "media":
                 return mediaCommand(rest);
             case "text":
@@ -206,6 +211,25 @@ async function loadCommand(args: string[]): Promise<number> {
     const [file, ...extra] = positionals;
     if (file === undefined || extra.length > 0) return usageError("Expected: load <file.jsonl>.");
     return runLoad(file, dataPaths(values));
+}
+
+async function backupCommand(args: string[]): Promise<number> {
+    const { values } = parseArgs({
+        args,
+        strict: true,
+        allowPositionals: false,
+        options: {
+            output: { type: "string" },
+            ...DATA_OPTIONS,
+            help: { type: "boolean", short: "h" },
+        },
+    });
+    if (values.help) {
+        out(USAGE);
+        return 0;
+    }
+    const paths = dataPaths(values);
+    return runBackup({ ...paths, out: values.output ?? join(paths.data, "backups") });
 }
 
 function mediaCommand(args: string[]): number {

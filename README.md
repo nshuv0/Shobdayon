@@ -192,7 +192,7 @@ certificates automatically. On a server with Docker, point your domain's DNS at 
 
 ```sh
 git clone <repository> shobdayon && cd shobdayon
-mkdir -p sources && sudo chown -R 1000:1000 data sources   # the container runs as uid 1000
+mkdir -p sources backups && sudo chown -R 1000:1000 data sources backups   # the container runs as uid 1000
 # Settings, kept out of git: the domain and email
 cp config/settings.example.json config/settings.Production.json   # then edit site.domain and mail
 docker compose build
@@ -213,6 +213,51 @@ same way, for example `docker compose run --rm web bun run shobdayon validate`. 
 run `export` again to refresh the downloads. To update the code: `git pull`, then
 `docker compose up -d --build`.
 
+## Backups
+
+`shobdayon backup` saves a checked, compressed copy of the database as
+`shobdayon-<UTC time>.db.gz`, and copies uploaded pictures and recordings that are not in the backup
+folder yet. The site can keep running. The command keeps every copy from the last 24 hours, one a day
+for 7 days and one a week for 4 weeks. Uploads stay in the backup folder even after they are deleted
+from the site.
+
+With Docker, the `backup` service does this once a day. Run it by hand before a risky change:
+
+```sh
+docker compose run --rm backup bun run shobdayon backup --output backups
+docker compose ps backup       # "unhealthy": no new copy for 26 hours
+docker compose logs backup     # why
+```
+
+If the server existed before this service, create its folder first:
+`mkdir -p backups && sudo chown 1000:1000 backups`.
+
+**Keep a second copy somewhere else.** A backup on the server's own disk is lost with it. Either set
+`SHOBDAYON_BACKUP_DIR` in `.env` to a folder on another disk (writable by uid 1000), or copy the
+folder from another computer every day, for example with cron (`you` must be able to read the folder,
+which belongs to uid 1000):
+
+```sh
+rsync -a you@server:shobdayon/backups/ shobdayon-backups/
+```
+
+A backup does not hold `.env` or `config/`. Keep those separately, above all the
+[encryption key](#encryption-keys): without it nobody can sign in to a restored site.
+
+To restore, run these in the project folder as root (`sudo -s`):
+
+```sh
+docker compose stop web backup
+mkdir data/replaced && mv data/shobdayon.db* data/replaced/   # all of them, also -wal and -shm
+gunzip -c backups/shobdayon-<time>.db.gz > data/shobdayon.db
+cp -Rn backups/images backups/audio data/                     # skip if there are no uploads
+chown -R 1000:1000 data
+docker compose up -d
+```
+
+Delete `data/replaced` once the site works. Outside Docker, the default folder is `data/backups/`,
+and nothing runs the command for you.
+
 ## Quick start
 
 Install [Bun](https://bun.sh) 1.3 or newer, then:
@@ -230,6 +275,7 @@ Useful commands:
 bun run shobdayon validate [--strict] [--format text|json]
 bun run shobdayon load <file.jsonl>
 bun run shobdayon export [--output <dir>]
+bun run shobdayon backup [--output <dir>]
 bun run shobdayon media prune [--days <n>] [--dry-run]
 bun run shobdayon schema build
 bun run shobdayon schema check
@@ -249,7 +295,7 @@ or out-of-date schema files (`schema check`). 2 means a usage or IO failure, or 
 | `data/shobdayon.db` | The word database (gitignored; the master copy lives on the server) |
 | `data/exports/` | The generated download files (gitignored) |
 | `data/sources/sources.json` | The source registry |
-| `data/audio/`, `data/images/` | Uploaded and imported media referenced by entries (not in the database or its backups: copy them with `rsync`) |
+| `data/audio/`, `data/images/` | Uploaded and imported media referenced by entries (not in the database; `backup` copies them too) |
 | `schema/` | Generated JSON Schema files; do not edit by hand |
 | `sources/` | Raw third-party downloads; gitignored |
 | `src/` | The TypeScript code: `schema`, `text`, `db`, `store`, `validation`, `import`, `auth`, `edit`, `cli` |

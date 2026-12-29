@@ -242,6 +242,7 @@ chosen, because it is a public contract that is costly to change after publicati
 | `src/store/` | JSON decoding, canonical serialisation, export file names |
 | `src/validation/` | Schema validator, entry and dataset rules, report |
 | `src/import/` | Fetching sources, adapters, applying contributions |
+| `src/backup/` | Copies of the database and uploads, and which old copies to delete |
 | `src/cli/` | Argument parsing and commands |
 | `web/` | The website |
 
@@ -293,8 +294,20 @@ files in the same form as the text, so they are part of the same save and the sa
 - **Limits.** 30 uploads per person per 24 hours, 10 files per save, 12 MB per request (Caddy).
 - **Cleanup.** `shobdayon media prune` deletes ledger files older than seven days (default) that
   no live word, saved version or proposal names. Files not in the ledger are never touched.
-- **Backups.** Media is not in the database, and the files never change once written: copy
-  `data/images` and `data/audio` with `rsync`.
+- **Backups.** Media is not in the database, and the files never change once written, so
+  `shobdayon backup` copies each one once.
+
+## Backups
+
+`src/backup/backup.ts`, run by `shobdayon backup` and once a day by the `backup` service in
+`compose.yaml`. Restoring is described in the README.
+
+- The database is opened read-only and copied with `VACUUM INTO`, so the site can keep writing and a
+  backup never migrates or changes it. The copy goes through SQLite's integrity check, is compressed,
+  and gets its final name only when complete.
+- Uploads are copied after the database, so every file the copy names is there.
+- Old copies are deleted only after a new one succeeded. Periods are counted by the copies that
+  exist, not by the calendar, so nothing expires while backups are failing.
 
 ## Sources and word lists
 
@@ -313,7 +326,7 @@ Maintainers manage two things in the admin portal (`src/lists/`).
 ## Planned, not built
 
 - Design settings in the admin portal.
-- A public API, and backups of the database.
+- A public API.
 
 ## Settings
 

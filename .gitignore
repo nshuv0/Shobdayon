@@ -12,6 +12,8 @@ data/shobdayon.db-*
 data/shobdayon.db.backup-*
 data/logs/
 data/exports/
+data/backups/
+/backups/
 # Uploaded pictures and recordings (kept on the server like the database; the folders stay)
 data/images/*
 data/audio/*
