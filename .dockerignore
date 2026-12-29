@@ -9,6 +9,8 @@ web/.astro
 data/shobdayon.db*
 data/logs/
 data/exports
+data/backups
+backups
 data/audio
 data/images
 sources

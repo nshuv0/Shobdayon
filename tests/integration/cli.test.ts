@@ -1,6 +1,16 @@
 import { afterEach, describe, expect, test } from "bun:test";
 import { randomBytes } from "node:crypto";
-import { chmod, cp, mkdir, mkdtemp, readFile, rm, symlink, writeFile } from "node:fs/promises";
+import {
+    chmod,
+    cp,
+    mkdir,
+    mkdtemp,
+    readdir,
+    readFile,
+    rm,
+    symlink,
+    writeFile,
+} from "node:fs/promises";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { count, sql } from "drizzle-orm";
@@ -344,6 +354,33 @@ describe("export and load", () => {
         expect((await run(["export", "--data", dir])).code).toBe(2);
         expect((await run(["load", "--data", dir])).code).toBe(2);
         expect((await run(["load", join(dir, "none.jsonl"), "--data", dir])).code).toBe(2);
+    });
+});
+
+describe("backup", () => {
+    test("writes beside the data by default, or to --output, and rejects bad arguments", async () => {
+        const dir = await validDataset();
+        const made = await run(["backup", "--data", dir]);
+        expect(made.err).toBe("");
+        expect(made.code).toBe(0);
+        expect(made.out).toContain("2 new upload(s)");
+        const files = await readdir(join(dir, "backups"));
+        expect(files.filter((f) => f.endsWith(".db.gz"))).toHaveLength(1);
+
+        const other = join(dir, "elsewhere");
+        expect((await run(["backup", "--data", dir, "--output", other])).code).toBe(0);
+        expect((await readdir(other)).sort().slice(0, 2)).toEqual(["audio", "images"]);
+        expect((await run(["backup", "now", "--data", dir])).code).toBe(2);
+    });
+
+    test("a missing database exits 2 and creates nothing", async () => {
+        const dir = await makeDataset();
+        await rm(dbPath(dir));
+        const failed = await run(["backup", "--data", dir]);
+        expect(failed.code).toBe(2);
+        expect(failed.err).toContain("Database not found");
+        expect(await readdir(dir)).not.toContain("backups");
+        expect(await readdir(dir)).not.toContain("shobdayon.db");
     });
 });
 
