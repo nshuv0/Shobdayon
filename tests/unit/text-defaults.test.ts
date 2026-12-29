@@ -1,0 +1,44 @@
+import { expect, test } from "bun:test";
+import { eq } from "drizzle-orm";
+import en from "../../locales/en.json";
+import { openDatabase } from "../../src/db/open";
+import { localizations } from "../../src/db/schema";
+import { loadSiteText } from "../../web/src/lib/text-defaults";
+
+test("a database from before reports gets every text they use, in both languages", () => {
+    const db = openDatabase(":memory:");
+    const store = loadSiteText(db);
+    for (const lang of ["bn", "en"] as const) {
+        for (const key of [
+            "reports.title",
+            "reports.facts.status",
+            "reports.types.missing",
+            "reports.hints.idea",
+            "reports.reasons.not_needed",
+            "reports.problem.url",
+            "admin.nav.reports",
+            "admin.dashboard.reportsOpen",
+            "admin.dashboard.reportsWaiting",
+            "admin.text.areas.reports",
+            "footer.reports",
+            "nav.reportsWaiting",
+            "word.report",
+            "word.openReports",
+        ]) {
+            expect(store.has(lang, key) ? "" : `${lang} ${key}`).toBe("");
+        }
+    }
+    expect(store.get("en", "reports.title")).toBe(en.reports.title);
+    db.$client.close();
+});
+
+test("texts a maintainer edited stay", () => {
+    const db = openDatabase(":memory:");
+    loadSiteText(db);
+    db.update(localizations)
+        .set({ text: "Issues" })
+        .where(eq(localizations.key, "reports.title"))
+        .run();
+    expect(loadSiteText(db).get("en", "reports.title")).toBe("Issues");
+    db.$client.close();
+});

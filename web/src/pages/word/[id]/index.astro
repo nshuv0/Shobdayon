@@ -1,5 +1,6 @@
 ---
 import { isRemoved } from "../../../../../src/edit/words";
+import { openReportsFor } from "../../../../../src/reports/reports";
 import WordView from "../../../components/WordView.astro";
 import Base from "../../../layouts/Base.astro";
 import { idOfSlug, slugOf } from "../../../lib/data";
@@ -13,7 +14,14 @@ if (found === null) {
     return Astro.rewrite("/404/");
 }
 const entry = found;
+const reports = openReportsFor(db(), entry.id);
 ---
 <Base title={`${entry.lemma}: ${t("site.name")}`} description={t("word.description", { lemma: entry.lemma })}>
     <WordView entry={entry} />
+    {reports.length > 0 && (
+        <section class="word-reports">
+            <h2 class="pos-heading">{t("word.openReports")}</h2>
+            <ul class="word-rows">{reports.map((r) => <li><a href={`/reports/${r.id}/`}>{r.title}</a></li>)}</ul>
+        </section>
+    )}
 </Base>

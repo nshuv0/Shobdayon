@@ -9,6 +9,12 @@ import { LICENCES } from "../../src/lists/sources";
 import { TERM_KINDS } from "../../src/lists/terms";
 import { MEDIA_PROBLEMS } from "../../src/media/limits";
 import {
+    CLOSE_REASONS,
+    REPORT_PROBLEMS,
+    REPORT_TYPES,
+    REPORT_VIEWS,
+} from "../../src/reports/reports";
+import {
     EXAMPLE_ORIGINS,
     FORM_TYPES,
     PARTS_OF_SPEECH,
@@ -128,6 +134,11 @@ describe("locales/*.json", () => {
             ...RELATION_TYPES.map((r) => `relationTypes.${r}`),
             ...EXAMPLE_ORIGINS.map((o) => `exampleOrigins.${o}`),
             ...REVIEW_STATUSES.map((r) => `review.status.${r}`),
+            ...REPORT_TYPES.map((r) => `reports.types.${r}`),
+            ...REPORT_TYPES.map((r) => `reports.hints.${r}`),
+            ...REPORT_VIEWS.map((r) => `reports.views.${r}`),
+            ...CLOSE_REASONS.map((r) => `reports.reasons.${r}`),
+            ...REPORT_PROBLEMS.map((r) => `reports.problem.${r}`),
             ...VERSION_KINDS.map((k) => `history.kind.${k}`),
             ...PROPOSAL_STATUSES.map((st) => `proposal.statuses.${st}`),
             ...FINDING_CODES.map((c) => `findings.${c}`),

@@ -4,25 +4,30 @@ import type { Db } from "../../../src/db/open";
 import { localizations } from "../../../src/db/schema";
 import { LANGS, TextStore } from "../../../src/text/i18n";
 
+type TextNode = { [name: string]: string | TextNode };
+
 /** Seed missing labels without changing existing translations or email templates. */
 export function loadSiteText(db: Db): TextStore {
     const current = TextStore.load(db);
     const updated_at = new Date().toISOString();
     const missing = LANGS.flatMap((lang) => {
-        const { admin, form, limit, mail, search, verify, errors, site } = lang === "bn" ? bn : en;
+        const text = lang === "bn" ? bn : en;
+        const { admin, footer, form, mail, nav, verify, errors, site, word } = text;
         const defaults: Record<string, string> = {
-            ...Object.fromEntries(
-                Object.entries(search).map(([name, text]) => [`search.${name}`, text]),
-            ),
-            ...Object.fromEntries(
-                Object.entries(form.validation).map(([name, text]) => [
-                    `form.validation.${name}`,
-                    text,
-                ]),
-            ),
+            ...section("search", text.search),
+            ...section("limit", text.limit),
+            ...section("reports", text.reports),
+            ...section("form.validation", form.validation),
             "admin.users.search": admin.users.search,
-            "limit.title": limit.title,
-            "limit.text": limit.text,
+            "admin.text.areas.limit": admin.text.areas.limit,
+            "admin.text.areas.reports": admin.text.areas.reports,
+            "admin.nav.reports": admin.nav.reports,
+            "admin.dashboard.reportsOpen": admin.dashboard.reportsOpen,
+            "admin.dashboard.reportsWaiting": admin.dashboard.reportsWaiting,
+            "footer.reports": footer.reports,
+            "nav.reportsWaiting": nav.reportsWaiting,
+            "word.report": word.report,
+            "word.openReports": word.openReports,
             "site.wordmark": site.wordmark,
             "mail.verify.subject": mail.verify.subject,
             "mail.reset.subject": mail.reset.subject,
@@ -43,4 +48,15 @@ export function loadSiteText(db: Db): TextStore {
     if (!missing.length) return current;
     db.insert(localizations).values(missing).onConflictDoNothing().run();
     return TextStore.load(db);
+}
+
+/** Every text under `path`, by its full key. */
+function section(path: string, node: TextNode): Record<string, string> {
+    return Object.fromEntries(
+        Object.entries(node).flatMap(([name, value]) =>
+            typeof value === "string"
+                ? [[`${path}.${name}`, value]]
+                : Object.entries(section(`${path}.${name}`, value)),
+        ),
+    );
 }

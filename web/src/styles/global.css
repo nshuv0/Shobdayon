@@ -28,7 +28,7 @@
     color-scheme: light;
 }
 
-/* Set before first paint from the saved choice, else the system setting (see Base.astro). */
+/* Set before first paint when someone picked dark; light is the default (see Base.astro). */
 :root[data-theme="dark"] {
     --paper: #1c1c1e;
     --surface: #26262a;
@@ -3078,6 +3078,340 @@ a.pg:hover {
 
 .quiet-stats {
     margin-top: 1.5rem;
+}
+
+/* Reports and suggestions (pages/reports) */
+.report-page {
+    max-width: 45rem;
+    margin-inline: auto;
+    overflow-wrap: anywhere;
+}
+
+.report-back {
+    display: inline-block;
+    margin-bottom: 1.3rem;
+    font-size: 0.9rem;
+}
+
+.report-note,
+.report-meta,
+.report-byline {
+    color: var(--muted);
+    font-size: 0.9rem;
+    font-weight: 400;
+}
+
+.report-meta,
+.report-row {
+    display: flex;
+    flex-wrap: wrap;
+    align-items: baseline;
+    gap: 0.25rem 0.75rem;
+    margin: 0;
+}
+
+.report-meta {
+    align-items: center;
+}
+
+.report-number {
+    margin-inline-start: auto;
+}
+
+.report-list {
+    margin: 0;
+    padding: 0;
+    list-style: none;
+}
+
+.report-list li {
+    padding-block: 1rem;
+    border-top: 1px solid var(--rule);
+}
+
+.report-row {
+    justify-content: space-between;
+}
+
+.report-title {
+    font-size: 1.1rem;
+    font-weight: 500;
+}
+
+.report-list .report-meta {
+    margin-top: 0.3rem;
+}
+
+.report-page .page-actions {
+    margin-bottom: 0.5rem;
+}
+
+.report-tabs {
+    flex-wrap: wrap;
+    row-gap: 0.25rem;
+}
+
+.report-filters {
+    padding: 0;
+    background: none;
+    border: 0;
+    margin-bottom: 1rem;
+}
+
+.report-filters .field {
+    min-width: 0;
+    max-width: none;
+}
+
+.report-filters .field:first-of-type {
+    flex-grow: 2;
+}
+
+.report-entry {
+    margin-top: 1.25rem;
+    border-top: 1px solid var(--rule);
+    padding-top: 1rem;
+}
+
+.report-types {
+    grid-template-columns: repeat(auto-fit, minmax(min(100%, 16rem), 1fr));
+    gap: 0.5rem 1.25rem;
+    min-width: 0;
+}
+
+.report-types > legend {
+    padding: 0;
+    margin-bottom: 0.5rem;
+    font-size: 0.95rem;
+    font-weight: 500;
+}
+
+.report-types .check {
+    align-items: flex-start;
+    cursor: pointer;
+    padding-block: 0.3rem;
+    font-weight: 500;
+}
+
+.report-types .check:has(:checked) {
+    color: var(--accent);
+}
+
+.report-types input {
+    margin-top: 0.2rem;
+}
+
+.report-types .hint,
+.report-word.hint {
+    display: block;
+    color: var(--muted);
+    font-size: 0.875rem;
+    font-weight: 400;
+}
+
+.report-word {
+    margin: 0;
+}
+
+.report-actions {
+    display: flex;
+    flex-wrap: wrap;
+    align-items: center;
+    gap: 0.5rem 0.8rem;
+}
+
+.link-button {
+    padding: 0;
+    font: inherit;
+    font-size: 0.875rem;
+    color: var(--muted);
+    text-decoration: underline;
+    background: none;
+    border: 0;
+    cursor: pointer;
+}
+
+/* One report: message and replies, with its facts and the maintainers' tools beside them. */
+.report-heading {
+    min-width: 0;
+    overflow-wrap: anywhere;
+}
+
+.report-view {
+    display: grid;
+    grid-template-columns: minmax(0, 1fr) 14.5rem;
+    grid-template-rows: auto 1fr;
+    column-gap: 2.5rem;
+    overflow-wrap: anywhere;
+}
+
+.report-main {
+    grid-area: 1 / 1 / span 2;
+    min-width: 0;
+}
+
+.report-facts,
+.report-manage {
+    grid-column: 2;
+}
+
+.report-facts {
+    margin: 0;
+    font-size: 0.93rem;
+}
+
+.report-facts dt {
+    color: var(--muted);
+    font-size: 0.85rem;
+}
+
+.report-facts dd {
+    margin: 0 0 0.7rem;
+}
+
+.report-body {
+    max-width: var(--measure);
+    margin: 0 0 1.2rem;
+    white-space: pre-wrap;
+}
+
+.report-byline > span:first-child {
+    margin-inline-end: auto;
+}
+
+/* What a maintainer does most is a button; hiding is a small link below it. */
+.report-manage > * {
+    max-width: 22rem;
+}
+
+.report-manage > .pos-heading {
+    max-width: none;
+    margin-bottom: 0.8rem;
+}
+
+.report-buttons {
+    display: grid;
+    gap: 0.9rem;
+    margin-top: 0.9rem;
+}
+
+.report-buttons > .btn {
+    width: 100%;
+}
+
+.report-buttons > .link-button {
+    justify-self: start;
+    text-align: start;
+}
+
+/* The reasons open under the button they belong to. */
+.report-close {
+    position: relative;
+}
+
+.report-close > summary {
+    width: 100%;
+    justify-content: space-between;
+    list-style: none;
+    background: var(--paper) var(--chevron) no-repeat right 0.8rem center / 0.7rem;
+}
+
+.report-close > summary::-webkit-details-marker {
+    display: none;
+}
+
+.report-close > form {
+    position: absolute;
+    inset-inline: 0;
+    z-index: 30;
+    margin-top: 0.3rem;
+    padding: 0.4rem;
+    background: var(--surface);
+    border: 1px solid var(--rule);
+    border-radius: var(--radius-lg);
+    box-shadow: var(--menu-shadow);
+}
+
+.report-close p {
+    margin: 0.1rem 0.75rem 0.25rem;
+    color: var(--muted);
+    font-size: 0.85rem;
+}
+
+.report-close form > button {
+    display: block;
+    width: 100%;
+    padding: 0.35rem 0.75rem;
+    font: inherit;
+    font-size: 0.95rem;
+    text-align: start;
+    color: var(--ink);
+    background: none;
+    border: none;
+    border-radius: var(--radius);
+    cursor: pointer;
+}
+
+.report-close form > button:hover {
+    background: var(--sunken);
+    color: var(--accent);
+}
+
+/* A short question before something happens. */
+.confirm {
+    width: min(26rem, calc(100% - 1.5rem));
+    padding: 1.2rem 1.3rem;
+}
+
+.confirm h2 {
+    margin: 0 0 0.4rem;
+    font-size: 1.1rem;
+    font-weight: 600;
+}
+
+.confirm p {
+    margin: 0 0 1.2rem;
+    color: var(--muted);
+    font-size: 0.95rem;
+}
+
+.confirm-buttons {
+    display: flex;
+    flex-wrap: wrap;
+    justify-content: flex-end;
+    gap: 0.6rem;
+}
+
+/* On a phone the facts become short rows above the message, and the tools follow the replies. */
+@media (max-width: 46rem) {
+    .report-view {
+        display: block;
+    }
+
+    .report-facts {
+        display: grid;
+        grid-template-columns: auto minmax(0, 1fr);
+        gap: 0.15rem 1rem;
+        align-items: baseline;
+        margin-bottom: 1rem;
+        padding-bottom: 0.9rem;
+        border-bottom: 1px solid var(--rule);
+    }
+
+    .report-facts dd {
+        margin: 0;
+    }
+}
+
+/* A field only programs fill in. */
+.off-screen {
+    position: absolute;
+    left: -100vw;
+}
+
+.word-reports {
+    max-width: 46rem;
+    overflow-wrap: anywhere;
 }
 
 /* Interface text editor: sections, then one row per text */

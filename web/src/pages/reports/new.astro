@@ -1,0 +1,76 @@
+---
+import {
+    checkReport,
+    createReport,
+    type ReportInput,
+    type ReportProblem,
+} from "../../../../src/reports/reports";
+import ReportFields from "../../components/ReportFields.astro";
+import Base from "../../layouts/Base.astro";
+import { field } from "../../lib/auth";
+import { idOfSlug, slugOf } from "../../lib/data";
+import { db, lemmasOf } from "../../lib/db";
+import { mayPost, reportInput } from "../../lib/reports";
+
+const user = Astro.locals.user;
+const sent = Astro.url.searchParams.has("sent");
+const asked = idOfSlug(Astro.url.searchParams.get("word") ?? "");
+let input: ReportInput = {
+    type: asked === null ? "" : "word",
+    title: "",
+    body: "",
+    entryId: asked,
+};
+let problems: ReportProblem[] = [];
+if (Astro.request.method === "POST") {
+    const form = await Astro.request.formData();
+    // People never see this field; a program that fills in every field does.
+    if (field(form, "website") !== "") return Astro.redirect("/reports/new/?sent=1", 303);
+    input = reportInput(form);
+    problems = checkReport(db(), input);
+    if (problems.length === 0 && !mayPost(Astro, "report")) problems = ["rate"];
+    if (problems.length === 0) {
+        const r = createReport(db(), user, input);
+        if (r.ok) {
+            const word = input.entryId === null ? "" : `&word=${slugOf(input.entryId)}`;
+            return Astro.redirect(
+                user === null ? `/reports/new/?sent=1${word}` : `/reports/${r.id}/`,
+                303,
+            );
+        }
+        problems = r.problems;
+    }
+}
+const lemma = input.entryId === null ? undefined : lemmasOf([input.entryId]).get(input.entryId);
+const word =
+    input.entryId !== null && lemma !== undefined ? { slug: slugOf(input.entryId), lemma } : null;
+---
+<Base title={`${t("reports.new")}: ${t("site.name")}`} noindex>
+    <div class="report-page">
+        <a class="report-back" href="/reports/"><span aria-hidden="true">←</span> {t("reports.seeAll")}</a>
+        <h1 class="title">{t("reports.new")}</h1>
+        {sent ? (
+            <>
+                <p class="notice" role="status">{t("reports.sent")}</p>
+                {word !== null && <p class="form-links"><a href={`/word/${word.slug}/`} lang="bn">{word.lemma}</a></p>}
+            </>
+        ) : (
+            <>
+                {user === null && (
+                    <p class="report-note">
+                        {t("reports.anonymousNote")}{" "}
+                        <a href={`/login/?next=${encodeURIComponent(Astro.url.pathname + Astro.url.search)}`}>{t("nav.signIn")}</a>
+                    </p>
+                )}
+                <form class="form report-entry" method="post">
+                    {word !== null && (
+                        <p class="report-word">{t("reports.about")}: <a href={`/word/${word.slug}/`} lang="bn">{word.lemma}</a><input type="hidden" name="word" value={word.slug} /></p>
+                    )}
+                    <ReportFields input={input} problems={problems} />
+                    <div class="off-screen" aria-hidden="true"><label>Website <input name="website" tabindex="-1" autocomplete="off" /></label></div>
+                    <div><button class="btn" type="submit">{t("reports.send")}</button></div>
+                </form>
+            </>
+        )}
+    </div>
+</Base>

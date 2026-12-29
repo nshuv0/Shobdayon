@@ -137,7 +137,7 @@ and every rule lives in `src/auth/`, which the website and the CLI share.
 - **Deleting an account** (from `/account/`, with the password): email, password and username are
   erased (the username becomes `deleted:<id>`, which registration cannot produce), the account is
   blocked with `deleted_at` set, and its sessions and email tokens go. Pending proposals are
-  withdrawn. Versions, comments and audit entries keep the ID and show "deleted user".
+  withdrawn. Versions, comments, reports and audit entries keep the ID and show "deleted user".
 
 ## Editing, review and history
 
@@ -181,6 +181,28 @@ Pages: `/word/<id>/edit/` and `/word/new/` (the editor), `/proposals/<id>/`, `/w
 and `/word/<id>/history/<n>/` (public), `/admin/review/` (the queue: proposals, and words never
 checked), `/account/contributions/`, and the contributions list on `/u/<username>/`.
 
+## Reports and suggestions
+
+`src/reports/reports.ts` (tables `reports` and `report_replies`) is a small public issue tracker at
+`/reports/`: word corrections, site issues, missing words and suggestions.
+
+- **Posting:** a signed-in person's report is public at once. A visitor's has no author and is
+  `waiting`, seen only by maintainers, until one approves it. Replies need an account. At most 10
+  reports and 30 replies an hour per person, and a hidden form field catches simple bots.
+- **Closing:** maintainers can close any item as duplicate or not planned and can reopen it.
+  Corrections and site issues can be fixed or unverified. Suggestions and word requests can be implemented.
+  Authors can edit and withdraw their own open reports.
+- **Hiding:** maintainers hide a report or reply, which takes it off the public site and can be
+  undone. Nothing is deleted, so report numbers are never reused.
+- **Privacy:** no IP address or email is stored, and reports are not in the public download. The
+  pages are marked `noindex`, so posting links for search engines gains nothing. Text is shown as
+  written. The optional URL field accepts HTTP(S) links without credentials. The server never
+  fetches them, and the page marks them as user-generated links with no referrer. `linkText` shows
+  their letters readable and leaves everything that could disguise an address encoded.
+
+`getReport` and `listReports` take the person looking and leave out what they may not see, so pages
+need no checks of their own. A word page lists its five newest open reports.
+
 ## Imports
 
 ```text
@@ -214,6 +236,7 @@ chosen, because it is a public contract that is costly to change after publicati
 | `drizzle/` | Generated migrations and snapshots (never edited by hand) |
 | `src/auth/` | Accounts, roles, sessions, audit log |
 | `src/limits/` | Request and attempt limits |
+| `src/reports/` | Public reports and suggestions |
 | `src/edit/` | Versions, proposals, word actions, comparison, editor form |
 | `src/media/` | Uploads: content checks, metadata stripping, storage, who may fetch a file, pruning |
 | `src/store/` | JSON decoding, canonical serialisation, export file names |

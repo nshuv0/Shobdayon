@@ -548,6 +548,60 @@ export const proposal_comments = sqliteTable(
     (t) => [index("proposal_comments_proposal").on(t.proposal_id)],
 );
 
+// Public reports and suggestions. A visitor's report (no author) waits until a maintainer approves
+// it. Rows are hidden, never deleted, so numbers are not reused. Like versions, they name entries
+// without a foreign key: a removed word keeps its reports.
+export const reports = sqliteTable(
+    "reports",
+    {
+        id: integer().primaryKey(),
+        type: text().notNull(),
+        title: text().notNull(),
+        body: text().notNull(),
+        entry_id: text(),
+        author_id: integer().references(() => users.id),
+        state: text().notNull(),
+        close_reason: text(),
+        closed_by: integer().references(() => users.id),
+        closed_at: text(),
+        hidden_by: integer().references(() => users.id),
+        hidden_at: text(),
+        created_at: text().notNull(),
+        updated_at: text().notNull(),
+        url: text(),
+    },
+    (t) => [
+        // Unqualified names keep these checks valid when SQLite renames the rebuilt table.
+        check("reports_type_check", sql`"type" IN ('word', 'site', 'missing', 'idea')`),
+        check("reports_state_check", sql`"state" IN ('waiting', 'open', 'closed')`),
+        check(
+            "reports_close_reason_check",
+            sql`"close_reason" IN ('fixed', 'implemented', 'not_needed', 'duplicate', 'unconfirmed', 'withdrawn')`,
+        ),
+        check("reports_closed_check", sql`("state" = 'closed') = ("closed_at" IS NOT NULL)`),
+        index("reports_state").on(t.state, t.created_at),
+        index("reports_entry").on(t.entry_id).where(sql`${t.entry_id} IS NOT NULL`),
+    ],
+);
+
+export const report_replies = sqliteTable(
+    "report_replies",
+    {
+        id: integer().primaryKey(),
+        report_id: integer()
+            .notNull()
+            .references(() => reports.id),
+        author_id: integer()
+            .notNull()
+            .references(() => users.id),
+        at: text().notNull(),
+        body: text().notNull(),
+        hidden_by: integer().references(() => users.id),
+        hidden_at: text(),
+    },
+    (t) => [index("report_replies_report").on(t.report_id)],
+);
+
 // Versions are full copies of the canonical entry JSON and are never updated or deleted. Entry IDs
 // are not foreign keys: removed words keep their history.
 export const entry_versions = sqliteTable(

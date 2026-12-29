@@ -1,0 +1,87 @@
+---
+import {
+    listReports,
+    managesReports,
+    REPORT_TYPES,
+    REPORT_VIEWS,
+    reportCounts,
+} from "../../../../src/reports/reports";
+import Pagination from "../../components/Pagination.astro";
+import Time from "../../components/Time.astro";
+import Base from "../../layouts/Base.astro";
+import { slugOf } from "../../lib/data";
+import { db, lemmasOf } from "../../lib/db";
+import { pageParam } from "../../lib/edit";
+import { num } from "../../lib/text";
+
+const PAGE = 30;
+const user = Astro.locals.user;
+const manager = managesReports(user);
+const params = Astro.url.searchParams;
+const views = REPORT_VIEWS.filter((v) => manager || v === "open" || v === "closed");
+const view = views.find((v) => v === params.get("view")) ?? "open";
+const type = REPORT_TYPES.find((v) => v === params.get("type"));
+const q = (params.get("q") ?? "").slice(0, 100);
+function viewLink(next: string) {
+    const query = new URLSearchParams({ view: next });
+    if (type) query.set("type", type);
+    if (q) query.set("q", q);
+    return `?${query}`;
+}
+const page = pageParam(Astro.url);
+const { reports, total } = listReports(db(), user, {
+    view,
+    ...(type === undefined ? {} : { type }),
+    q,
+    limit: PAGE,
+    offset: (page - 1) * PAGE,
+});
+const counts = reportCounts(db());
+const lemmas = lemmasOf(reports.flatMap((r) => (r.entryId === null ? [] : [r.entryId])));
+---
+<Base title={`${t("reports.title")}: ${t("site.name")}`} noindex>
+    <div class="report-page">
+        <div class="page-head">
+            <h1 class="title">{t("reports.title")}</h1>
+            <p class="page-actions"><a class="btn" href="/reports/new/">{t("reports.new")}</a></p>
+        </div>
+        <p class="report-note">{t("reports.intro")}</p>
+        <nav class="tabs report-tabs" aria-label={t("reports.title")}>
+            {views.map((v) => (
+                <a class="tab" href={viewLink(v)} aria-current={v === view ? "page" : undefined}>{t(`reports.views.${v}`)}{!type && !q && v !== "hidden" && counts[v] > 0 && <span class="ed-count">{num(counts[v])}</span>}</a>
+            ))}
+        </nav>
+        <form class="filters report-filters" method="get">
+            <input type="hidden" name="view" value={view} />
+            <label class="field"><span class="label">{t("reports.search")}</span><input class="input" type="search" name="q" maxlength="100" value={q} /></label>
+            <label class="field">
+                <span class="label">{t("reports.type")}</span>
+                <select class="select" name="type">
+                    <option value="">{t("reports.allTypes")}</option>
+                    {REPORT_TYPES.map((v) => <option value={v} selected={v === type}>{t(`reports.types.${v}`)}</option>)}
+                </select>
+            </label>
+            <button class="btn btn-quiet" type="submit">{t("admin.filter")}</button>
+        </form>
+        {total === 0 && <p class="report-note">{t("reports.empty")}</p>}
+        <ul class="report-list">
+            {reports.map((r) => (
+                <li>
+                    <p class="report-row">
+                        <a class="report-title" href={`/reports/${r.id}/`}>{r.title}</a>
+                        {r.closeReason !== null && <span class="status-chip">{t(`reports.reasons.${r.closeReason}`)}</span>}
+                    </p>
+                    <p class="report-meta">
+                        <span>{t(`reports.types.${r.type}`)}</span>
+                        {r.entryId !== null && lemmas.has(r.entryId) && <span><a href={`/word/${slugOf(r.entryId)}/`} lang="bn">{lemmas.get(r.entryId)}</a></span>}
+                        <span>{r.visitor ? t("reports.anonymous") : (r.authorName ?? t("history.deletedUser"))}</span>
+                        <Time iso={r.createdAt} />
+                        {r.replies > 0 && <span>{t("reports.replyCount", { count: num(r.replies) })}</span>}
+                        <span class="report-number">#{num(r.id)}</span>
+                    </p>
+                </li>
+            ))}
+        </ul>
+        <Pagination page={page} total={total} perPage={PAGE} />
+    </div>
+</Base>
