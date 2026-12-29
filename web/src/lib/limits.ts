@@ -1,4 +1,5 @@
 import type { APIContext } from "astro";
+import { can } from "../../../src/auth/permissions";
 import { escapeHtml } from "../../../src/content/doc";
 import { type LimitResult, RequestLimits } from "../../../src/limits/request-limits";
 import { clientIp } from "./auth";
@@ -17,6 +18,7 @@ export function checkLimits(context: APIContext): LimitResult {
         search:
             SEARCH_ROUTES.has(routePattern) || (routePattern === "/" && url.searchParams.has("q")),
         userId: locals.user?.id ?? null,
+        reviewer: locals.user !== null && can(locals.user.role, "changes.review"),
         ip: clientIp(context),
     });
 }

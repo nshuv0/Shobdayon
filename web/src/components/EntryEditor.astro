@@ -176,7 +176,7 @@ const submit = submitKey;
     <fieldset class="ed-section" id="sec-publish">
         <legend>{t(submit)}</legend>
         {view.canCheck && (
-            <label class="check"><input type="checkbox" name="checked" value="1" /> {t("editor.checked")}</label>
+            <label class="check"><input type="checkbox" name="checked" value="1" checked={view.checked} /> {t("editor.checked")}</label>
         )}
         {view.mode === "approve" && view.changed && (
             <label class="check"><input type="checkbox" name="confirmChanged" value="1" /> {t("review.confirmChanged")}</label>

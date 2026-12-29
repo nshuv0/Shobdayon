@@ -602,6 +602,23 @@ export const report_replies = sqliteTable(
     (t) => [index("report_replies_report").on(t.report_id)],
 );
 
+/** Words a reviewer passed over while checking; they come back when that person asks. */
+export const check_skips = sqliteTable(
+    "check_skips",
+    {
+        user_id: integer()
+            .notNull()
+            .references(() => users.id),
+        entry_id: text()
+            .notNull()
+            .references(() => entries.id, { onDelete: "cascade" }),
+    },
+    (t) => [
+        primaryKey({ columns: [t.user_id, t.entry_id] }),
+        index("check_skips_entry").on(t.entry_id),
+    ],
+);
+
 // Versions are full copies of the canonical entry JSON and are never updated or deleted. Entry IDs
 // are not foreign keys: removed words keep their history.
 export const entry_versions = sqliteTable(

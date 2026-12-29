@@ -39,7 +39,7 @@ import { field } from "./auth";
 import { slugOf } from "./data";
 import { DATA_DIR, db } from "./db";
 import { sourceName, type TermChoice, termChoices } from "./names";
-import { codeName } from "./text";
+import { codeName, t } from "./text";
 
 /**
  * What the editor page shows. `mode` says what saving does: publish at once, send for review,
@@ -71,6 +71,8 @@ export type EditorView = {
     /** The word changed since the proposal started (approve mode). */
     changed: boolean;
     canCheck: boolean;
+    /** The "whole word is checked" box starts ticked. */
+    checked: boolean;
     canNote: boolean;
     /** The word as the form describes it, when the contributor asked for a preview. */
     preview: LexicalEntry | null;
@@ -137,6 +139,7 @@ export async function runEditor(
         mode: can(user.role, "changes.publish") ? "publish" : "propose",
         changed: false,
         canCheck: reviewer,
+        checked: false,
         canNote: reviewer,
         preview: null,
     };
@@ -162,11 +165,19 @@ export async function runEditor(
         }
     }
 
+    // Opened with "Fix" on the checking page, which `?check=<letter>` goes back to.
+    const checking =
+        reviewer && view.mode === "publish" ? astro.url.searchParams.get("check") : null;
+
     if (astro.request.method !== "POST") {
         const shown = view.proposal?.entry ?? live;
         if (shown !== null) view.fields = formFromEntry(shown);
         view.summary = view.mode === "approve" ? "" : (view.proposal?.summary ?? "");
         if (view.proposal?.status === "rejected") view.notice = "editor.rejectedNotice";
+        if (checking !== null) {
+            view.checked = true;
+            view.summary = t("review.quick.fixSummary");
+        }
         return view;
     }
 
@@ -185,6 +196,7 @@ export async function runEditor(
     view.summary = field(form, "summary");
     view.baseN = Number.parseInt(field(form, "baseN"), 10) || 0;
     const checked = field(form, "checked") === "1";
+    view.checked = checked;
     const deps = entryDeps();
 
     // A preview shows the word as it would look and saves nothing.
@@ -254,7 +266,11 @@ export async function runEditor(
             summary: view.summary,
             checked,
         });
-        if (r.ok) return astro.redirect(`/word/${slugOf(r.entryId)}/`, 303);
+        if (r.ok) {
+            const slug = slugOf(r.entryId);
+            const next = checking === null ? `/word/${slug}/` : checkUrl(checking, { done: slug });
+            return astro.redirect(next, 303);
+        }
         if ("findings" in r) view.findings = r.findings;
         else view.notice = `editor.result.${r.reason}`;
         return view;
@@ -271,6 +287,12 @@ export async function runEditor(
     if ("findings" in r) view.findings = r.findings;
     else view.notice = `editor.result.${r.refusal}`;
     return view;
+}
+
+/** The page for checking words one by one, for one first letter ("" is all). */
+export function checkUrl(letter: string, params: Record<string, string> = {}): string {
+    const query = new URLSearchParams(letter === "" ? params : { letter, ...params }).toString();
+    return `/admin/review/check/${query === "" ? "" : `?${query}`}`;
 }
 
 /** Findings by form field name, for showing them next to their fields. */
