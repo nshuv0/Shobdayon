@@ -22,7 +22,7 @@ COPY web/package.json web/bun.lock web/
 RUN cd web && bun install --frozen-lockfile --production
 COPY src src
 COPY schema schema
-# Generated database migrations (see docs/contribution-guidelines.md).
+# Database migrations (see docs/contribution-guidelines.md).
 COPY drizzle drizzle
 # Interface text files, for `shobdayon text import locales` on a new database.
 COPY locales locales

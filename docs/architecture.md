@@ -53,11 +53,14 @@ description. WAL mode lets the website read while an import writes; foreign keys
 - **Migrations:** `src/db/schema.ts` is the model. `bun run db:generate` compares it with the last
   snapshot and writes the next migration into `drizzle/` (committed, never edited by hand). Writers
   apply pending migrations when they open the database (`src/db/open.ts`); the website opens it
-  read-only and refuses a database that is not fully migrated. `drizzle/0000_baseline.sql` is the
-  schema as it stood before Drizzle (four hand-written scripts), so `STRICT`, `WITHOUT ROWID`, the
-  English search index and its triggers come from it; Drizzle cannot express those. A database
-  from before Drizzle (`PRAGMA user_version` 4) is taken over without touching its data, after a
-  copy (`<db>.backup-<time>`). Tables added later, and tables Drizzle rebuilds, are not `STRICT`.
+  read-only and refuses a database that is not fully migrated. An existing database is copied to
+  `<db>.backup-<time>` before it is migrated. `drizzle/0000_baseline.sql` builds the whole schema as
+  it stood before the first release. It is written by hand, because Drizzle cannot express `STRICT`,
+  `WITHOUT ROWID`, the English search index and its triggers. Tables added later, and tables Drizzle
+  rebuilds, are not `STRICT`. The baseline replaced ten earlier migrations and keeps the time of the
+  last one in `drizzle/meta/_journal.json`: databases that ran all ten count as up to date, and older
+  ones are refused unchanged. When to add a migration is in
+  [contribution-guidelines.md](contribution-guidelines.md#changing-the-database-schema).
   Migrations run with foreign keys off (a table rebuild would otherwise cascade-delete the child
   rows) and fail if they leave new rows pointing at missing rows; a migration that rebuilds
   `search_terms` is refused, because that would drop the search triggers.
@@ -93,7 +96,7 @@ mode, run with Bun because of `bun:sqlite`). `src/lib/db.ts` holds the queries.
 
 ## Accounts and roles
 
-Accounts live in the same database (`users`, `sessions`, `email_tokens`, `audit_log`; migration 2)
+Accounts live in the same database (`users`, `sessions`, `email_tokens`, `audit_log`)
 and every rule lives in `src/auth/`, which the website and the CLI share.
 
 - **Roles,** lowest first: contributor, trusted contributor, maintainer, admin, super admin.
@@ -372,7 +375,7 @@ Short-lived commands should await `logger.flush()` before exiting.
 ## Interface text
 
 The database is the master copy of the interface text (table `localizations`, one row per key and
-language; migration 3). `src/text/i18n.ts` loads it into memory once; pages read only from memory.
+language). `src/text/i18n.ts` loads it into memory once; pages read only from memory.
 
 - Pages call the global `t("area.key", { name: value })` with no import; `{name}` placeholders are
   filled by the caller. The middleware runs each request inside its language (an `AsyncLocalStorage`),

@@ -30,6 +30,9 @@ All notable changes to this project are documented here. The format follows
 
 ### Changed
 
+- The ten database migrations are now one, `drizzle/0000_baseline.sql`. A database that ran all ten
+  works as before. An older one is refused, unchanged: open it once with the version from before this
+  change. Databases from before Drizzle are no longer taken over.
 - In the word editor Enter no longer submits the form, and the address gains `#preview` only for a
   preview. The homograph number accepts Bangla digits (they were silently dropped).
 - A homograph number now shows beside the word, in search and browse lists, and the word page

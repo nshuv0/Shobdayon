@@ -16,7 +16,8 @@ data is open (CC BY-SA 4.0) and downloadable. Code is MIT.
 - **Private notes go in `.planning/`** (gitignored): design docs, plans, specs, scratch files. Never put them in `docs/`.
 - **Never invent data.** No made-up definitions, etymologies, citations or licence facts. AI-written text is never verified content, and sample entries belong only in `tests/fixtures/`.
 - **Personal data is stored encrypted.** A new column with personal data goes through `seal`/`unseal` (`src/auth/crypto.ts`) and is added to `rekeyAccounts`. Never log keys, emails or decrypted values.
-- **Schema changes go through Drizzle.** Edit `src/db/schema.ts`, run `bun run db:generate`, read the generated SQL, commit both. Drizzle cannot express `STRICT`, `WITHOUT ROWID` or the search index and triggers, so tables added later are not `STRICT`. Check the SQL for a rebuild (`__new_<table>`) of `search_terms`; `open.ts` refuses it. Back up before changing the real database.
+- **Few migrations, thought through.** Before creating one, show the owner the planned tables and columns and ask. One migration per feature or pull request, holding everything it needs; while it is unmerged, replace it instead of adding another. Never change a merged one. See "Changing the database schema" in `docs/contribution-guidelines.md`.
+- **Schema changes go through Drizzle.** Edit `src/db/schema.ts`, run `bun run db:generate --name <what-it-does>`, read the generated SQL, commit both. Drizzle cannot express `STRICT`, `WITHOUT ROWID` or the search index and triggers, so tables added later are not `STRICT`. Check the SQL for a rebuild (`__new_<table>`) of `search_terms`; `open.ts` refuses it. Back up before changing the real database.
 
 ## Commands
 
@@ -26,7 +27,7 @@ bun run check                     # typecheck, lint, tests, schema check
 bun test                          # tests only
 bun run shobdayon validate [--strict] [--format text|json]   # the database (errors fail; warnings are review work)
 bun run shobdayon schema build    # regenerate schema/*.json after editing src/schema/
-bun run db:generate               # after editing src/db/schema.ts: write the next migration into drizzle/ (read the SQL; never edit it)
+bun run db:generate --name <what-it-does>   # after editing src/db/schema.ts: write the next migration into drizzle/ (read the SQL; never edit it)
 bun run shobdayon fetch <source>  # download + filter one source into sources/ (network)
 bun run shobdayon import <source> [--dry-run]  # sources: wiktionary-en, wikidata-lexemes, wiktionary-bn
 bun run shobdayon export          # public download (JSONL + sources.json) into data/exports/
@@ -53,8 +54,8 @@ Exit codes: 0 ok, 1 findings / refused load / out-of-date schema, 2 usage or IO 
 - `src/schema/`: TypeBox definitions (the data model), vocabularies, schema generation.
 - `src/config/settings.ts`: reads and checks the settings files.
 - `src/text/`: Unicode and Bengali text helpers, JSON pointer helper; `i18n.ts` holds interface text (table `localizations`, served from memory; import/export as JSON).
-- `src/db/`: the SQLite database (through Drizzle ORM), the master copy of the word data. `schema.ts` (every table in TypeScript, the model), `open.ts` (opens, backs up, takes over pre-Drizzle databases, migrates; exports `Db` and `Connection`), `entries.ts` (entry ↔ tables, prepared statements), `sources.ts`, `id-maps.ts`.
-- `drizzle/`: generated migrations and snapshots (`0000_baseline.sql` is the pre-Drizzle schema). In git, never edit by hand, like `schema/`. The Dockerfile copies it.
+- `src/db/`: the SQLite database (through Drizzle ORM), the master copy of the word data. `schema.ts` (every table in TypeScript, the model), `open.ts` (opens, backs up, migrates, refuses databases older than the baseline; exports `Db` and `Connection`), `entries.ts` (entry ↔ tables, prepared statements), `sources.ts`, `id-maps.ts`.
+- `drizzle/`: migrations and snapshots (`0000_baseline.sql`, hand-written, is the whole schema before the first release; it replaced ten migrations). In git, never edit by hand, like `schema/`. The Dockerfile copies it.
 - `src/search/`: `sound.ts`, how a Bangla word or Latin typing sounds and how far apart two sounds are. Used by the index (`src/db/search-index.ts`; raise its `VERSION` when sounds change) and the website's ranking (`web/src/lib/search.ts`).
 - `src/media/`: uploads (pictures and recordings in the word editor). `image.ts` and `audio.ts` decide what a file is from its bytes and strip metadata, `store.ts` writes `data/images|audio/<ab>/<hash>.<ext>` and the `media_files` ledger, `uploads.ts` turns the form's file inputs into rows and rejects files the person did not upload, `access.ts` says who may fetch a file, `prune.ts` removes unused ones. Every upload is CC BY-SA 4.0, credited to the uploader; `items.ts` builds those items, the form never carries licence or author.
 - `src/backup/`: `backup.ts` copies the database (read-only, `VACUUM INTO`, integrity check, gzip) and new uploads, and says which old copies to delete. Restoring is in `docs/deployment.md`.

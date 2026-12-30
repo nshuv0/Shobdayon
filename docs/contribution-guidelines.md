@@ -55,11 +55,32 @@ bun run shobdayon export                          # write the download files to 
 
 ## Changing the database schema
 
-Edit `src/db/schema.ts`, run `bun run db:generate`, read the SQL it wrote into `drizzle/` and commit
-both. Never edit a generated migration or snapshot by hand. Check two things in the SQL: a table
-rebuild (`__new_<table>`) must not touch `search_terms` (it would lose the English search
-triggers), and a rebuilt table loses `STRICT`/`WITHOUT ROWID`. `bun test` fails if `schema.ts` and
-the snapshot disagree.
+Every database runs every migration, and a merged one can never be changed or removed. So think
+first, and keep them few.
+
+**Before you make one**, agree on the change in an issue and ask:
+
+- Is a new table or column needed? Something that can be worked out from existing data, or that is a
+  setting or interface text, does not need one.
+- Is the design finished? Settle the names, types, checks, indexes and what happens on delete.
+- What else will this feature need? Put it all in the same migration.
+- What happens to the rows that already exist?
+
+**One pull request adds at most one migration.** If the design changes while you work, replace the
+migration (see below) instead of adding another:
+
+1. Edit `src/db/schema.ts`.
+2. Run `bun run db:generate --name <what-it-does>`, for example `--name word-of-the-day`.
+3. Read the SQL in `drizzle/`. A table rebuild (`__new_<table>`) must not touch `search_terms` (it
+   would lose the English search triggers), and a rebuilt table loses `STRICT`/`WITHOUT ROWID`.
+4. Commit `schema.ts` and everything new in `drizzle/`. Never edit those files by hand.
+
+To replace a migration that is **not merged yet**, restore `drizzle/` to how it is on `main` (delete
+your `.sql` file and its snapshot, and undo the change to `meta/_journal.json`) and generate again. A
+local database that already ran the old one must be restored from the `.backup-<time>` copy next to
+it.
+
+`bun test` fails if `schema.ts` and the snapshot disagree.
 
 ## Commands
 
