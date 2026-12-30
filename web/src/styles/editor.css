@@ -1,0 +1,610 @@
+/* The word editor. */
+
+.editor {
+    max-width: 48rem;
+}
+
+.ed-section {
+    display: grid;
+    gap: 0.8rem;
+    margin: 0;
+    padding: 0.8rem 1rem 1rem;
+    background: var(--surface);
+    border: 1px solid var(--rule);
+    border-radius: var(--radius-lg);
+}
+
+/* A fieldset will not shrink below its content unless told to. */
+.ed-section,
+.ed-body,
+.ed-item {
+    min-width: 0;
+}
+
+/* A legend normally sits across the fieldset's top border, half in and half out, and squares off
+   the corner beside it. Floated, it is an ordinary first line inside the box. */
+.ed-section > legend {
+    float: left;
+    width: 100%;
+    padding: 0 0 0.45rem;
+    border-bottom: 1px solid var(--rule);
+    font-weight: 600;
+}
+
+.ed-items {
+    display: grid;
+    gap: 0.8rem;
+}
+
+.ed-item {
+    display: grid;
+    gap: 0.6rem;
+    padding: 0.7rem 0.8rem;
+    border-left: 3px solid var(--rule-strong);
+    background: color-mix(in srgb, var(--sunken) 55%, var(--surface));
+    border-radius: 0 var(--radius) var(--radius) 0;
+}
+
+.ed-item .ed-item {
+    background: color-mix(in srgb, var(--sunken) 90%, var(--surface));
+}
+
+.ed-head {
+    display: flex;
+    align-items: center;
+    gap: 0.5rem;
+}
+
+.ed-title {
+    font-size: 0.9rem;
+    font-weight: 600;
+    color: var(--muted);
+}
+
+.ed-controls {
+    margin-left: auto;
+    display: flex;
+    gap: 0.25rem;
+}
+
+.ed-btn,
+.ed-add {
+    font: inherit;
+    font-size: 0.85rem;
+    color: var(--ink);
+    background: var(--paper);
+    border: 1px solid var(--rule-strong);
+    border-radius: var(--radius);
+    padding: 0.1rem 0.6rem;
+    cursor: pointer;
+    justify-self: start;
+    transition:
+        border-color 0.12s,
+        color 0.12s;
+}
+
+.ed-btn:hover,
+.ed-add:hover {
+    border-color: var(--accent);
+    color: var(--accent);
+}
+
+.ed-list {
+    display: grid;
+    gap: 0.5rem;
+}
+
+.ed-cites {
+    gap: 0.3rem;
+}
+
+.ed-cite {
+    grid-template-columns: 10rem 1fr 1fr 1fr auto;
+    align-items: end;
+    padding: 0.4rem 0.5rem;
+    border-left-width: 2px;
+}
+
+@media (max-width: 40rem) {
+    .ed-cite {
+        grid-template-columns: 1fr;
+    }
+}
+
+/* The × of a citation row sits level with the inputs beside it */
+.ed-cite > .ed-btn {
+    justify-self: end;
+    width: var(--control);
+    height: var(--control);
+    padding: 0;
+}
+
+/* Pictures and recordings */
+.ed-media {
+    grid-template-columns: auto 1fr;
+    align-items: start;
+}
+
+.ed-media-audio .ed-media {
+    grid-template-columns: 1fr;
+}
+
+.ed-thumb {
+    width: 96px;
+    height: 96px;
+    object-fit: cover;
+    border-radius: var(--radius);
+    border: 1px solid var(--rule);
+    background: var(--sunken);
+}
+
+.ed-media-body {
+    display: grid;
+    gap: 0.4rem;
+}
+
+.ed-section > .hint,
+.ed-source > .hint {
+    font-size: 0.9rem;
+    color: var(--muted);
+}
+
+/* Preview */
+.preview {
+    margin: 0 0 1.5rem;
+    padding: 1rem 1.25rem 1.25rem;
+    background: var(--sunken);
+    border: 1px dashed var(--rule-strong);
+    border-radius: var(--radius-lg);
+}
+
+.preview > .notice {
+    margin-bottom: 1rem;
+}
+
+/* #region Editor layout: outline, folded items, compact forms, save bar */
+.ed-layout {
+    display: grid;
+    grid-template-columns: minmax(0, 1fr);
+    gap: 1.5rem;
+    align-items: start;
+}
+
+@media (min-width: 60rem) {
+    .ed-layout {
+        grid-template-columns: 12rem minmax(0, 1fr);
+    }
+}
+
+.ed-layout > .editor {
+    max-width: none;
+    margin-top: 0;
+}
+
+.ed-outline {
+    display: none;
+}
+
+@media (min-width: 60rem) {
+    .ed-outline {
+        display: grid;
+        gap: 0.8rem;
+        position: sticky;
+        top: 5rem;
+        align-self: start;
+    }
+}
+
+.ed-outline ul {
+    display: grid;
+    gap: 0.1rem;
+    margin: 0;
+    padding: 0;
+    list-style: none;
+}
+
+.ed-outline a {
+    display: flex;
+    justify-content: space-between;
+    gap: 0.5rem;
+    padding: 0.3rem 0.6rem;
+    border-radius: var(--radius);
+    color: var(--ink);
+    text-decoration: none;
+}
+
+.ed-outline a:hover {
+    background: var(--sunken);
+    color: var(--accent);
+}
+
+.ed-count {
+    font-size: 0.85rem;
+    color: var(--muted);
+    margin-inline-start: 0.35rem;
+}
+
+.ed-outline-actions {
+    display: grid;
+    gap: 0.4rem;
+}
+
+.ed-outline-actions .ed-add {
+    width: 100%;
+}
+
+/* A repeating item as a row that opens */
+.ed-fold {
+    display: block;
+    padding: 0;
+}
+
+.ed-items {
+    counter-reset: ed-n;
+}
+
+.ed-summary {
+    display: flex;
+    align-items: center;
+    gap: 0.6rem;
+    padding: 0.55rem 0.8rem;
+    cursor: pointer;
+    list-style: none;
+}
+
+.ed-summary::-webkit-details-marker {
+    display: none;
+}
+
+.ed-summary::before {
+    content: "▸";
+    color: var(--muted);
+    font-size: 0.8rem;
+    transition: transform 0.12s;
+}
+
+.ed-fold[open] > .ed-summary::before {
+    transform: rotate(90deg);
+}
+
+.ed-fold[open] > .ed-summary {
+    border-bottom: 1px solid var(--rule);
+}
+
+.ed-sum-no::before {
+    counter-increment: ed-n;
+    content: counter(ed-n) ".";
+    font-weight: 600;
+    color: var(--muted);
+}
+
+.ed-sum-text {
+    flex: 1;
+    min-width: 0;
+    overflow: hidden;
+    text-overflow: ellipsis;
+    white-space: nowrap;
+}
+
+.ed-sum-meta {
+    flex: 0 1 auto;
+    max-width: 14rem;
+    overflow: hidden;
+    text-overflow: ellipsis;
+    white-space: nowrap;
+    font-size: 0.85rem;
+    color: var(--muted);
+}
+
+.ed-fold[open] > .ed-summary .ed-sum-text,
+.ed-fold[open] > .ed-summary .ed-sum-meta {
+    font-weight: 600;
+}
+
+.ed-body {
+    display: grid;
+    gap: 0.6rem;
+    padding: 0.7rem 0.8rem 0.8rem;
+}
+
+/* Citations: one line, the four fields on demand */
+.ed-cites-fold > .ed-cites-summary {
+    display: flex;
+    gap: 0.6rem;
+    align-items: baseline;
+    cursor: pointer;
+    list-style: none;
+    font-size: 0.9rem;
+}
+
+.ed-cites-summary::-webkit-details-marker {
+    display: none;
+}
+
+.ed-cites-summary::before {
+    content: "▸";
+    font-size: 0.75rem;
+    color: var(--muted);
+}
+
+.ed-cites-fold[open] > .ed-cites-summary::before {
+    content: "▾";
+}
+
+.ed-cites-summary .label {
+    color: var(--muted);
+}
+
+.ed-cites-line {
+    min-width: 0;
+    overflow: hidden;
+    text-overflow: ellipsis;
+    white-space: nowrap;
+}
+
+.ed-cites-fold[open] > .ed-cites {
+    margin-top: 0.5rem;
+}
+
+/* Other forms: one row each, in a section that can close */
+.ed-forms > .ed-section-summary {
+    font-weight: 600;
+    cursor: pointer;
+    padding: 0 0.3rem;
+}
+
+.ed-forms[open] > .ed-section-summary {
+    margin-bottom: 0.6rem;
+}
+
+.ed-form-head,
+.ed-form-row {
+    display: grid;
+    grid-template-columns: 1.1fr 1.5fr 1.1fr minmax(7rem, 0.8fr) auto;
+    gap: 0.5rem;
+    align-items: center;
+}
+
+.ed-form-head {
+    padding: 0 0.8rem;
+    font-size: 0.85rem;
+    color: var(--muted);
+}
+
+.ed-form-head span:last-child {
+    grid-column: 4 / 6;
+}
+
+.ed-items:has(> .ed-form-row) {
+    gap: 0.3rem;
+}
+
+.ed-form-row {
+    padding: 0.3rem 0.5rem 0.3rem 0.8rem;
+    border-left-width: 2px;
+}
+
+.ed-form-row .field > .label,
+.ed-form-row .field > .hint {
+    position: absolute;
+    width: 1px;
+    height: 1px;
+    overflow: hidden;
+    clip-path: inset(50%);
+    white-space: nowrap;
+}
+
+.ed-form-row .input,
+.ed-form-row .select {
+    padding-block: 0.25rem;
+}
+
+.ed-form-row .ed-cites-summary .label {
+    display: none;
+}
+
+.ed-form-row > .ed-cites-fold {
+    grid-column: 4;
+    grid-row: 1;
+    min-width: 0;
+}
+
+.ed-form-row > .ed-cites-fold[open] {
+    grid-column: 1 / -1;
+    grid-row: 2;
+}
+
+.ed-form-row > .ed-controls {
+    grid-column: 5;
+    grid-row: 1;
+    margin-left: 0;
+}
+
+.ed-form-row > .error-inline {
+    grid-column: 1 / -1;
+}
+
+.ed-form-row[data-problem] {
+    border-left-color: var(--accent);
+}
+
+@media (max-width: 40rem) {
+    .ed-form-head {
+        display: none;
+    }
+
+    .ed-form-row {
+        grid-template-columns: 1fr 1fr;
+    }
+
+    .ed-form-row > .ed-cites-fold,
+    .ed-form-row > .ed-controls {
+        grid-column: 1 / -1;
+        grid-row: auto;
+    }
+}
+
+/* The save bar stays in view while the long form scrolls */
+.ed-bar {
+    position: sticky;
+    bottom: 0;
+    z-index: 5;
+    display: flex;
+    flex-wrap: wrap;
+    gap: 0.6rem;
+    align-items: center;
+    margin-top: 0.5rem;
+    padding: 0.7rem 0.9rem;
+    background: var(--surface);
+    border: 1px solid var(--rule-strong);
+    border-radius: var(--radius-lg);
+    box-shadow: 0 -6px 18px rgb(0 0 0 / 8%);
+}
+
+.ed-bar > .input {
+    flex: 1 1 16rem;
+    min-width: 0;
+}
+/* #endregion */
+
+/* #region Simple editor layout */
+.ed-cols {
+    display: grid;
+    grid-template-columns: repeat(2, minmax(0, 1fr));
+    gap: 0.6rem 0.8rem;
+}
+
+@media (max-width: 40rem) {
+    .ed-cols {
+        grid-template-columns: minmax(0, 1fr);
+    }
+}
+
+.ed-more {
+    display: grid;
+    gap: 0.6rem;
+}
+
+.ed-more > summary {
+    cursor: pointer;
+    list-style: none;
+    font-size: 0.9rem;
+    color: var(--muted);
+    width: fit-content;
+}
+
+.ed-more > summary::-webkit-details-marker {
+    display: none;
+}
+
+.ed-more > summary::before {
+    content: "▸ ";
+}
+
+.ed-more[open] > summary::before {
+    content: "▾ ";
+}
+
+.ed-more[open] > summary {
+    margin-bottom: 0.4rem;
+}
+
+.ed-relations {
+    display: grid;
+    gap: 0.6rem;
+}
+
+/* Chips for labels and related words */
+.tags {
+    display: flex;
+    flex-wrap: wrap;
+    gap: 0.35rem;
+    align-items: center;
+    min-height: var(--control);
+    padding: 0.25rem 0.4rem;
+    background: var(--surface);
+    border: 1px solid var(--rule-strong);
+    border-radius: var(--radius);
+    cursor: text;
+}
+
+.tags:focus-within {
+    border-color: var(--accent);
+}
+
+.tag {
+    display: inline-flex;
+    align-items: center;
+    gap: 0.25rem;
+    padding: 0.1rem 0.25rem 0.1rem 0.6rem;
+    background: var(--sunken);
+    border: 1px solid var(--rule);
+    border-radius: 999px;
+    font-size: 0.95rem;
+}
+
+.tag-x {
+    font: inherit;
+    line-height: 1;
+    color: var(--muted);
+    background: none;
+    border: 0;
+    border-radius: 50%;
+    padding: 0.1rem 0.35rem;
+    cursor: pointer;
+}
+
+.tag-x:hover {
+    color: var(--accent);
+}
+
+.tags-input {
+    flex: 1 1 8rem;
+    min-width: 6rem;
+    font: inherit;
+    color: var(--ink);
+    background: none;
+    border: 0;
+    outline: 0;
+    padding: 0.2rem;
+}
+
+.tags-bad {
+    color: var(--accent);
+}
+
+.ed-source {
+    display: grid;
+    gap: 0.4rem;
+}
+
+.ed-source-row {
+    display: grid;
+    grid-template-columns: minmax(10rem, 16rem) minmax(0, 1fr);
+    gap: 0.6rem;
+}
+
+@media (max-width: 40rem) {
+    .ed-source-row {
+        grid-template-columns: minmax(0, 1fr);
+    }
+}
+
+.ed-switch {
+    margin-top: 0.4rem;
+}
+
+/* Other forms in the simple layout: word, type, buttons */
+.ed-form-row-simple,
+.ed-form-head-simple {
+    grid-template-columns: 1.4fr 1.4fr auto;
+}
+
+.ed-form-row-simple > .ed-controls {
+    grid-column: 3;
+}
+
+.ed-form-head-simple span:last-child {
+    grid-column: auto;
+}
+/* #endregion */

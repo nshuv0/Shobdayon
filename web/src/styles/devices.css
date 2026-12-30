@@ -1,0 +1,89 @@
+/* Changes for touch screens and for movement on the page. Imported last, so they win. */
+
+/* Leave more room for taps and for native text input on phones. */
+@media (pointer: coarse) {
+    :root {
+        --control: 2.55rem;
+    }
+
+    .search-row {
+        min-height: 2.45rem;
+        align-content: center;
+    }
+
+    .letters a,
+    .pg {
+        min-width: 2.45rem;
+        height: 2.45rem;
+    }
+
+    .input,
+    .select,
+    .textarea {
+        font-size: max(1rem, 16px);
+    }
+}
+
+/* #region Motion: small and quick, and off for people who ask for less */
+@media (prefers-reduced-motion: no-preference) {
+    .tile:hover,
+    .pg:is(a):hover {
+        transform: translateY(-2px);
+    }
+
+    .dialog {
+        opacity: 0;
+        transform: translateY(0.6rem) scale(0.98);
+        transition:
+            opacity 0.18s ease-out,
+            transform 0.18s ease-out,
+            overlay 0.18s allow-discrete,
+            display 0.18s allow-discrete;
+    }
+
+    .dialog[open] {
+        opacity: 1;
+        transform: none;
+    }
+
+    .dialog::backdrop {
+        opacity: 0;
+        transition:
+            opacity 0.18s ease-out,
+            overlay 0.18s allow-discrete,
+            display 0.18s allow-discrete;
+    }
+
+    .dialog[open]::backdrop {
+        opacity: 1;
+    }
+
+    @starting-style {
+        .dialog[open] {
+            opacity: 0;
+            transform: translateY(0.6rem) scale(0.98);
+        }
+
+        .dialog[open]::backdrop {
+            opacity: 0;
+        }
+    }
+
+    /* The drop-down list only exists while open, so a plain animation plays each time. */
+    @supports (appearance: base-select) {
+        .select::picker(select) {
+            animation: drop 0.14s ease-out;
+        }
+    }
+
+    .account-menu[open] ul {
+        animation: drop 0.14s ease-out;
+    }
+
+    @keyframes drop {
+        from {
+            opacity: 0;
+            transform: translateY(-0.3rem);
+        }
+    }
+}

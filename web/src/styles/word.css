@@ -1,0 +1,193 @@
+/* Word page: a printed-dictionary entry */
+.word-view {
+    max-width: 46rem;
+}
+
+.word-head {
+    display: flex;
+    flex-wrap: wrap;
+    align-items: baseline;
+    gap: 0.3rem 1rem;
+    padding-bottom: 0.45rem;
+    border-bottom: 1px solid var(--rule-strong);
+}
+
+.headword {
+    font-weight: 500;
+    font-size: clamp(1.65rem, 5vw, 2.1rem);
+    overflow-wrap: anywhere;
+    line-height: 1.3;
+    margin: 0;
+}
+
+.word-actions {
+    margin-left: auto;
+    display: flex;
+    gap: 0.8rem;
+    font-size: 0.9rem;
+}
+
+/* Which of several words with one spelling this is */
+.homograph {
+    margin-inline-start: 0.1em;
+    font-size: 0.6em;
+    color: var(--muted);
+}
+
+.same-spelling {
+    display: flex;
+    flex-wrap: wrap;
+    gap: 0.3rem 1rem;
+    margin: 0 0 0.6rem;
+    color: var(--muted);
+}
+
+.same-meaning {
+    margin-inline-start: 0.5rem;
+    color: var(--muted);
+    font-size: 0.9rem;
+}
+
+.pron {
+    display: flex;
+    flex-wrap: wrap;
+    gap: 0.1rem 1.25rem;
+    margin: 0.6rem 0 0;
+    color: var(--muted);
+}
+
+.pron-item {
+    white-space: nowrap;
+}
+
+.word-layout {
+    margin-top: 0.25rem;
+}
+
+/* #region Senses */
+.senses {
+    list-style: none;
+    margin: 0;
+    padding: 0;
+}
+
+.sense {
+    display: grid;
+    grid-template-columns: 1.6rem minmax(0, 1fr);
+    overflow-wrap: anywhere;
+    gap: 0 0.5rem;
+    padding: 0.65rem 0 0.65rem 0.5rem;
+    margin-left: -0.5rem;
+    border-left: 3px solid transparent;
+}
+
+.sense + .sense {
+    border-top: 1px dotted var(--rule-strong);
+}
+
+.sense:target {
+    border-left-color: var(--accent);
+    background: color-mix(in srgb, var(--accent) 6%, transparent);
+}
+
+.sense-no {
+    color: var(--accent);
+    font-weight: 400;
+    font-size: 1.15rem;
+    text-align: right;
+}
+
+.definition {
+    font-size: 1.1rem;
+    line-height: 1.75;
+    margin: 0;
+}
+
+.gloss-en {
+    color: var(--muted);
+    margin: 0.1rem 0 0;
+}
+
+.labels {
+    font-size: 0.8rem;
+    color: var(--muted);
+    margin-right: 0.4rem;
+}
+
+.example {
+    margin: 0.65rem 0 0;
+    line-height: 1.75;
+    padding-left: 0.9rem;
+    border-left: 2px solid color-mix(in srgb, var(--accent) 45%, var(--rule));
+}
+
+.example p {
+    margin: 0;
+}
+
+.example .meta,
+.cite {
+    color: var(--muted);
+    font-size: 0.82rem;
+}
+
+.cite a {
+    color: inherit;
+}
+/* #endregion */
+
+/* Pictures and recordings */
+.word-figure {
+    margin: 0.6rem 0 0;
+    display: grid;
+    gap: 0.25rem;
+    justify-items: start;
+}
+
+.word-figure img {
+    max-width: min(100%, 26rem);
+    height: auto;
+    border-radius: var(--radius);
+    border: 1px solid var(--rule);
+}
+
+.word-figure figcaption {
+    font-size: 0.85rem;
+    color: var(--muted);
+}
+
+.pron-audio {
+    height: 2rem;
+    vertical-align: middle;
+    margin-inline-start: 0.4rem;
+    max-width: 14rem;
+}
+
+/* Other forms of the word */
+.forms {
+    list-style: none;
+    margin: 0;
+    padding: 0;
+    columns: 18rem;
+    column-gap: 1.5rem;
+}
+
+.forms li {
+    break-inside: avoid;
+}
+
+/* On the word page the facts close the entry under a rule. */
+.facts-side {
+    margin: 1.75rem 0 0;
+    padding-top: 1rem;
+    border-top: 1px solid var(--rule-strong);
+}
+
+.origin-cite {
+    display: block;
+}
+
+.word-reports {
+    max-width: 46rem;
+    overflow-wrap: anywhere;
+}

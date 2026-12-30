@@ -1,0 +1,158 @@
+/* Text of editable site pages (the Bangla language page) and its editor. */
+
+/* Text written in the editor, as read on the page and as typed in the editor. */
+.doc {
+    max-width: 46rem;
+    font-size: 1.05rem;
+    line-height: 1.8;
+    overflow-wrap: anywhere;
+}
+
+.doc > :first-child {
+    margin-top: 0;
+}
+
+.doc p {
+    margin: 0 0 1rem;
+}
+
+.doc h2,
+.doc h3,
+.doc h4 {
+    font-weight: 500;
+    line-height: 1.35;
+    margin: 1.75rem 0 0.5rem;
+}
+
+.doc h2 {
+    font-size: 1.35rem;
+    padding-bottom: 0.2rem;
+    border-bottom: 1px solid var(--rule);
+}
+
+.doc h3 {
+    font-size: 1.25rem;
+}
+
+.doc h4 {
+    font-size: 1.1rem;
+}
+
+.doc ul,
+.doc ol {
+    margin: 0 0 1rem;
+    padding-left: 1.5rem;
+}
+
+.doc li > p {
+    margin-bottom: 0.25rem;
+}
+
+.doc blockquote {
+    margin: 0 0 1rem;
+    padding: 0.1rem 1rem;
+    color: var(--muted);
+    border-left: 3px solid var(--accent);
+}
+
+.doc hr {
+    margin: 1.5rem 0;
+    border: 0;
+    border-top: 1px solid var(--rule);
+}
+
+.compare-current {
+    margin: 1.5rem 0;
+}
+
+/* #region Editor */
+.rich {
+    background: var(--surface);
+    border: 1px solid var(--rule-strong);
+    border-radius: var(--radius);
+}
+
+.rich:focus-within {
+    border-color: var(--accent);
+}
+
+.rich-toolbar {
+    position: sticky;
+    top: 0;
+    z-index: 5;
+    display: flex;
+    flex-wrap: wrap;
+    gap: 0.25rem;
+    padding: 0.4rem;
+    background: var(--surface);
+    border-bottom: 1px solid var(--rule);
+    border-radius: var(--radius) var(--radius) 0 0;
+}
+
+.rich-btn {
+    min-width: 2.2rem;
+    height: 2.2rem;
+    padding: 0 0.5rem;
+    font: inherit;
+    font-weight: 600;
+    color: var(--ink);
+    background: var(--paper);
+    border: 1px solid var(--rule);
+    border-radius: var(--radius);
+    cursor: pointer;
+}
+
+.rich-btn:hover:not(:disabled) {
+    border-color: var(--accent);
+}
+
+.rich-btn[aria-pressed="true"] {
+    color: var(--on-accent);
+    background: var(--accent);
+    border-color: var(--accent);
+}
+
+.rich-btn:disabled {
+    opacity: 0.4;
+    cursor: default;
+}
+
+.rich-italic {
+    font-style: italic;
+}
+
+.rich-underline {
+    text-decoration: underline;
+}
+
+.rich-linkbar {
+    display: flex;
+    flex-wrap: wrap;
+    gap: 0.4rem;
+    padding: 0.5rem;
+    border-bottom: 1px solid var(--rule);
+}
+
+.rich-linkbar[hidden] {
+    display: none;
+}
+
+.rich-linkbar .input {
+    flex: 1 1 14rem;
+    width: auto;
+}
+
+.rich-surface {
+    padding: 0.75rem 1rem;
+}
+
+.rich-surface .doc {
+    max-width: none;
+    min-height: 16rem;
+    outline: none;
+}
+
+.rich-surface .doc a {
+    color: var(--accent);
+}
+/* #endregion */

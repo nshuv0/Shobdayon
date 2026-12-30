@@ -154,7 +154,7 @@ is saved, and the script shows that page's preview in a dialog.
 |---|---|
 | What a page shows | Its file in `web/src/pages/`, then the components it uses |
 | Words on a button or label | `locales/bn.json` and `locales/en.json`, then see below |
-| Colours and spacing | `web/src/styles/global.css` |
+| Colours and spacing | `web/src/styles/`: `base.css` for the colours, then one file per area (listed in `global.css`) |
 | What data a page gets | `web/src/lib/db.ts` |
 | Who may do something | `src/auth/permissions.ts` |
 | What happens on save | `src/edit/` |

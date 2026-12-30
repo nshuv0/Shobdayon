@@ -1,0 +1,436 @@
+/* Fields, buttons and messages in forms. */
+
+.form-page {
+    max-width: 26rem;
+}
+
+main > .form-page {
+    margin-inline: auto;
+    padding: clamp(1.1rem, 5vw, 1.75rem);
+    background: var(--surface);
+    border: 1px solid var(--rule);
+    border-radius: var(--radius-lg);
+}
+
+main > .form-page > .title {
+    margin-bottom: 0.25rem;
+}
+
+.form {
+    display: grid;
+    gap: 1rem;
+    margin: 1.25rem 0;
+}
+
+.field {
+    display: grid;
+    gap: 0.3rem;
+}
+
+.field label,
+.field .label {
+    font-size: 0.95rem;
+    font-weight: 500;
+    color: var(--ink);
+}
+
+.field .hint {
+    font-size: 0.875rem;
+    color: var(--muted);
+    margin: 0;
+}
+
+/* #region Fields */
+/* Text fields, drop-downs and text areas. */
+.input,
+.select,
+.textarea {
+    font: inherit;
+    color: var(--ink);
+    background-color: var(--surface);
+    border: 1px solid var(--rule-strong);
+    border-radius: var(--radius);
+    padding: 0.28rem 0.65rem;
+    line-height: 1.4;
+    width: 100%;
+    min-height: var(--control);
+    transition: border-color 0.12s;
+}
+
+.input,
+.textarea {
+    -webkit-appearance: none;
+    appearance: none;
+}
+
+input.input,
+select.select {
+    height: var(--control);
+}
+
+/* A file input holds its own button, which is taller than the usual control height. */
+input.input[type="file"] {
+    height: auto;
+    padding: 0.35rem;
+    cursor: pointer;
+}
+
+input.input[type="file"]::file-selector-button {
+    font: inherit;
+    color: var(--ink);
+    background: var(--sunken);
+    border: 1px solid var(--rule-strong);
+    border-radius: var(--radius);
+    padding: 0.3rem 0.9rem;
+    margin-inline-end: 0.8rem;
+    cursor: pointer;
+}
+
+input.input[type="file"]::file-selector-button:hover {
+    border-color: var(--accent);
+    color: var(--accent);
+}
+
+.input:hover,
+.select:hover,
+.textarea:hover {
+    border-color: var(--muted);
+}
+
+.input::placeholder,
+.textarea::placeholder {
+    color: var(--muted);
+    opacity: 0.75;
+}
+
+.input::-webkit-search-cancel-button {
+    -webkit-appearance: none;
+    appearance: none;
+}
+
+.textarea,
+textarea.input {
+    line-height: 1.5;
+    resize: vertical;
+}
+
+.select {
+    background-color: var(--paper);
+    cursor: pointer;
+}
+
+.select option {
+    color: var(--ink);
+    background: var(--surface);
+}
+
+/* Chrome's drop-down list: the same box as the field, and a grey hover instead of the system blue. */
+@supports (appearance: base-select) {
+    .select,
+    .select::picker(select) {
+        appearance: base-select;
+    }
+
+    .select::picker(select) {
+        padding: 0.25rem;
+        color: var(--ink);
+        background: var(--surface);
+        border: 1px solid var(--rule-strong);
+        border-radius: var(--radius);
+    }
+
+    .select::picker-icon {
+        color: var(--muted);
+    }
+
+    /* A long chosen text is cut with an ellipsis instead of pushing the field wider. Base.astro
+       adds the <button><selectedcontent> part that makes this possible. */
+    .select {
+        min-width: 0;
+        max-width: 100%;
+    }
+
+    .select > button {
+        display: flex;
+        align-items: center;
+        gap: 0.4rem;
+        width: 100%;
+        min-width: 0;
+        margin: 0;
+        padding: 0;
+        font: inherit;
+        color: inherit;
+        text-align: left;
+        background: none;
+        border: 0;
+    }
+
+    .select selectedcontent {
+        display: block;
+        flex: 1;
+        min-width: 0;
+        overflow: hidden;
+        text-overflow: ellipsis;
+        white-space: nowrap;
+    }
+
+    .select::picker-icon {
+        flex: none;
+    }
+
+    .select::picker(select) {
+        max-width: min(34rem, calc(100vw - 1.5rem));
+    }
+
+    .select option {
+        padding: 0.35rem 0.6rem;
+        border-radius: 5px;
+    }
+
+    .select option:hover,
+    .select option:focus-visible {
+        color: var(--ink);
+        background: var(--sunken);
+    }
+
+    .select option:checked {
+        font-weight: 600;
+        background: var(--sunken);
+    }
+
+    .select option::checkmark {
+        color: var(--accent);
+    }
+}
+
+/* Chrome and Safari keep the browser's own drop-down arrow. Firefox draws a different one, so it
+   gets the same arrow drawn by the page. */
+@-moz-document url-prefix() {
+    .select {
+        -moz-appearance: none;
+        appearance: none;
+        padding-right: 2rem;
+        background-image: var(--chevron);
+        background-repeat: no-repeat;
+        background-position: right 0.7rem center;
+        background-size: 0.65rem;
+    }
+}
+
+.input:focus,
+.select:focus,
+.textarea:focus {
+    outline: none;
+    border-color: var(--accent);
+    box-shadow: 0 0 0 3px color-mix(in srgb, var(--accent) 22%, transparent);
+}
+
+.input[type="date"] {
+    min-width: 11rem;
+}
+
+.input[type="date"]::-webkit-calendar-picker-indicator {
+    cursor: pointer;
+    opacity: 0.7;
+}
+
+:root[data-theme="dark"] .input[type="date"]::-webkit-calendar-picker-indicator {
+    filter: invert(1);
+}
+
+input[type="file"] {
+    font: inherit;
+    font-size: 0.92rem;
+    color: var(--muted);
+    max-width: 100%;
+}
+
+input[type="file"]::file-selector-button {
+    font: inherit;
+    font-weight: 600;
+    color: var(--ink);
+    background: var(--surface);
+    border: 1px solid var(--rule-strong);
+    border-radius: var(--radius);
+    height: var(--control);
+    padding: 0 1rem;
+    margin-right: 0.75rem;
+    cursor: pointer;
+    transition: border-color 0.12s;
+}
+
+input[type="file"]::file-selector-button:hover {
+    border-color: var(--accent);
+}
+
+input[type="checkbox"],
+input[type="radio"] {
+    -webkit-appearance: none;
+    appearance: none;
+    flex: none;
+    width: 1.15rem;
+    height: 1.15rem;
+    margin: 0;
+    vertical-align: -0.2rem;
+    background: var(--surface) center / 0.8rem no-repeat;
+    border: 1.5px solid var(--rule-strong);
+    border-radius: 4px;
+    cursor: pointer;
+}
+
+input[type="radio"] {
+    border-radius: 50%;
+}
+
+input[type="checkbox"]:checked {
+    background-color: var(--accent);
+    border-color: var(--accent);
+    background-image: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 12 12'%3E%3Cpath d='M2.2 6.3l2.6 2.6 5-5.6' fill='none' stroke='white' stroke-width='1.8' stroke-linecap='round' stroke-linejoin='round'/%3E%3C/svg%3E");
+}
+
+input[type="radio"]:checked {
+    background-color: var(--surface);
+    border-color: var(--accent);
+    background-image: radial-gradient(circle, var(--accent) 0 0.28rem, transparent 0.3rem);
+    background-size: 100% 100%;
+}
+
+input[type="checkbox"]:hover,
+input[type="radio"]:hover {
+    border-color: var(--accent);
+}
+
+/* A checkbox or radio button with its text. */
+.check {
+    display: flex;
+    gap: 0.5rem;
+    align-items: center;
+}
+
+/* A field only programs fill in. */
+.off-screen {
+    position: absolute;
+    left: -100vw;
+}
+/* #endregion */
+
+/* #region Buttons */
+.btn {
+    display: inline-flex;
+    text-decoration: none;
+    align-items: center;
+    justify-content: center;
+    font: inherit;
+    font-size: 0.93rem;
+    font-weight: 500;
+    color: var(--on-accent);
+    background: var(--accent);
+    border: 1px solid var(--accent);
+    border-radius: var(--radius);
+    min-height: var(--control);
+    padding: 0.18rem 0.9rem;
+    text-align: center;
+    cursor: pointer;
+    justify-self: start;
+    -webkit-appearance: none;
+    appearance: none;
+    transition:
+        background-color 0.12s,
+        border-color 0.12s,
+        color 0.12s;
+}
+
+.btn:hover {
+    color: var(--on-accent);
+    background: var(--accent-strong);
+    border-color: var(--accent-strong);
+}
+
+.btn:active {
+    transform: translateY(1px);
+}
+
+.btn-quiet {
+    color: var(--ink);
+    background: var(--paper);
+    border-color: var(--rule);
+}
+
+.btn-quiet:hover {
+    color: var(--accent-strong);
+    background: var(--paper);
+    border-color: var(--rule-strong);
+}
+
+.link-button {
+    padding: 0;
+    font: inherit;
+    font-size: 0.875rem;
+    color: var(--muted);
+    text-decoration: underline;
+    background: none;
+    border: 0;
+    cursor: pointer;
+}
+
+.form-actions {
+    display: flex;
+    flex-wrap: wrap;
+    gap: 0.6rem;
+}
+/* #endregion */
+
+/* #region Messages */
+.errors {
+    margin: 0;
+    padding: 0.7rem 0.9rem 0.7rem 1.9rem;
+    color: var(--draft-ink);
+    background: var(--draft-bg);
+    border-radius: var(--radius);
+}
+
+.notice {
+    margin: 0 0 1rem;
+    padding: 0.7rem 1rem;
+    background: var(--surface);
+    border: 1px solid var(--rule);
+    border-left: 4px solid var(--accent);
+    border-radius: var(--radius);
+}
+
+.saved {
+    color: var(--muted);
+    font-size: 0.85rem;
+}
+
+.error-inline {
+    color: var(--draft-ink);
+    font-size: 0.85rem;
+}
+
+.field-error {
+    margin: 0.25rem 0 0;
+    font-size: 0.85rem;
+    color: var(--accent);
+}
+
+[aria-invalid="true"] {
+    border-color: var(--accent);
+}
+/* #endregion */
+
+/* A group of radio buttons. After [aria-invalid], which a group with a mistake also gets. */
+.status-choices {
+    border: 0;
+    padding: 0;
+    margin: 0;
+    display: grid;
+    gap: 0.4rem;
+}
+
+.form-links {
+    display: flex;
+    flex-wrap: wrap;
+    gap: 0.5rem 1.25rem;
+    font-size: 0.95rem;
+}
