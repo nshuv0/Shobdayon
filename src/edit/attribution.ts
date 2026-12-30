@@ -1,5 +1,6 @@
 import type { Citation, LexicalEntry, Relation } from "../schema/entry";
 import { SHOBDAYON_SOURCE_ID } from "../schema/vocab";
+import { storedJson } from "./history";
 
 /** What the simple editor cites an edit to: who wrote it, or the published source they named. */
 export type EditSource = { source: string; text: string };
@@ -21,6 +22,15 @@ export function editCitation(edit: EditSource, who: string, kind: "added" | "edi
     if (/^https?:\/\//iu.test(text)) c.url = text;
     else if (text !== "") c.note = text;
     return c;
+}
+
+/**
+ * Whether an edit wrote anything, so that it needs a source or the person's declaration. The
+ * homograph number is filing, not writing: changing only it does not count.
+ */
+export function isWritingChanged(entry: LexicalEntry, base: LexicalEntry | null): boolean {
+    const written = (e: LexicalEntry): string => storedJson({ ...e, homograph: 1 });
+    return base === null || written(entry) !== written(base);
 }
 
 /**

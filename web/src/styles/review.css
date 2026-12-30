@@ -196,6 +196,10 @@
     min-height: calc(100dvh - 14rem);
 }
 
+.check-word > .errors {
+    margin-bottom: 1.25rem;
+}
+
 .check-page kbd {
     margin-left: 0.35rem;
     padding: 0 0.35rem;

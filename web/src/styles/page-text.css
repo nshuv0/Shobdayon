@@ -12,6 +12,11 @@
     margin-top: 0;
 }
 
+/* An old version's text, right below its details */
+.facts + .doc {
+    margin-top: 1.5rem;
+}
+
 .doc p {
     margin: 0 0 1rem;
 }

@@ -46,8 +46,8 @@ const ENTRY_TARGET = /^bn:\d+$/u;
  * The form's `view` field says which editor layout posted it. In the `simple` layout there are no
  * citation rows and no relation rows: an item keeps its citations from the base when the form has
  * none for it (`src/edit/attribution.ts` then credits new and changed items), relations come from
- * the word lists (`rel_synonym` and so on), and fields the layout does not show (features,
- * homograph when hidden) keep the base's values.
+ * the word lists (`rel_synonym` and so on), and fields the form does not show (features, homograph
+ * when hidden, the editorial note for people who may not see it) keep the base's values.
  */
 export function entryFromForm(
     form: FormData,
@@ -174,7 +174,9 @@ export function entryFromForm(
         entry.homograph = /^\d+$/u.test(homograph) ? Number(homograph) : NaN;
     if (base?.extensions !== undefined) entry.extensions = structuredClone(base.extensions);
     const note = text(tree["editorial_note"]);
-    if (note !== "") entry.editorial_note = note;
+    if (tree["editorial_note"] === undefined && mediaBase?.editorial_note !== undefined) {
+        entry.editorial_note = mediaBase.editorial_note;
+    } else if (note !== "") entry.editorial_note = note;
     return entry;
 }
 

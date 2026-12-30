@@ -5,9 +5,9 @@ import { can } from "../../../src/auth/permissions";
 import type { User } from "../../../src/auth/users";
 import { findRoot } from "../../../src/config/settings";
 import { readSources } from "../../../src/db/sources";
-import { attribute, editCitation } from "../../../src/edit/attribution";
+import { attribute, editCitation, isWritingChanged } from "../../../src/edit/attribution";
 import { entryFromForm, fieldOfPath, formFromEntry } from "../../../src/edit/form";
-import { currentVersion, storedJson } from "../../../src/edit/history";
+import { currentVersion } from "../../../src/edit/history";
 import {
     approveProposal,
     canSeeProposal,
@@ -352,10 +352,7 @@ async function fillFromPosted(
 
 /** Why the source named in the simple layout will not do (a text key), or null. */
 function sourceProblem(view: EditorView, entry: LexicalEntry): string | null {
-    // The homograph number is filing, not writing: changing only it needs no declaration.
-    const written = (e: LexicalEntry): string => storedJson({ ...e, homograph: 1 });
-    const changed = view.mediaBase === null || written(entry) !== written(view.mediaBase);
-    if (!changed) return null;
+    if (!isWritingChanged(entry, view.mediaBase)) return null;
     const from = readSources(db()).find((s) => s.id === view.sourceChoice);
     if (from !== undefined && from.redistribution !== "allowed") return "editor.result.unquotable";
     if (view.sourceChoice === SHOBDAYON_SOURCE_ID && !view.declared) {
