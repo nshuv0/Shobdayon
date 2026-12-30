@@ -41,7 +41,7 @@ export function baseUrl(astro: AstroGlobal): string {
     return domain ? `https://${domain}` : astro.url.origin;
 }
 
-/** The visitor's IP (Astro uses X-Forwarded-For only for an allowed domain, i.e. behind Caddy). */
+/** The visitor's IP (Astro uses X-Forwarded-For only for an allowed domain, i.e. behind the proxy). */
 export function clientIp(astro: Pick<AstroGlobal, "clientAddress">): string | null {
     try {
         return astro.clientAddress;

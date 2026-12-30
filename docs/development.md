@@ -80,14 +80,14 @@ Run Mailpit in Docker and the website on the host. Leave `mail.smtpUrl` and `sit
 in development. The default SMTP destination is `127.0.0.1:1025`.
 
 ```sh
-docker compose up -d mailpit
+docker compose -f compose.local.yaml up -d
 bun run web:dev
 ```
 
 Register with a test address at [the local site](http://localhost:4321/register/), then open
 [Mailpit](http://127.0.0.1:8025/) to follow the verification link. Test password reset at
 `/forgot/` the same way. Mailpit captures messages locally. Both ports are bound to loopback.
-Stop it with `docker compose stop mailpit`. The inbox is temporary.
+Stop it with `docker compose -f compose.local.yaml down`. The inbox is temporary.
 
 ## Commands
 
@@ -120,6 +120,7 @@ or out-of-date schema files (`schema check`). 2 means a usage or IO failure, or 
 | `sources/` | Raw third-party downloads; gitignored |
 | `src/` | The TypeScript code: `schema`, `text`, `db`, `store`, `validation`, `import`, `auth`, `edit`, `cli` |
 | `web/` | The website |
-| `Dockerfile`, `compose.yaml`, `Caddyfile` | Deployment with Docker |
+| `Dockerfile`, `compose.yaml` | Deployment with Docker |
+| `compose.local.yaml` | Mailpit, for development |
 | `tests/` | Unit and integration tests, and Bengali fixtures |
 | `docs/` | Project documentation |

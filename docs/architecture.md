@@ -126,11 +126,11 @@ and every rule lives in `src/auth/`, which the website and the CLI share.
   which 300 searches and 30 form posts (120 for reviewers), per account when signed in and per IP address otherwise. An
   IPv6 /64 counts as one address. Over the limit the answer is 429 with `Retry-After`, and only a
   visitor's first refusal in a minute is logged. Static files are not counted. The counts are in
-  memory, so they restart with the site. The address comes from Caddy, which replaces any
-  `X-Forwarded-For` a visitor sends. So `site.domain` must be set (without it every visitor has
-  Caddy's address and shares one limit), and the Bun server's port must never be public. An attack
-  from thousands of addresses needs a service in front of the site, such as Cloudflare; Caddy would
-  then need `trusted_proxies` to see visitors' addresses.
+  memory, so they restart with the site. The address comes from the reverse proxy, which
+  must replace any `X-Forwarded-For` a visitor sends (Caddy does). So `site.domain` must be set
+  (without it every visitor has the proxy's address and shares one limit), and the Bun server's port
+  must never be public. An attack from thousands of addresses needs a service in front of the site,
+  such as Cloudflare; Caddy would then need `trusted_proxies` to see visitors' addresses.
 - **Audit log:** registrations, verifications, sign-ins (and failures), sign-outs, password changes
   and resets, role and status changes, each with who, whom, when, IP and details (a reason for admin
   actions).
@@ -301,7 +301,8 @@ files in the same form as the text, so they are part of the same save and the sa
 - **Serving.** `GET /media/images|audio/<file>` is answered by the middleware. A file a published
   word uses is public (immutable cache); a pending one is shown only to its uploader and to
   maintainers and above (`no-store`). Audio supports `Range`. `nosniff` and a locked-down CSP.
-- **Limits.** 30 uploads per person per 24 hours, 10 files per save, 12 MB per request (Caddy).
+- **Limits.** 30 uploads per person per 24 hours, 10 files per save, 12 MB per request
+  (`MAX_REQUEST_BYTES` in `src/limits/request-limits.ts`; over it the answer is 413).
 - **Cleanup.** `shobdayon media prune` deletes ledger files older than seven days (default) that
   no live word, saved version or proposal names. Files not in the ledger are never touched.
 - **Backups.** Media is not in the database, and the files never change once written, so
@@ -354,6 +355,7 @@ All settings files are gitignored except `config/settings.example.json`, which h
 | `mail.from` | `Shobdayon <no-reply@localhost>` | Sender of account emails. Use a verified domain in Production. |
 
 The CLI's `--data` and `--db` override the data settings. `user create` accepts `SHOBDAYON_PASSWORD`.
+Secrets and server options are environment variables, all explained in [`.env.example`](../.env.example).
 
 `SHOBDAYON_DATA_KEYS` holds the encryption keys as `id:key,id:key`, each key 32 bytes in base64. The
 first encrypts; the others only read older values. Production requires it. Other environments fall
@@ -398,13 +400,14 @@ Adding a key without losing texts edited on the live site:
 
 ## Deployment
 
-Behind Caddy the server sees `http://web:4321`; the site's domain (`site.domain`, read at build time)
+Behind the reverse proxy the server sees plain HTTP; the site's domain (`site.domain`, read at build time)
 is put in Astro's `security.allowedDomains`, so the forwarded host, protocol and client IP are
 trusted for it and nothing else.
 
-`compose.yaml` runs two containers: Caddy (ports 80 and 443, automatic HTTPS for
-`$SHOBDAYON_DOMAIN`, which Caddy needs separately because it cannot read the settings files) and the
-Bun server built from the `Dockerfile`, with `./config` mounted read-only. The image holds only code;
+`compose.yaml` runs two containers from the same `Dockerfile`: `web`, the Bun server, with `./config`
+mounted read-only, and `backup`. HTTPS is left to a reverse proxy that is managed separately; `web`
+opens no port and joins the proxy's Docker network as `shobdayon`. `compose.local.yaml` is for
+development and holds only Mailpit. The image holds only code;
 the host's `./data` (database, exports, registry, media) and `./sources` (raw downloads) are mounted,
 so data survives rebuilds and the `shobdayon` command can run in the same image with
 `docker compose run --rm web bun run shobdayon <command>`.

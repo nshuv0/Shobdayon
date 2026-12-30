@@ -14,6 +14,9 @@ export type RequestInfo = {
 /** `refused-again` is every refusal after a visitor's first in a minute: not worth a log line. */
 export type LimitResult = "ok" | "refused" | "refused-again";
 
+/** A picture is at most 5 MB, a recording 2 MB, and a save takes a few at most. */
+export const MAX_REQUEST_BYTES = 12 * 1024 * 1024;
+
 const MINUTE = 60_000;
 /** Generous, because many people can share one address (mobile networks, universities). */
 const REQUESTS_PER_MINUTE = 600;
@@ -21,6 +24,11 @@ const REQUESTS_PER_MINUTE = 600;
 const SEARCHES_PER_MINUTE = 300;
 const POSTS_PER_MINUTE = 30;
 const REVIEWER_POSTS_PER_MINUTE = 120;
+
+/** Whether a request says (in `Content-Length`) that it is bigger than the site accepts. */
+export function isTooLarge(contentLength: string | null): boolean {
+    return Number(contentLength ?? 0) > MAX_REQUEST_BYTES;
+}
 
 /** Limits every request by account when signed in, otherwise by IP address. */
 export class RequestLimits {

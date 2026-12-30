@@ -1,20 +1,16 @@
-# Production: Caddy (HTTPS) in front of the Bun server. The site reads config/settings.json and
-# config/settings.Production.json (mounted read-only; see config/settings.example.json). Caddy
-# cannot read those, so it gets the domain separately:
-#   SHOBDAYON_DOMAIN=dict.example.org docker compose up -d --build
-# Data lives in ./data on the host (database, exports, source registry, media), so it survives
-# rebuilds. Backups go to ./backups, or to SHOBDAYON_BACKUP_DIR from .env. Run the command line
-# tool in the same image, for example:
+# Production: the website and its daily backup. For your own computer, see compose.local.yaml.
+#
+# HTTPS is not included. The site opens no port; it joins the Docker network of your own Caddy (or
+# another reverse proxy), which reaches it at shobdayon:4321. Set SHOBDAYON_PROXY_NETWORK in .env to
+# that network's name. See docs/deployment.md.
+#
+# The site reads config/settings.json and config/settings.Production.json (mounted read-only; see
+# config/settings.example.json). Data lives in ./data on the host (database, exports, source
+# registry, media), so it survives rebuilds. Backups go to ./backups, or to SHOBDAYON_BACKUP_DIR from
+# .env. Run the command line tool in the same image, for example:
 #   docker compose run --rm web bun run shobdayon text import locales
 
 services:
-  mailpit:
-    image: axllent/mailpit:v1.35.1
-    profiles: ["local"]
-    ports:
-      - "127.0.0.1:1025:1025"
-      - "127.0.0.1:8025:8025"
-
   web:
     environment:
       SHOBDAYON_LOG_LEVEL: ${SHOBDAYON_LOG_LEVEL:-info}
@@ -26,8 +22,11 @@ services:
       - ./data:/app/data
       - ./sources:/app/sources
       - ./config:/app/config:ro
-    expose:
-      - "4321"
+    networks:
+      default:
+      proxy:
+        aliases:
+          - shobdayon
 
   # Saves a copy of the database and new uploads once a day (docs/deployment.md, "Backups"). After a
   # failure it tries again in an hour; `docker compose ps` says "unhealthy" after 26 hours without a
@@ -50,22 +49,7 @@ services:
       - ./config:/app/config:ro
       - ${SHOBDAYON_BACKUP_DIR:-./backups}:/app/backups
 
-  caddy:
-    image: caddy:2.11.9-alpine
-    restart: unless-stopped
-    depends_on:
-      - web
-    ports:
-      - "80:80"
-      - "443:443"
-      - "443:443/udp"
-    environment:
-      SHOBDAYON_DOMAIN: ${SHOBDAYON_DOMAIN:-localhost}
-    volumes:
-      - ./Caddyfile:/etc/caddy/Caddyfile:ro
-      - caddy_data:/data
-      - caddy_config:/config
-
-volumes:
-  caddy_data:
-  caddy_config:
+networks:
+  proxy:
+    name: ${SHOBDAYON_PROXY_NETWORK:-caddy}
+    external: true

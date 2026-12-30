@@ -1,5 +1,6 @@
 import { defineMiddleware } from "astro:middleware";
 import { sessionUser } from "../../src/auth/sessions";
+import { isTooLarge } from "../../src/limits/request-limits";
 import { currentRequestId, logger, withRequestId } from "../../src/logging/logger";
 import { SESSION_COOKIE } from "./lib/auth";
 import { db } from "./lib/db";
@@ -27,6 +28,8 @@ export const onRequest = defineMiddleware((context, next) => {
             log = limit === "refused"; // a flood must not fill the log
             return withLang(context.locals.lang, tooManyRequests);
         }
+        if (isTooLarge(context.request.headers.get("content-length")))
+            return new Response(null, { status: 413 });
         const response = isMediaPath(context.url.pathname)
             ? await serveMedia(context.url.pathname, context.request, context.locals.user)
             : await withLang(context.locals.lang, next);

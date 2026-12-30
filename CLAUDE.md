@@ -40,9 +40,11 @@ bun run shobdayon user rekey      # encrypt account data with the first key in $
 bun run web:build                 # server build in web/dist/ (cd web && bun install first)
 bun run web:start                 # run it (database from the settings, default data/shobdayon.db)
 bun run web:dev
-docker compose up -d --build      # deploy: Caddy + the Bun server; ./data and ./config mounted
+docker compose up -d --build      # deploy: the Bun server + daily backup; ./data and ./config mounted
+docker compose -f compose.local.yaml up -d   # development: Mailpit
 ```
 
+Secrets and server options come from environment variables; every one is explained in `.env.example` (add new ones there).
 Settings come from `config/settings.json` and `config/settings.<SHOBDAYON_ENV>.json` (all gitignored
 except `settings.example.json`). Every data command takes `--data <dir>` (registry and media) and
 `--db <file>`, defaulting to the settings.
@@ -75,7 +77,7 @@ Exit codes: 0 ok, 1 findings / refused load / out-of-date schema, 2 usage or IO 
 - `data/`: source registry (`sources/sources.json`, in git), audio, images; and, gitignored, `shobdayon.db` and `exports/`. Word data is not in git.
 - `sources/`: raw downloads and import reports (gitignored).
 - `web/`: the Astro website (own package.json). server-rendered under Bun; `src/lib/db.ts` holds the connection and queries; `src/middleware.ts` puts the signed-in user in `Astro.locals` and serves `/media/...` (`src/lib/media.ts`; a page route cannot, because of the trailing-slash rule); `src/lib/auth.ts` has cookies, limiters and `requireUser(Astro, permission)`; account pages post to themselves; the admin portal is `src/pages/admin/` with `layouts/Admin.astro`; pages in `src/pages/`, search results are HTML from `/search/` (`/api/search.json` serves the word editor); interface text by key with the global `t("area.key", params)` (no import; `src/lib/text.ts`, declared in `env.d.ts`), in the request's language from the `lang` cookie (`num()` and `codeName()` in `src/lib/text.ts` follow it too); never write interface text in a page, add a key to both locale files.
-- `Dockerfile`, `compose.yaml`, `Caddyfile`: deployment. The image holds code only; `./data`, `./sources` and `./config` are mounted.
+- `Dockerfile`, `compose.yaml`: deployment, behind a reverse proxy managed outside this repo (the site joins its Docker network as `shobdayon`, no public port). `compose.local.yaml`: Mailpit for development. The image holds code only; `./data`, `./sources` and `./config` are mounted.
 - `docs/`: public docs for contributors. `tests/`: unit, integration, fixtures.
 
 ## Coding style

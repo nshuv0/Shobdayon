@@ -6,30 +6,53 @@ How to put Shobdayon on a server and look after it. To run it on your own comput
 
 ## Deploying with Docker
 
-`compose.yaml` runs the site behind [Caddy](https://caddyserver.com/), which gets HTTPS
-certificates automatically. On a server with Docker, point your domain's DNS at it, then:
+You need a server with Docker, your domain's DNS pointing at it, and a reverse proxy for HTTPS (see
+[HTTPS with your own Caddy](#https-with-your-own-caddy)). `compose.yaml` runs the site and a daily
+backup. Then:
 
 ```sh
 git clone <repository> shobdayon && cd shobdayon
 mkdir -p sources backups && sudo chown -R 1000:1000 data sources backups   # the container runs as uid 1000
 # Settings, kept out of git: the domain and email
 cp config/settings.example.json config/settings.Production.json   # then edit site.domain and mail
+cp .env.example .env && chmod 600 .env   # then fill it in: each key is explained there
+docker network create caddy   # only if your proxy has no network yet; see the next section
 docker compose build
 # Put the database in place first: see "The database" below.
 docker compose run --rm web bun run shobdayon text import locales   # the interface text
 docker compose run --rm web bun run shobdayon export      # the files /download/ serves
-# Configure .env as described in Production email and Encryption keys first.
 docker compose up -d
 docker compose run --rm web bun run shobdayon user create <you> <your-email> --role superadmin
 ```
 
-Everything the site keeps lives in `./data` on the host (database, exports, source registry,
-media), so rebuilding or updating the image never touches it. The domain is built into the image,
-so changing `site.domain` needs `docker compose up -d --build` (and the same domain in `.env` for
-Caddy). Other settings need only `docker compose restart web`. Every `shobdayon` command runs the
-same way, for example `docker compose run --rm web bun run shobdayon validate`. After an import,
-run `export` again to refresh the downloads. To update the code: `git pull`, then
-`docker compose up -d --build`.
+Everything the site keeps lives in `./data` on the host (database, exports, source registry, media),
+so rebuilding or updating the image never touches it. The domain is built into the image, so
+changing `site.domain` needs `docker compose up -d --build`. Other settings need only
+`docker compose restart web`. Every `shobdayon` command runs the same way, for example
+`docker compose run --rm web bun run shobdayon validate`. After an import, run `export` again to
+refresh the downloads. To update the code: `git pull`, then `docker compose up -d --build`.
+
+### HTTPS with your own Caddy
+
+The site opens no port. It joins the Docker network your [Caddy](https://caddyserver.com/) container
+is on, where its address is `shobdayon:4321`. The network must exist before the site starts. If it
+isn't called `caddy`, put its name in `.env` (`docker network ls` lists them):
+
+```dotenv
+SHOBDAYON_PROXY_NETWORK=your_network
+```
+
+Add the site to your Caddyfile, with the same domain as `site.domain`, and reload Caddy:
+
+```caddyfile
+dict.example.org {
+	encode zstd gzip
+	reverse_proxy shobdayon:4321
+}
+```
+
+With another proxy, pass the original `Host`, set `X-Forwarded-Proto`, and replace (don't extend) any
+`X-Forwarded-For` the visitor sent: the request limits trust that address. Never publish port 4321.
 
 ### The database
 
@@ -59,10 +82,9 @@ For example, merge these keys into your existing settings.
 }
 ```
 
-Set these values in the repository's untracked `.env` on the server, replacing both examples.
+Set the key in `.env` on the server (see [`.env.example`](../.env.example)).
 
 ```dotenv
-SHOBDAYON_DOMAIN=dict.example.org
 RESEND_API_KEY=replace_with_your_sending_key
 ```
 
@@ -83,7 +105,7 @@ Create a key:
 openssl rand -base64 32
 ```
 
-Add it to the untracked `.env` on the server with a short ID of your choice (a-z and 0-9).
+Add it to `.env` on the server with a short ID of your choice (a-z and 0-9).
 
 ```dotenv
 SHOBDAYON_DATA_KEYS=k1:replace_with_the_generated_key

@@ -2,7 +2,12 @@ import { describe, expect, test } from "bun:test";
 import { login } from "../../src/auth/flows";
 import { openDatabase } from "../../src/db/open";
 import { RateLimiter, visitorKey } from "../../src/limits/rate-limit";
-import { type RequestInfo, RequestLimits } from "../../src/limits/request-limits";
+import {
+    isTooLarge,
+    MAX_REQUEST_BYTES,
+    type RequestInfo,
+    RequestLimits,
+} from "../../src/limits/request-limits";
 
 const MINUTE = 60_000;
 
@@ -59,6 +64,12 @@ describe("RateLimiter", () => {
         limiter.hit("ip:new", 1000 + MINUTE);
         expect(limiter.size).toBe(1);
     });
+});
+
+test("isTooLarge goes by the announced size", () => {
+    expect(isTooLarge(null)).toBe(false);
+    expect(isTooLarge(String(MAX_REQUEST_BYTES))).toBe(false);
+    expect(isTooLarge(String(MAX_REQUEST_BYTES + 1))).toBe(true);
 });
 
 describe("RequestLimits", () => {

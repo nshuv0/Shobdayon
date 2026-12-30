@@ -7,6 +7,7 @@ All notable changes to this project are documented here. The format follows
 
 ### Added
 
+- `.env.example` lists and explains every environment variable.
 - For the public repository: a code of conduct, a security policy, issue and pull request templates,
   and separate guides for working on the code (`docs/development.md`) and running a server
   (`docs/deployment.md`), both moved out of a shorter README. Both logos as 2048-pixel PNGs.
@@ -30,6 +31,10 @@ All notable changes to this project are documented here. The format follows
 
 ### Changed
 
+- The `Caddyfile` and the Caddy container are gone: HTTPS is left to a reverse proxy you run
+  yourself. The site opens no port and joins the proxy's Docker network (`SHOBDAYON_PROXY_NETWORK`,
+  default `caddy`) as `shobdayon:4321`. The site itself now refuses requests over 12 MB, which Caddy
+  did before. Mailpit moved to `compose.local.yaml`; `compose.yaml` is for production only.
 - The ten database migrations are now one, `drizzle/0000_baseline.sql`. A database that ran all ten
   works as before. An older one is refused, unchanged: open it once with the version from before this
   change. Databases from before Drizzle are no longer taken over.
