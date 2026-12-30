@@ -39,6 +39,13 @@ h1.title {
     border-bottom: 1px solid var(--rule);
 }
 
+/* Notes: totals, introductions, "nothing yet", links back */
+.search-hint {
+    margin-top: 0.4rem;
+    font-size: 0.85rem;
+    color: var(--muted);
+}
+
 /* Pages of plain text (about, privacy, terms, download) */
 .prose {
     max-width: var(--measure);

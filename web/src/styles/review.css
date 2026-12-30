@@ -69,10 +69,6 @@
     margin-top: 1.5rem;
 }
 
-.compare .before {
-    color: var(--draft-ink);
-}
-
 /* #region Changes in words (proposals and history) */
 .changes {
     display: grid;

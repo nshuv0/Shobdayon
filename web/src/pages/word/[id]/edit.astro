@@ -17,7 +17,7 @@ if (view instanceof Response) return view;
 <Base wide title={`${t("editor.editTitle", { lemma: live.lemma })}: ${t("site.name")}`}>
     <h1 class="title">{t("editor.editTitle", { lemma: live.lemma })}</h1>
     <p class="search-hint">
-        <a href={`/word/${slugOf(id)}/`}>{t("editor.backToWord")}</a> ·
+        <a href={`/word/${slugOf(id)}/`}>{t("editor.backToWord")}</a> ·{" "}
         <a href={`/word/${slugOf(id)}/history/`}>{t("word.history")}</a>
         {view !== null && view.proposal !== null && <> · <a href={`/proposals/${view.proposal.id}/`}>{t("editor.openProposal")}</a></>}
     </p>

@@ -96,12 +96,6 @@ a.stat:hover {
     font-size: 0.95rem;
 }
 
-.admin-forms {
-    display: grid;
-    grid-template-columns: repeat(auto-fit, minmax(18rem, 1fr));
-    gap: 2rem;
-}
-
 @media (max-width: 760px) {
     .admin {
         grid-template-columns: minmax(0, 1fr);

@@ -21,7 +21,7 @@ const { proposals, total } = listProposals(db(), {
 <Base title={`${t("nav.contributions")}: ${t("site.name")}`}>
     <h1 class="title">{t("nav.contributions")}</h1>
     <p>
-        <a href="/word/new/">{t("editor.newTitle")}</a> ·
+        <a href="/word/new/">{t("editor.newTitle")}</a> ·{" "}
         <a href={`/u/${encodeURIComponent(user.username)}/`}>{t("contributions.published")}</a>
     </p>
     {total === 0 ? (
