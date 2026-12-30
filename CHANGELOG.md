@@ -130,3 +130,7 @@ All notable changes to this project are documented here. The format follows
   contribution guidelines and release process outline.
 - Licences: MIT for code (`LICENSE`), CC BY-SA 4.0 for data (`LICENSE-DATA.md`).
 - GitHub Actions CI with a DCO sign-off check on pull requests.
+
+### Fixed
+
+- The browser no longer loads the site icons again on every page change (seen in Firefox).
