@@ -29,8 +29,9 @@ services:
     expose:
       - "4321"
 
-  # Saves a copy of the database and new uploads once a day (README, "Backups"). After a failure it
-  # tries again in an hour; `docker compose ps` says "unhealthy" after 26 hours without a new copy.
+  # Saves a copy of the database and new uploads once a day (docs/deployment.md, "Backups"). After a
+  # failure it tries again in an hour; `docker compose ps` says "unhealthy" after 26 hours without a
+  # new copy.
   backup:
     build: .
     init: true

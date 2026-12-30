@@ -7,6 +7,9 @@ All notable changes to this project are documented here. The format follows
 
 ### Added
 
+- For the public repository: a code of conduct, a security policy, issue and pull request templates,
+  and separate guides for working on the code (`docs/development.md`) and running a server
+  (`docs/deployment.md`), both moved out of a shorter README. Both logos as 2048-pixel PNGs.
 - Sources and word lists in the admin portal (backend phase 3): maintainers add, edit and delete
   sources to cite (the repository's stay read-only) and add, rename or retire usage labels and
   regions (new table `list_terms`). Quoted and adapted examples now need a source whose licence

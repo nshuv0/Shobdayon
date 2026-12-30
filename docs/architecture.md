@@ -307,7 +307,7 @@ files in the same form as the text, so they are part of the same save and the sa
 ## Backups
 
 `src/backup/backup.ts`, run by `shobdayon backup` and once a day by the `backup` service in
-`compose.yaml`. Restoring is described in the README.
+`compose.yaml`. Restoring is described in [deployment.md](deployment.md#backups).
 
 - The database is opened read-only and copied with `VACUUM INTO`, so the site can keep writing and a
   backup never migrates or changes it. The copy goes through SQLite's integrity check, is compressed,
@@ -355,7 +355,8 @@ The CLI's `--data` and `--db` override the data settings. `user create` accepts 
 `SHOBDAYON_DATA_KEYS` holds the encryption keys as `id:key,id:key`, each key 32 bytes in base64. The
 first encrypts; the others only read older values. Production requires it. Other environments fall
 back to a public development key, which every environment can read, so a local database can move to
-the server and is re-encrypted there. See "Encryption keys" in the README.
+the server and is re-encrypted there. See
+[Encryption keys](deployment.md#encryption-keys).
 
 ## Operational logs
 

@@ -66,7 +66,9 @@ export function parseKeys(value: string | undefined, environment: string): KeyRi
     });
     const [first] = keys.keys();
     if (first === undefined && environment.toLowerCase() === "production") {
-        throw new KeyError(`Set ${SETTING} in Production (see "Encryption keys" in README.md).`);
+        throw new KeyError(
+            `Set ${SETTING} in Production (see "Encryption keys" in docs/deployment.md).`,
+        );
     }
     // Always readable, so a database made on a laptop can move to the server.
     keys.set(DEV_ID, dataKey(DEV_KEY));
