@@ -152,6 +152,7 @@
                 "notFound": "Page not found",
                 "pager": "Page numbers",
                 "pos": "Parts of speech",
+                "privacy": "Privacy page",
                 "profile": "Public profile",
                 "proposal": "Proposal page",
                 "regions": "Regions",
@@ -166,6 +167,7 @@
                 "site": "Site name",
                 "sources": "Source names",
                 "statuses": "Account statuses",
+                "terms": "Terms page",
                 "verify": "Email verification",
                 "word": "Word page"
             },
@@ -542,7 +544,9 @@
         "unresolved-relation": "The related word is not in the dictionary yet"
     },
     "footer": {
+        "privacy": "Privacy",
         "reports": "Reports and suggestions",
+        "terms": "Terms",
         "text": "Shobdayon is an open, community-built Bangla dictionary. Word data is CC BY-SA 4.0; code is MIT."
     },
     "forgot": {
@@ -784,6 +788,22 @@
         "suffix": "suffix",
         "verb": "verb"
     },
+    "privacy": {
+        "account": "The site stores your username, email address, password, role, and when you registered and last signed in. Everyone can see your username. Only you and the site's admins can see your email address. It is stored encrypted, and your password only as an encrypted hash that nobody can read back. Your email address is used only to verify your account and reset your password. Those emails are sent through Resend, an email service.",
+        "accountHeading": "When you have an account",
+        "cookies": "One cookie keeps you signed in for up to 30 days. Two others remember your language and your word editor layout for a year. Your browser also remembers the light or dark theme. None of them follow you on other sites.",
+        "cookiesHeading": "Cookies",
+        "deleting": "You can delete your account on your account page. Your email address, password and username are erased from the site at once. Words and versions you wrote stay, by “deleted user”, and so do the security records. Backups made earlier still hold the old data until they are deleted.",
+        "deletingHeading": "Deleting your account",
+        "heading": "Privacy",
+        "intro": "What this site stores about you, why, and for how long.",
+        "public": "The words and changes you publish, your comments on them, and your reports are public with your username. Every word's history stays open. Don't write private information in them.",
+        "publicHeading": "What everyone can see",
+        "reading": "You don't need an account. There are no ads or visitor statistics, and pages load nothing from other companies. The site's own log keeps the kind of page, the time and the result of each request for 14 days, without your IP address or what you searched for. To stop abuse, the site counts requests per IP address in memory for a short time.",
+        "readingHeading": "When you only read",
+        "security": "Registering, signing in and out, and changing or resetting a password are recorded with the time and your IP address. A failed sign-in also records the name or email address that was typed. The IP address and these details are stored encrypted, and only admins can see them. They currently have no end date.",
+        "securityHeading": "Security records"
+    },
     "profile": {
         "contributions": "Published contributions ({count})",
         "joined": "Joined",
@@ -828,6 +848,7 @@
         "intro": "You need an account to add or correct words. Everyone sees your username; nobody sees your email.",
         "signIn": "Already have an account? Sign in",
         "submit": "Create account",
+        "terms": "By creating an account you accept the terms. The privacy page says what is stored about you.",
         "title": "Register",
         "usernameHint": "Bangla or Latin letters, digits, _ or -"
     },
@@ -1031,6 +1052,19 @@
         "active": "Active",
         "blocked": "Blocked",
         "suspended": "Suspended"
+    },
+    "terms": {
+        "conduct": "Be respectful. Don't post spam, abuse, other people's private information or anything illegal. Maintainers may change, reject, hide or remove contributions, and admins may suspend or block accounts that break these rules.",
+        "conductHeading": "Behaviour",
+        "contributing": "What you write or upload must be your own work, or something you have the right to share. You release it under CC BY-SA 4.0, and it stays published under that licence even if you delete your account. Don't copy from dictionaries, books or websites whose licence doesn't allow it, and name your source.",
+        "contributingHeading": "Contributing",
+        "dataLicence": "Read the CC BY-SA 4.0 licence",
+        "heading": "Terms",
+        "intro": "The rules for using and contributing to Shobdayon.",
+        "using": "The word data is licensed CC BY-SA 4.0. You may use it for anything, including commercially, if you credit Shobdayon and share your changed version under the same licence. Pictures and recordings carry their own licences.",
+        "usingHeading": "Using the words",
+        "warranty": "Volunteers run this site. Words may be wrong or incomplete, many have not been checked by an editor, and the site may change or be unavailable. Don't rely on it alone for legal, medical or other important decisions.",
+        "warrantyHeading": "No guarantee"
     },
     "verify": {
         "accountPage": "Account page",

@@ -19,9 +19,9 @@ antonyms, each with its source. Sections for regional dialects and old manuscrip
 This repository holds the website and the tools that import and check the words. The words
 themselves live in a database, not in git, because they are far too large.
 
-**Status:** the website works but is not online yet. It has about 69,000 words, imported from the
-English and Bengali Wiktionary and Wikidata. Most have not been checked by a person, and are marked
-as unreviewed.
+**Status:** the website is online at <https://shobdayon.nshuvo.dev>. It has about 69,000 words,
+imported from the English and Bengali Wiktionary and Wikidata. Most have not been checked by a
+person, and are marked as unreviewed.
 
 ## Features
 

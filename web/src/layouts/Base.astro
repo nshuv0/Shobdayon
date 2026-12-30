@@ -127,7 +127,9 @@ const nav = [
             <slot />
         </main>
         <footer class="site-footer">
-            <div class="wrap">{t("footer.text")} <a href="/reports/">{t("footer.reports")}</a></div>
+            <div class="wrap">
+                {t("footer.text")} <a href="/reports/">{t("footer.reports")}</a> · <a href="/privacy/">{t("footer.privacy")}</a> · <a href="/terms/">{t("footer.terms")}</a>
+            </div>
         </footer>
         <script is:inline>
             // The whole page has arrived: show it (see "Loading" in global.css).

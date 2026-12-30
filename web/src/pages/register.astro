@@ -63,6 +63,9 @@ if (Astro.request.method === "POST") {
                 <label for="password2">{t("form.password2")}</label>
                 <input class="input" id="password2" name="password2" type="password" required autocomplete="new-password" />
             </div>
+            <p class="hint">
+                {t("register.terms")} <a href="/terms/">{t("footer.terms")}</a> · <a href="/privacy/">{t("footer.privacy")}</a>
+            </p>
             <button class="btn" type="submit">{t("register.submit")}</button>
         </form>
         <p class="form-links"><a href="/login/">{t("register.signIn")}</a></p>

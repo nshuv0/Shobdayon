@@ -22,12 +22,13 @@ The site works now, but has no words yet.
 Build a local database in one of two ways:
 
 ```sh
-bun run shobdayon load shobdayon-entries.jsonl   # from the site's download (fast)
+bun run shobdayon load shobdayon-entries.jsonl   # the file from the download page (fast)
 ```
 
 or fetch the sources and run the three importers (see [data-sources.md](data-sources.md)).
 
-The website is not online yet, so for now use the importers. They download large files.
+The [download page](https://shobdayon.nshuvo.dev/download/) has the file (about 130 MB). The
+importers also download large files.
 
 ## Website
 

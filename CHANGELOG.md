@@ -7,6 +7,8 @@ All notable changes to this project are documented here. The format follows
 
 ### Added
 
+- A privacy page (`/privacy/`) and a terms page (`/terms/`), linked from the footer and the
+  registration form.
 - `.env.example` lists and explains every environment variable.
 - For the public repository: a code of conduct, a security policy, issue and pull request templates,
   and separate guides for working on the code (`docs/development.md`) and running a server
