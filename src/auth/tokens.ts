@@ -30,7 +30,7 @@ export function createEmailToken(
     return token;
 }
 
-/** Uses a token: returns its user ID and marks it used, or null if unknown, used, expired or for another purpose. */
+/** Uses up a token. Its user ID, or null if unknown, used, expired or for another purpose. */
 export function useEmailToken(
     db: Db,
     token: string,

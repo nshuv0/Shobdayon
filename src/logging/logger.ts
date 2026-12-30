@@ -27,7 +27,7 @@ const requestIds = new AsyncLocalStorage<string>();
 const DAY = 86_400_000;
 const MAX_PENDING = 2048;
 
-/** Include only diagnostic codes. SMTP replies, exception messages and stacks can contain secrets. */
+/** Only diagnostic codes: SMTP replies, exception messages and stacks can contain secrets. */
 function diagnostic(error: unknown) {
     if (!error || typeof error !== "object") return {};
     const code = "code" in error ? error.code : undefined;

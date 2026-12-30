@@ -10,7 +10,7 @@ import type { Source } from "../../../src/schema/source";
 import { searchKey } from "../../../src/text/unicode";
 import { clip, slugOf } from "./data";
 
-/** One search result: lemma, URL slug, short meaning, 1 if unreviewed, and homograph number (0: none). */
+/** One search result. `draft` is 1 for an unreviewed word, `homograph` 0 when it has no number. */
 export type SearchRow = [
     lemma: string,
     slug: string,
@@ -240,8 +240,6 @@ export function searchEnglish(query: string): SearchRow[] {
             r.homograph ?? 0,
         ]);
 }
-
-// Private helpers
 
 /** Short meanings (first sense) of the given entries. */
 function meanings(ids: readonly string[]): Map<string, string> {

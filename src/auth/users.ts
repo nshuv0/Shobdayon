@@ -239,7 +239,8 @@ export function setStatus(
  * Deletes the person's own account (never a super admin's: that role is handed over first, so
  * the site always has someone in charge): erases email, password and username (replaced by
  * `deleted:<id>`, which registration cannot produce), blocks it, ends its sessions and email
- * tokens and withdraws its pending proposals, for words and for site pages. Its versions and comments stay, by "deleted user".
+ * tokens and withdraws its pending proposals, for words and for site pages. Its versions and
+ * comments stay, by "deleted user".
  */
 export async function deleteAccount(
     db: Db,
@@ -347,8 +348,6 @@ export function emailKey(email: string, ring?: KeyRing): string {
 export function usernameKey(username: string, ring?: KeyRing): string {
     return lookupKey("users.username_key", searchKey(username), ring);
 }
-
-// Private helpers
 
 function findByEmail(db: Db, email: string): User | null {
     const row = db

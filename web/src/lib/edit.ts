@@ -49,13 +49,13 @@ export type EditorView = {
     entryId: string | null;
     /** The live word (or null for a new one). */
     live: LexicalEntry | null;
-    /** The entry the form's pictures and recordings refer to: the proposal's, else the live word. */
+    /** The entry being edited, whose media and citations are kept: the proposal's, else `live`. */
     mediaBase: LexicalEntry | null;
     /** Why uploaded files were refused, by the field that held them (blocks saving). */
     mediaProblems: Map<string, MediaProblem>;
     /** The declaration box was ticked in the form being shown again. */
     declared: boolean;
-    /** `simple` asks for what a contributor knows and does the sourcing; `full` shows every field. */
+    /** `simple` asks what a contributor knows and does the sourcing; `full` shows every field. */
     layout: Layout;
     /** The simple layout's "where is this from": a registry source ID and a page or link. */
     sourceChoice: string;
@@ -373,8 +373,8 @@ function withCitations(view: EditorView, entry: LexicalEntry, user: User): Lexic
 }
 
 /**
- * Approves a proposal with the reviewer's changes. Like `publish` and `propose`, returns the page to
- * go to, or null when nothing was saved and the view says why.
+ * Approves a proposal with the reviewer's changes. Like `publish` and `propose`, returns the page
+ * to go to, or null when nothing was saved and the view says why.
  */
 function approve(
     user: User,

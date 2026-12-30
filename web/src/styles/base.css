@@ -120,7 +120,8 @@ a:hover {
     white-space: nowrap;
 }
 
-/* Lighter than the browser's bold. No specificity, so a heading's own weight applies in both languages. */
+/* Lighter than the browser's bold. No specificity, so a heading's own weight applies in both
+   languages. */
 :where(h1, h2, h3, h4, h5, h6):where(:lang(en)) {
     font-weight: 600;
 }
@@ -468,7 +469,6 @@ input[name$="[ipa]"] {
     stroke-linejoin: round;
 }
 
-/* Header account menu */
 .account-menu {
     position: relative;
     font-size: 0.95rem;
@@ -536,7 +536,6 @@ input[name$="[ipa]"] {
 }
 /* #endregion */
 
-/* Footer */
 .site-footer {
     margin-top: 0;
     padding-block: 1.25rem;

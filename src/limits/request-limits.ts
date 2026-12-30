@@ -14,7 +14,7 @@ export type RequestInfo = {
 /** `refused-again` is every refusal after a visitor's first in a minute: not worth a log line. */
 export type LimitResult = "ok" | "refused" | "refused-again";
 
-/** A picture is at most 5 MB, a recording 2 MB, and a save takes a few at most. */
+/** Room for a few files in one save: a picture is at most 5 MB, a recording 2 MB. */
 export const MAX_REQUEST_BYTES = 12 * 1024 * 1024;
 
 const MINUTE = 60_000;

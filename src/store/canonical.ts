@@ -7,7 +7,7 @@ type JsonSchemaNode = {
     additionalProperties?: unknown;
 };
 
-/** Canonical serialisation: schema key order, NFC (outside extensions), 2-space indent, LF, trailing newline. */
+/** Schema key order, NFC (outside `extensions`), 2-space indent, LF and a final newline. */
 export function canonicalizeEntry(entry: LexicalEntry): string {
     // `extensions` values are preserved as JSON values (parse/stringify round-trip), not raw bytes.
     const out = walk(LexicalEntrySchema as unknown as JsonSchemaNode, entry);

@@ -22,7 +22,7 @@ try {
 try {
     ensureSearchIndex(db);
 } catch (error) {
-    // The rebuild is transactional. Old versions are ignored by the grouped search route.
+    // The site can start: until a rebuild succeeds, search leaves out sounds (see `indexReady`).
     logger.write("error", { event: "search.fallback" }, error);
     await logger.flush();
 } finally {

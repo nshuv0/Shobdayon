@@ -139,7 +139,7 @@ function run(editor: Editor, name: string): void {
     }
 }
 
-/** Adds a link to the selected text (or inserts the address as the text when nothing is selected). */
+/** Links the selected text, or inserts the address as text when nothing is selected. */
 function applyLink(editor: Editor, typed: string): void {
     let href = typed.trim();
     if (href === "") return;

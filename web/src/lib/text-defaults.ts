@@ -6,7 +6,7 @@ import { LANGS, TextStore } from "../../../src/text/i18n";
 
 type TextNode = { [name: string]: string | TextNode };
 
-/** Seed missing labels without changing existing translations or email templates. */
+/** Adds the texts listed here that the database lacks; existing texts are never changed. */
 export function loadSiteText(db: Db): TextStore {
     const current = TextStore.load(db);
     const updated_at = new Date().toISOString();

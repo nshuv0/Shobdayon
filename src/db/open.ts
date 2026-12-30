@@ -14,7 +14,7 @@ export type Connection = Db & { $client: Database };
 
 type Migration = ReturnType<typeof readMigrationFiles>[number];
 
-/** The database is missing, too old for read-only use, or newer than this code knows. */
+/** The database is too old for this code (or, read-only, not migrated yet), or newer than it. */
 export class DatabaseVersionError extends Error {
     constructor(message: string) {
         super(message);
@@ -22,7 +22,6 @@ export class DatabaseVersionError extends Error {
     }
 }
 
-/** `<dataDir>/shobdayon.db`. */
 export function defaultDbPath(dataDir: string): string {
     return join(dataDir, "shobdayon.db");
 }
@@ -66,7 +65,7 @@ export function openDatabase(
         if (applied !== null && applied > newest.folderMillis) {
             throw new DatabaseVersionError(`${path} was migrated by newer code than this.`);
         }
-        // The baseline replaced earlier migrations, so it cannot upgrade a database that has tables.
+        // The baseline replaced earlier migrations, so it cannot upgrade a database with tables.
         if (applied === null ? hasTables(client) : applied < baseline.folderMillis) {
             throw new DatabaseVersionError(
                 `${path} is older than the first migration in drizzle/. Nothing was changed. Open it once with the version of Shobdayon from before the migrations were merged, then again with this one.`,

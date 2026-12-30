@@ -47,7 +47,7 @@ export function applyImport(
 ): ImportResult {
     const run = new ImportRun(entries, source, structuredClone(idMapIn));
     const sorted = [...contributions].sort((a, b) => compare(a.key, b.key));
-    // Pass 1: pick or create every entry first, so relations can resolve against all lemmas.
+    // Pick or create every entry first, so relations can resolve against all lemmas.
     const entryOf = new Map<string, string>();
     for (const c of sorted) entryOf.set(c.key, run.entryFor(c));
     for (const c of sorted) {

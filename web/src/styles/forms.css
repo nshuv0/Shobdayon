@@ -124,7 +124,7 @@ textarea.input {
     background: var(--surface);
 }
 
-/* Chrome's drop-down list: the same box as the field, and a grey hover instead of the system blue. */
+/* Chrome's drop-down list: the field's box, and a grey hover instead of the system blue. */
 @supports (appearance: base-select) {
     .select,
     .select::picker(select) {

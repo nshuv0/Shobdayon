@@ -33,7 +33,8 @@ export function toIndexEntry(file: string, entry: LexicalEntry): IndexedEntry {
 
 /**
  * Cross-entry rules: duplicates and relations. Pure, no IO; expects schema-valid entries only.
- * A backend checks a submission by passing the existing index with the submission last.
+ * To check one new entry, pass the existing index with it last: findings such as `duplicate-id`
+ * then land on it.
  */
 export function checkDataset(entries: readonly IndexedEntry[]): Finding[] {
     const findings: Finding[] = [];

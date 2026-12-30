@@ -37,8 +37,8 @@ export function isWritingChanged(entry: LexicalEntry, base: LexicalEntry | null)
  * Credits the edit's items. A new item (no counterpart in `base`, matched by ID) with no citation
  * of its own gets `added`; a changed one (its own fields differ, children excluded) gets `edited`
  * added to the citations it has. Unchanged items are left alone. The word's own citations get it
- * when the word is new or its headword changed (the homograph number is not writing). Pictures and recordings keep the citations they
- * got when they were uploaded; origins are credited only to a published source (see below).
+ * when the word is new or its headword changed. Pictures and recordings keep the citations they got
+ * when they were uploaded; origins are credited only to a published source (see below).
  */
 export function attribute(
     entry: LexicalEntry,

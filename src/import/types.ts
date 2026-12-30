@@ -10,7 +10,7 @@ export const SOURCE_IDS: readonly SourceId[] = [
 
 export type SenseDraft = Omit<Sense, "id" | "examples"> & { examples: Omit<Example, "id">[] };
 
-/** One item an adapter contributes to an entry. `key` is stable across runs of the same source data. */
+/** One item an adapter contributes. `key` stays the same across runs of the same source data. */
 export type ItemDraft =
     | { kind: "sense"; key: string; value: SenseDraft }
     | { kind: "form"; key: string; value: Omit<Form, "id"> }

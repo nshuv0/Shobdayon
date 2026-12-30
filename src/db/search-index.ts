@@ -15,7 +15,7 @@ import {
 
 type SoundRow = typeof search_keys.$inferInsert;
 
-/** Increment when `src/search/sound.ts` gives different sounds; the next start rebuilds the index. */
+/** Raise it when `src/search/sound.ts` gives other sounds; the next start rebuilds the index. */
 const VERSION = 3;
 const BATCH = 1000;
 

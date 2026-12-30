@@ -167,12 +167,11 @@ a.stat:hover {
 }
 
 /* #region Interface text */
-/* Interface text page: one small form per cell, so each text saves on its own. */
 .text-tools {
     margin: 1rem 0;
 }
 
-/* Interface text editor: sections, then one row per text */
+/* Sections, then one row per text; each row is its own form, so it saves on its own. */
 .text-search {
     display: flex;
     gap: 0.6rem;

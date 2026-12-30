@@ -6,7 +6,7 @@ export type DecodeResult =
 
 /**
  * Decodes strict UTF-8 (optional BOM) and parses JSON. Fails on anything parsing would lose
- * silently (duplicate keys, inexact numbers; see {@link scanJson}), so `format` never drops data.
+ * silently (duplicate keys, inexact numbers; see {@link scanJson}).
  */
 export function decodeEntry(bytes: Uint8Array): DecodeResult {
     let text: string;

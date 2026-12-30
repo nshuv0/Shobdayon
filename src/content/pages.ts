@@ -40,7 +40,6 @@ export type PageProposal = {
     reviewNote: string | null;
 };
 
-/** Why a change to a page was refused. */
 export type PageRefusal =
     | "forbidden"
     | "unverified"
@@ -54,7 +53,6 @@ export type PageRefusal =
 
 export type PageResult = { ok: true; n: number } | { ok: false; reason: PageRefusal };
 
-/** The pages that can be edited. */
 export const PAGE_KEYS = ["language"] as const;
 export type PageKey = (typeof PAGE_KEYS)[number];
 

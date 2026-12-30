@@ -18,7 +18,7 @@ export const Nullable = <T extends TSchema>(schema: T) => Type.Union([schema, Ty
 export const SOURCE_ID_PATTERN = "^[a-z0-9]+(-[a-z0-9]+)*$";
 /**
  * Number part of an entry ID: exactly six digits, or seven or more with no leading zero (owner
- * decision 2026-12-05), so every number has one spelling. Shared with `src/store/paths.ts`.
+ * decision 2026-12-05), so every number has one spelling.
  */
 export const ENTRY_NUMBER = "(\\d{6}|[1-9]\\d{6,})";
 const ENTRY_ID = `^bn:${ENTRY_NUMBER}$`;

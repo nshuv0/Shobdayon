@@ -7,7 +7,7 @@ import { sourceName, termName } from "../lib/names";
 import { codeName, num } from "../lib/text";
 import FormList from "./FormList.astro";
 
-/** One word as readers see it. `preview` (the editor's preview) hides the links to the live word. */
+/** One word as readers see it. `preview` (editor, checking page) hides links to the live word. */
 type Props = { entry: LexicalEntry; preview?: boolean };
 const { entry, preview = false } = Astro.props;
 const lang = Astro.locals.lang;

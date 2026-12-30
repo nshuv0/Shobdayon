@@ -94,7 +94,7 @@ export function createMailer(mail: Settings["mail"]): Mailer {
     }
 }
 
-/** Render the same editable paragraphs as plain text and HTML. Only our own link becomes a button. */
+/** The same editable paragraphs as plain text and HTML. Only our own link becomes a button. */
 export function accountEmail(
     purpose: "verify" | "reset",
     t: TextFn,

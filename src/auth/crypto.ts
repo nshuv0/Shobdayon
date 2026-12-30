@@ -128,7 +128,7 @@ export function sealedWith(stored: string): string | null {
     return SEALED_RE.exec(stored)?.[1] ?? null;
 }
 
-/** `<key id>:<HMAC-SHA-256>`: equal values in one column give equal keys, and reveal nothing else. */
+/** `<key id>:<HMAC-SHA-256>`: equal values of a column give equal keys, revealing nothing else. */
 export function lookupKey(column: LookupColumn, value: string, ring = keyRing()): string {
     const hmac = createHmac("sha256", keyOf(ring, ring.current).lookup);
     return `${ring.current}:${hmac.update(`${column}:${value}`).digest("hex")}`;

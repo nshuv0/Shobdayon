@@ -23,7 +23,7 @@ export function createSession(db: Db, userId: number, now = new Date()): string 
     return token;
 }
 
-/** The signed-in user, or null if the session is unknown, expired, or the account is not usable. */
+/** The signed-in user; null if the session is unknown or expired or its account may not sign in. */
 export function sessionUser(db: Db, token: string, now = new Date()): User | null {
     const id = hashToken(token);
     const row = db
