@@ -139,6 +139,17 @@ The server writes one JSON object per line in `data/logs/` under the configured 
 It keeps 14 UTC days of logs. Set `SHOBDAYON_LOG_LEVEL` to `info` (default), `warn` or `error`
 and restart the process. For Docker, edit `.env` and run `docker compose up -d web`.
 
+For a summary of the last day, or of more days:
+
+```sh
+docker compose exec web bun run shobdayon logs
+docker compose exec web bun run shobdayon logs --days 7
+```
+
+It counts requests and emails, and lists failed requests with their cause, other problems and the
+slowest pages. At the `warn` and `error` levels successful requests are not logged, so it cannot
+count them. To read the log itself:
+
 ```sh
 tail -f "data/logs/shobdayon-$(date -u +%F).jsonl"
 jq -c 'select(.level == "error")' data/logs/shobdayon-*.jsonl
@@ -148,6 +159,25 @@ Match events by `requestId` to trace a request through mail delivery. `mail.acce
 the SMTP server accepted the message. `mail.failed` includes the provider, purpose, duration
 and available error codes. Logs use route patterns and omit query strings, cookies, recipient
 addresses, message content and raw exception messages.
+
+A failed request names the error's class and the functions it came from, with the file and line in
+the built site (`web/dist/server` in the image). The full error is in the console output, near the
+same time: `docker compose logs web`. Docker keeps up to 30 MB of that for each container, and
+drops it when the container is replaced. It can hold private details, so don't post it publicly.
+
+## Health check and alerts
+
+`/api/health/` answers `ok` (200) while the site can read its database, and `error` (503) when it
+cannot. It needs no account, says nothing else and is not logged; only the first failure is, as
+`health.failed`. Docker asks it every minute:
+
+```sh
+docker compose ps web       # "unhealthy": three checks in a row failed
+```
+
+Docker only reports this. It does not restart the site or tell you, and a server that is down cannot
+report itself. For an alert, point an uptime service outside the server at
+`https://<your domain>/api/health/` and have it expect status 200.
 
 ## Backups
 

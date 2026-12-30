@@ -7,6 +7,9 @@ All notable changes to this project are documented here. The format follows
 
 ### Added
 
+- Basic monitoring: a health check at `/api/health/`, used by Docker; `shobdayon logs`, a summary of
+  failed requests, slow pages and emails; and the class and place of an error in the log. Docker's
+  own copy of the console output is limited to 30 MB for each container.
 - A privacy page (`/privacy/`) and a terms page (`/terms/`), linked from the footer and the
   registration form.
 - `.env.example` lists and explains every environment variable.

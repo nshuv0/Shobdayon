@@ -8,12 +8,16 @@ import { checkLimits, tooManyRequests } from "./lib/limits";
 import { isMediaPath, serveMedia } from "./lib/media";
 import { LANG_COOKIE, langOf, withLang } from "./lib/text";
 
+const HEALTH_ROUTE = "/api/health";
+
 /**
  * Puts the signed-in user and the interface language in `Astro.locals` on every request, refuses
  * visitors over their request limits, and serves `/media/` files (which need the user but are not
  * pages).
  */
 export const onRequest = defineMiddleware((context, next) => {
+    // Asked every minute, from one address: not worth a log line, and never over a limit.
+    if (context.routePattern === HEALTH_ROUTE) return next();
     // Astro can run middleware again while rendering an error page for this request.
     const rerun = currentRequestId() !== undefined;
     let log = true;

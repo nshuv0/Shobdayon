@@ -36,6 +36,42 @@ test("filters by severity and records SMTP diagnostics without message or respon
         time: today().toISOString(),
         code: "EAUTH",
         smtpStatus: 535,
+        error: "Error",
+        at: expect.any(Array),
+    });
+    expect(await Bun.file(file(28)).text()).not.toMatch(/secret|person@/u);
+});
+
+test("an error's class and place are logged, never its message", async () => {
+    class LookupError extends Error {}
+    function findWord(): never {
+        // A message that imitates a stack line must not get through either.
+        throw new LookupError("person@example.org\n    at secret (/app/src/secret.ts:1:2)");
+    }
+    const log = new FileLogger(() => dir, "info", today);
+    try {
+        findWord();
+    } catch (error) {
+        log.write("error", { event: "search.fallback" }, error);
+    }
+    await log.flush();
+    const text = await Bun.file(file(28)).text();
+    expect(text).not.toMatch(/secret|person@/u);
+    const row = JSON.parse(text);
+    expect(row.error).toBe("LookupError");
+    expect(row.at[0]).toMatch(/^findWord logger\.test\.ts:\d+$/u);
+    expect(row.at.length).toBeLessThanOrEqual(3);
+    expect(text).not.toContain(import.meta.dir);
+});
+
+test("something thrown that is not an error adds nothing", async () => {
+    const log = new FileLogger(() => dir, "info", today);
+    log.write("error", { event: "search.fallback" }, "token=secret");
+    await log.flush();
+    expect(await Bun.file(file(28)).json()).toEqual({
+        event: "search.fallback",
+        level: "error",
+        time: today().toISOString(),
     });
 });
 

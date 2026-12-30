@@ -33,6 +33,7 @@ bun run shobdayon import <source> [--dry-run]  # sources: wiktionary-en, wikidat
 bun run shobdayon export          # public download (JSONL + sources.json) into data/exports/
 bun run shobdayon load <file.jsonl>  # fill an empty database from a download
 bun run shobdayon backup [--output <dir>]   # checked, compressed database copy + new uploads (default data/backups/; daily in Docker)
+bun run shobdayon logs [--days 1]   # what happened on the site: failed requests, slowest pages, emails (from data/logs/)
 bun run shobdayon media prune [--days 7] [--dry-run]   # delete old uploads nothing uses
 bun run shobdayon text import|export <dir>   # interface text <-> <dir>/bn.json, en.json (import: the files win)
 bun run shobdayon user create <username> <email> [--role superadmin]  # password from $SHOBDAYON_PASSWORD or a prompt
@@ -56,7 +57,7 @@ Exit codes: 0 ok, 1 findings / refused load / out-of-date schema, 2 usage or IO 
 - `src/schema/`: TypeBox definitions (the data model), vocabularies, schema generation.
 - `src/config/settings.ts`: reads and checks the settings files.
 - `src/text/`: Unicode and Bengali text helpers, JSON pointer helper; `i18n.ts` holds interface text (table `localizations`, served from memory; import/export as JSON).
-- `src/db/`: the SQLite database (through Drizzle ORM), the master copy of the word data. `schema.ts` (every table in TypeScript, the model), `open.ts` (opens, backs up, migrates, refuses databases older than the baseline; exports `Db` and `Connection`), `entries.ts` (entry ↔ tables, prepared statements), `sources.ts`, `id-maps.ts`.
+- `src/db/`: the SQLite database (through Drizzle ORM), the master copy of the word data. `schema.ts` (every table in TypeScript, the model), `open.ts` (opens, backs up, migrates, refuses databases older than the baseline; exports `Db` and `Connection`), `entries.ts` (entry ↔ tables, prepared statements), `health.ts` (behind `/api/health/`), `sources.ts`, `id-maps.ts`.
 - `drizzle/`: migrations and snapshots (`0000_baseline.sql`, hand-written, is the whole schema before the first release; it replaced ten migrations). In git, never edit by hand, like `schema/`. The Dockerfile copies it.
 - `src/search/`: `sound.ts`, how a Bangla word or Latin typing sounds and how far apart two sounds are. Used by the index (`src/db/search-index.ts`; raise its `VERSION` when sounds change) and the website's ranking (`web/src/lib/search.ts`).
 - `src/media/`: uploads (pictures and recordings in the word editor). `image.ts` and `audio.ts` decide what a file is from its bytes and strip metadata, `store.ts` writes `data/images|audio/<ab>/<hash>.<ext>` and the `media_files` ledger, `uploads.ts` turns the form's file inputs into rows and rejects files the person did not upload, `access.ts` says who may fetch a file, `prune.ts` removes unused ones. Every upload is CC BY-SA 4.0, credited to the uploader; `items.ts` builds those items, the form never carries licence or author.
@@ -67,6 +68,7 @@ Exit codes: 0 ok, 1 findings / refused load / out-of-date schema, 2 usage or IO 
 - `src/auth/`: accounts. `permissions.ts` (the only place role rules live), `users.ts`, `sessions.ts`, `tokens.ts`, `flows.ts` (register, verify, login, reset), `audit.ts` (closed list of actions), `crypto.ts` (encrypted columns and lookup hashes), `rekey.ts` (moves stored values to the current key). Shared by the CLI and the website.
 - `src/limits/`: `rate-limit.ts` (the counter, also used by sign-in; `visitorKey` says what an IP counts as), `request-limits.ts` (limits on every request, applied in the web middleware through `web/src/lib/limits.ts`).
 - `src/reports/reports.ts`: public reports and suggestions (`/reports/`): who may post, see, close and hide. Visitors' reports wait for approval; reading functions take the viewer and leave out what they may not see.
+- `src/logging/`: `logger.ts` (daily JSON Lines in `data/logs/`; errors as code, class and place, never the message), `summary.ts` (what `shobdayon logs` prints). In tests give code its own `FileLogger`: the shared `logger` writes to the real `data/logs/`.
 - `src/mail/`: Nodemailer uses Mailpit locally and Resend SMTP in Production. An explicit `mail.smtpUrl` overrides either default.
 - `locales/`: `bn.json`, `en.json`, the exported copy of the interface text (the database is the master copy).
 - `src/store/`: JSON decoding (duplicate keys, inexact numbers), canonical JSON form, export file names.

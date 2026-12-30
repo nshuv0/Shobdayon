@@ -253,6 +253,7 @@ chosen, because it is a public contract that is costly to change after publicati
 | `src/validation/` | Schema validator, entry and dataset rules, report |
 | `src/import/` | Fetching sources, adapters, applying contributions |
 | `src/backup/` | Copies of the database and uploads, and which old copies to delete |
+| `src/logging/` | The site's log, and the summary of it |
 | `src/cli/` | Argument parsing and commands |
 | `web/` | The website |
 
@@ -373,6 +374,11 @@ events share a server-generated request ID. The account audit trail stays in SQL
 File writes run asynchronously. If storage fails or the 2,048-event queue fills, the site
 continues serving requests and reports the lost count as `logger.dropped` on recovery.
 Short-lived commands should await `logger.flush()` before exiting.
+
+An error is logged as its code, class and up to three places in this project, never its message or
+full stack, which can hold secrets. `src/logging/summary.ts` turns the rows into the summary that
+`shobdayon logs` prints. `/api/health/` (`src/db/health.ts`) skips the request log and the request
+limits, because Docker asks it every minute.
 
 ## Interface text
 

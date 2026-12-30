@@ -10,6 +10,13 @@
 # .env. Run the command line tool in the same image, for example:
 #   docker compose run --rm web bun run shobdayon text import locales
 
+# Docker keeps console output forever unless told otherwise. The site's own logs are in data/logs/.
+x-logging: &logging
+  driver: json-file
+  options:
+    max-size: 10m
+    max-file: "3"
+
 services:
   web:
     environment:
@@ -18,6 +25,13 @@ services:
       SHOBDAYON_DATA_KEYS: ${SHOBDAYON_DATA_KEYS:-}
     build: .
     restart: unless-stopped
+    logging: *logging
+    # The first start after an update can take a while (search index), hence the start period.
+    healthcheck:
+      test: bun -e "if (!(await fetch('http://127.0.0.1:4321/api/health/')).ok) process.exit(1)"
+      interval: 1m
+      timeout: 10s
+      start_period: 5m
     volumes:
       - ./data:/app/data
       - ./sources:/app/sources
@@ -35,6 +49,7 @@ services:
     build: .
     init: true
     restart: unless-stopped
+    logging: *logging
     depends_on:
       - web
     command:

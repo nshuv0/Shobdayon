@@ -399,6 +399,41 @@ describe("media prune", () => {
     });
 });
 
+describe("logs", () => {
+    const line = (row: Record<string, unknown>): string => `${JSON.stringify(row)}\n`;
+
+    test("summarises the last day, or --days", async () => {
+        const at = (hoursAgo: number) => new Date(Date.now() - hoursAgo * 3_600_000).toISOString();
+        const request = {
+            event: "http.request",
+            method: "GET",
+            route: "/word/[id]",
+            level: "info",
+        };
+        const dir = await makeDataset({
+            "logs/shobdayon-2026-01-01.jsonl":
+                line({ ...request, time: at(1), status: 200, durationMs: 12 }) +
+                line({ ...request, time: at(1), status: 500, durationMs: 3, error: "TypeError" }) +
+                line({ ...request, time: at(50), status: 200, durationMs: 9 }),
+        });
+        const day = await run(["logs", "--data", dir]);
+        expect(day.code).toBe(0);
+        expect(day.out).toContain("Requests: 2");
+        expect(day.out).toContain("GET /word/[id]");
+        expect(day.out).toContain("TypeError");
+        expect((await run(["logs", "--data", dir, "--days", "7"])).out).toContain("Requests: 3");
+    });
+
+    test("rejects bad arguments and a folder without logs", async () => {
+        const dir = await makeDataset();
+        expect((await run(["logs", "--data", dir, "--days", "0"])).code).toBe(2);
+        expect((await run(["logs", "extra", "--data", dir])).code).toBe(2);
+        const none = await run(["logs", "--data", dir]);
+        expect(none.code).toBe(2);
+        expect(none.err).toContain("No logs in");
+    });
+});
+
 describe("user", () => {
     async function withPassword<T>(fn: () => Promise<T>): Promise<T> {
         process.env["SHOBDAYON_PASSWORD"] = "correct horse battery";
