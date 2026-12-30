@@ -1,6 +1,6 @@
 import { and, count, desc, eq, like, ne, type SQL, sql } from "drizzle-orm";
 import type { Db } from "../db/open";
-import { email_tokens, proposals, sessions, users } from "../db/schema";
+import { content_proposals, email_tokens, proposals, sessions, users } from "../db/schema";
 import { searchKey } from "../text/unicode";
 import { logAudit } from "./audit";
 import { type KeyRing, lookupKey, seal, unseal } from "./crypto";
@@ -239,7 +239,7 @@ export function setStatus(
  * Deletes the person's own account (never a super admin's: that role is handed over first, so
  * the site always has someone in charge): erases email, password and username (replaced by
  * `deleted:<id>`, which registration cannot produce), blocks it, ends its sessions and email
- * tokens and withdraws its pending proposals. Its versions and comments stay, by "deleted user".
+ * tokens and withdraws its pending proposals, for words and for site pages. Its versions and comments stay, by "deleted user".
  */
 export async function deleteAccount(
     db: Db,
@@ -267,10 +267,12 @@ export async function deleteAccount(
             .run();
         db.delete(sessions).where(eq(sessions.user_id, user.id)).run();
         db.delete(email_tokens).where(eq(email_tokens.user_id, user.id)).run();
-        db.update(proposals)
-            .set({ status: "withdrawn", review_note: "account deleted", updated_at: at })
-            .where(and(eq(proposals.author_id, user.id), eq(proposals.status, "pending")))
-            .run();
+        for (const table of [proposals, content_proposals]) {
+            db.update(table)
+                .set({ status: "withdrawn", review_note: "account deleted", updated_at: at })
+                .where(and(eq(table.author_id, user.id), eq(table.status, "pending")))
+                .run();
+        }
         logAudit(db, { action: "user.delete", actorId: user.id, targetUserId: user.id }, now);
     });
     return null;

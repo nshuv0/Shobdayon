@@ -26,9 +26,9 @@ const logo = "/logos/matra.svg";
 const user = Astro.locals.user;
 const lang = Astro.locals.lang;
 const here = encodeURIComponent(Astro.url.pathname);
-// Reviewers see how many proposals wait for them.
-const pending =
-    user !== null && can(user.role, "changes.review") ? queueCounts(db()).proposals : null;
+// Reviewers see how many changes wait for them, to words and to site pages.
+const queue = user !== null && can(user.role, "changes.review") ? queueCounts(db()) : null;
+const reviewTab = queue?.proposals === 0 && queue.pages > 0 ? "?tab=pages" : "";
 const waitingReports = managesReports(user) ? reportCounts(db()).waiting : 0;
 const nav = [
     { key: "search", href: "/" },
@@ -94,8 +94,8 @@ const nav = [
                                 <li><a href={`/u/${encodeURIComponent(user.username)}/`}>{t("nav.profile")}</a></li>
                                 <li><a href="/account/">{t("nav.account")}</a></li>
                                 <li><a href="/account/contributions/">{t("nav.contributions")}</a></li>
-                                {pending !== null && (
-                                    <li><a href="/admin/review/">{t("nav.review", { count: num(pending) })}</a></li>
+                                {queue !== null && (
+                                    <li><a href={`/admin/review/${reviewTab}`}>{t("nav.review", { count: num(queue.proposals + queue.pages) })}</a></li>
                                 )}
                                 {waitingReports > 0 && (
                                     <li><a href="/reports/?view=waiting">{t("nav.reportsWaiting", { count: num(waitingReports) })}</a></li>

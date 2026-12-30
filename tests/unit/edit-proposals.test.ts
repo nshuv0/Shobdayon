@@ -361,6 +361,6 @@ describe("the queue", () => {
         ]);
         expect(unchecked(db, { letter: "ম", limit: 10, offset: 0 }).total).toBe(1);
         expect(unchecked(db, { withProposal: true, limit: 10, offset: 0 }).rows).toHaveLength(1);
-        expect(queueCounts(db)).toEqual({ proposals: 1, unchecked: 2 });
+        expect(queueCounts(db)).toEqual({ proposals: 1, pages: 0, unchecked: 2 });
     });
 });

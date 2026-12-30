@@ -5,7 +5,7 @@ import { can } from "../auth/permissions";
 import type { User } from "../auth/users";
 import { readEntry } from "../db/entries";
 import type { Db } from "../db/open";
-import { entries, proposal_comments, proposals, users } from "../db/schema";
+import { content_proposals, entries, proposal_comments, proposals, users } from "../db/schema";
 import type { LexicalEntry } from "../schema/entry";
 import type { Finding } from "../validation/types";
 import { checkEntryValue, type EntryDeps } from "../validation/validate";
@@ -504,17 +504,24 @@ export function unchecked(
     return { rows: rows.map((r) => ({ ...r, status: r.status as UncheckedRow["status"] })), total };
 }
 
-export function queueCounts(db: Db): { proposals: number; unchecked: number } {
+/** What waits for reviewers: changes to words, changes to site pages, and unchecked words. */
+export function queueCounts(db: Db): { proposals: number; pages: number; unchecked: number } {
     const pending =
         db.select({ n: count() }).from(proposals).where(eq(proposals.status, "pending")).get()?.n ??
         0;
+    const pages =
+        db
+            .select({ n: count() })
+            .from(content_proposals)
+            .where(eq(content_proposals.status, "pending"))
+            .get()?.n ?? 0;
     const unchecked =
         db
             .select({ n: count() })
             .from(entries)
             .where(inArray(entries.review_status, ["draft", "review"]))
             .get()?.n ?? 0;
-    return { proposals: pending, unchecked };
+    return { proposals: pending, pages, unchecked };
 }
 
 /**

@@ -1,5 +1,6 @@
 import { describe, expect, test } from "bun:test";
 import { listAudit } from "../../src/auth/audit";
+import { deleteAccount } from "../../src/auth/users";
 import { parseDoc } from "../../src/content/doc";
 import {
     approvePageProposal,
@@ -14,7 +15,8 @@ import {
     revertPage,
     withdrawPageProposal,
 } from "../../src/content/pages";
-import { editDb, makeUser } from "../helpers/edit";
+import { queueCounts } from "../../src/edit/proposals";
+import { editDb, makeUser, PASSWORD } from "../helpers/edit";
 
 const doc = (text: string) => {
     const d = parseDoc({
@@ -216,5 +218,56 @@ describe("revertPage", () => {
         ).toEqual({ ok: true, n: 3 });
         expect(readPage(db, "language").doc).toEqual(doc("one"));
         expect(getVersion(db, "language", 3)?.kind).toBe("revert");
+    });
+});
+
+describe("deleting an account", () => {
+    test("withdraws the person's pending suggestion; decided ones and other people's stay", async () => {
+        const { db, contributor, maint } = await setup();
+        const other = await makeUser(db, "bob");
+        const suggest = (user: typeof contributor, summary: string): number => {
+            const r = proposePage(db, user, "language", { baseN: 0, doc: doc(summary), summary });
+            if (!r.ok) throw new Error(r.reason);
+            return r.proposal.id;
+        };
+        rejectPageProposal(db, maint, suggest(contributor, "rejected one"), "No.");
+        approvePageProposal(db, maint, suggest(contributor, "approved one"), {
+            note: null,
+            confirmChanged: false,
+        });
+        suggest(contributor, "pending one");
+        suggest(other, "someone else's");
+
+        const now = new Date("2026-12-05T10:00:00Z");
+        expect(await deleteAccount(db, contributor, PASSWORD, now)).toBeNull();
+        const { proposals } = listPageProposals(db, { limit: 10, offset: 0 });
+        const bySummary = new Map(proposals.map((p) => [p.summary, p]));
+        expect(bySummary.get("pending one")).toMatchObject({
+            status: "withdrawn",
+            reviewNote: "account deleted",
+            updatedAt: "2026-12-05T10:00:00.000Z",
+        });
+        expect(bySummary.get("rejected one")).toMatchObject({
+            status: "rejected",
+            reviewNote: "No.",
+        });
+        expect(bySummary.get("approved one")?.status).toBe("approved");
+        expect(bySummary.get("someone else's")?.status).toBe("pending");
+    });
+});
+
+describe("the reviewers' queue", () => {
+    test("counts page suggestions until they are decided", async () => {
+        const { db, contributor, maint } = await setup();
+        expect(queueCounts(db)).toEqual({ proposals: 0, pages: 0, unchecked: 0 });
+        const r = proposePage(db, contributor, "language", {
+            baseN: 0,
+            doc: doc("new"),
+            summary: "first",
+        });
+        if (!r.ok) throw new Error(r.reason);
+        expect(queueCounts(db)).toEqual({ proposals: 0, pages: 1, unchecked: 0 });
+        rejectPageProposal(db, maint, r.proposal.id, "No.");
+        expect(queueCounts(db)).toEqual({ proposals: 0, pages: 0, unchecked: 0 });
     });
 });
