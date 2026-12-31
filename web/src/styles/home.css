@@ -195,14 +195,14 @@
     height: 2.25rem;
     padding: 0.2rem 2.2rem 0.2rem 2.15rem;
     font-size: 0.95rem;
-    background-color: color-mix(in srgb, var(--sunken) 62%, transparent);
+    background-color: color-mix(in srgb, var(--sunken) 32%, transparent);
     background-position-x: 0.7rem;
     background-size: 0.95rem;
     border-color: transparent;
 }
 
 .search-compact input:hover {
-    background-color: var(--sunken);
+    background-color: color-mix(in srgb, var(--sunken) 55%, transparent);
 }
 
 .search input::-webkit-search-cancel-button,
@@ -336,7 +336,7 @@
 
 /* In the top bar: a quiet field that widens in use; it gives way first when space is short. */
 .search-compact {
-    flex: 0 1 9.5rem;
+    flex: 0 1 12rem;
     min-width: 7rem;
 }
 
