@@ -65,6 +65,9 @@ All notable changes to this project are documented here. The format follows
 
 ### Changed
 
+- The Bangla interface text is rewritten in plain, everyday Bangla, with one word for each thing
+  throughout. The maintainer role is called সম্পাদক in Bangla. An existing database needs
+  `shobdayon text import` for it.
 - The `Caddyfile` and the Caddy container are gone: HTTPS is left to a reverse proxy you run
   yourself. The site opens no port and joins the proxy's Docker network (`SHOBDAYON_PROXY_NETWORK`,
   default `caddy`) as `shobdayon:4321`. The site itself now refuses requests over 12 MB, which Caddy
