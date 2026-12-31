@@ -14,9 +14,10 @@ import {
 import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { count, sql } from "drizzle-orm";
+import { runLoad } from "../../src/cli/commands/load";
 import { runSchema } from "../../src/cli/commands/schema";
 import { main } from "../../src/cli/main";
-import { entryCount } from "../../src/db/entries";
+import { entryCount, readEntry, writeEntry } from "../../src/db/entries";
 import { openDatabase } from "../../src/db/open";
 import { localizations, users } from "../../src/db/schema";
 import type { LexicalEntry } from "../../src/schema/entry";
@@ -296,6 +297,27 @@ describe("schema", () => {
 });
 
 describe("export and load", () => {
+    test("load checks relations across all lines before writing any entries", async () => {
+        const target = await makeDataset();
+        const file = join(target, "dangling.jsonl");
+        const entry = makeEntry();
+        first(entry.senses).relations.push({
+            type: "related",
+            target: { entry: "bn:000099" },
+            sources: [{ source: "shobdayon" }],
+        });
+        await writeFile(
+            file,
+            [loadFixture("bhalo.json"), entry].map((e) => JSON.stringify(e)).join("\n"),
+        );
+        const result = await run(["load", file, "--data", target]);
+        expect(result.code).toBe(1);
+        expect(result.err).toContain("relation-target");
+        const db = openDatabase(dbPath(target));
+        expect(entryCount(db)).toBe(0);
+        db.$client.close();
+    });
+
     test("export then load into an empty database gives the same export", async () => {
         const dir = await validDataset();
         const out1 = join(dir, "exports");
@@ -315,6 +337,24 @@ describe("export and load", () => {
         expect((await run(["export", "--data", target, "--output", out2])).code).toBe(0);
         expect(await readFile(join(out2, "shobdayon-entries.jsonl"), "utf8")).toBe(jsonl);
         expect((await run(["validate", "--data", target])).code).toBe(0);
+    });
+
+    test("load refuses to replace a word added while reading the dump", async () => {
+        const data = await makeDataset();
+        const file = join(data, "dump.jsonl");
+        await writeFile(file, `${JSON.stringify(makeEntry())}\n`);
+        const db = openDatabase(dbPath(data));
+        try {
+            const loading = capture(() => runLoad(file, { db: dbPath(data), data }));
+            const concurrent = makeEntry((e) => {
+                e.lemma = "সংরক্ষিত";
+            });
+            writeEntry(db, concurrent);
+            expect((await loading).code).toBe(1);
+            expect(readEntry(db, concurrent.id)?.lemma).toBe(concurrent.lemma);
+        } finally {
+            db.$client.close();
+        }
     });
 
     test("load refuses a database that already has entries", async () => {

@@ -144,7 +144,9 @@
 }
 
 .ed-section > .hint,
-.ed-source > .hint {
+.ed-source > .hint,
+.guide > .hint,
+.guide-source > .hint {
     font-size: 0.9rem;
     color: var(--muted);
 }
@@ -383,8 +385,8 @@
     border-left-width: 2px;
 }
 
-.ed-form-row .field > .label,
-.ed-form-row .field > .hint {
+.ed-form-row > .field > .label,
+.ed-form-row > .field > .hint {
     position: absolute;
     width: 1px;
     height: 1px;
@@ -607,3 +609,36 @@
     grid-column: auto;
 }
 /* #endregion */
+
+/* The short form for one contribution */
+.guide {
+    max-width: 36rem;
+}
+
+.guide small {
+    color: var(--muted);
+    font-weight: 400;
+}
+
+.guide-pair {
+    display: grid;
+    grid-template-columns: repeat(auto-fit, minmax(min(14rem, 100%), 1fr));
+    gap: 0.8rem;
+    align-items: start;
+}
+
+.guide-source {
+    display: grid;
+    gap: 0.4rem;
+    min-width: 0;
+    margin: 0;
+    padding: 0;
+    border: 0;
+}
+
+/* Only asked of someone who read it somewhere. */
+@supports selector(:has(*)) {
+    .guide:not(:has(option[value="published"]:checked)) .guide-source {
+        display: none;
+    }
+}

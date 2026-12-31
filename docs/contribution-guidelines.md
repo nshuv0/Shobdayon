@@ -19,7 +19,8 @@ The word data lives in a SQLite database, not in this repository, so it cannot b
 a pull request. Change it on the website instead:
 
 1. Register and verify your email.
-2. Open a word and choose **Edit**, or add a word from **My contributions**.
+2. Open a word and choose **Edit**. To add a word, use the button on the home page: a short form
+   asks for one meaning, where it is said and how you know it, and shows the word before you send it.
 3. The editor starts in a simple view that asks only for the words. When you save, it cites your
    new and changed text for you: you confirm that you wrote it yourself (or may share it) under
    CC BY-SA 4.0, or you say which published source it came from. Origins (etymologies) and examples

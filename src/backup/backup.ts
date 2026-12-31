@@ -39,9 +39,16 @@ export async function createBackup(opts: {
     const { out, now } = opts;
     mkdirSync(out, { recursive: true, mode: 0o700 });
     const file = join(out, fileName(now));
-    await copyDatabase(opts.db, file);
-    // After the database, so that every upload it names is there.
-    const uploads = UPLOADS.reduce((n, d) => n + copyNew(join(opts.data, d), join(out, d)), 0);
+    // Only the final filename counts for health checks and retention.
+    const packed = workFile(file);
+    let uploads = 0;
+    try {
+        await copyDatabase(opts.db, file, packed);
+        for (const d of UPLOADS) uploads += copyNew(join(opts.data, d), join(out, d));
+        renameSync(packed, file);
+    } finally {
+        rmSync(packed, { force: true });
+    }
 
     const names = readdirSync(out);
     const removed = outdatedBackups(names, now);
@@ -79,10 +86,9 @@ export function outdatedBackups(names: readonly string[], now: Date): string[] {
 
 // #region Files
 
-/** Copies, checks and compresses under temporary names; `target` appears only when complete. */
-async function copyDatabase(source: string, target: string): Promise<void> {
+/** Compress the checked snapshot under a temporary name while uploads are copied. */
+async function copyDatabase(source: string, target: string, packed: string): Promise<void> {
     const copy = workFile(target);
-    const packed = workFile(target);
     try {
         const db = new Database(source, { readonly: true });
         try {
@@ -98,10 +104,8 @@ async function copyDatabase(source: string, target: string): Promise<void> {
             createGzip(),
             createWriteStream(packed, { mode: 0o600, flush: true }),
         );
-        renameSync(packed, target);
     } finally {
         rmSync(copy, { force: true });
-        rmSync(packed, { force: true });
     }
 }
 
@@ -143,7 +147,10 @@ function copyNew(from: string, to: string): number {
 /** Work files left by a run that was killed; a day old, so never those of a run in progress. */
 function removeAbandoned(out: string, names: readonly string[], now: Date): void {
     for (const name of names) {
-        if (!name.endsWith(WORK_FILE)) continue;
+        const base = /^(.*)\.[0-9a-f]{8}-(?:[0-9a-f]{4}-){3}[0-9a-f]{12}\.partial$/u.exec(
+            name,
+        )?.[1];
+        if (!base || !NAME.test(base)) continue;
         const path = join(out, name);
         const made = statSync(path, { throwIfNoEntry: false })?.mtimeMs;
         if (made !== undefined && made < now.getTime() - DAY) rmSync(path, { force: true });

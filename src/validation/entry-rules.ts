@@ -5,6 +5,7 @@ import type {
     LexicalEntry,
     Pronunciation,
     Sense,
+    Usage,
 } from "../schema/entry";
 import type { Source } from "../schema/source";
 import { COMPATIBLE_IMAGE_LICENSES, SHOBDAYON_SOURCE_ID, USAGE_LABELS } from "../schema/vocab";
@@ -52,6 +53,7 @@ export function checkEntry(entry: LexicalEntry, ctx: EntryContext): Finding[] {
     };
 
     checkEntryLevel(c);
+    checkUsages(c);
     for (const [i, sense] of entry.senses.entries()) checkSense(c, sense, `/senses/${i}`);
     for (const [i, form] of entry.forms.entries()) checkForm(c, form, `/forms/${i}`);
     for (const [i, pron] of entry.pronunciations.entries()) {
@@ -65,6 +67,81 @@ export function checkEntry(entry: LexicalEntry, ctx: EntryContext): Finding[] {
 }
 
 // #region Entry parts
+
+/** Usage links point inside the word, so removing a meaning or form must not leave one behind. */
+function checkUsages(c: Checker): void {
+    const { senses, forms, pronunciations } = c.entry;
+    for (const [i, s] of senses.entries()) {
+        checkUsage(c, s, `/senses/${i}`, "sense");
+        for (const [j, e] of s.examples.entries()) {
+            checkUsage(c, e, `/senses/${i}/examples/${j}`, "example", s.id);
+        }
+        for (const [j, r] of s.relations.entries()) {
+            checkUsage(c, r, `/senses/${i}/relations/${j}`, "relation");
+        }
+    }
+    for (const [i, f] of forms.entries()) checkUsage(c, f, `/forms/${i}`, "form");
+    for (const [i, p] of pronunciations.entries()) {
+        checkUsage(c, p, `/pronunciations/${i}`, "pronunciation");
+    }
+}
+
+function checkUsage(
+    c: Checker,
+    item: { usage?: Usage; sources: Citation[] },
+    path: string,
+    kind: "sense" | "example" | "relation" | "form" | "pronunciation",
+    parentSense?: string,
+): void {
+    const { usage } = item;
+    if (usage === undefined) return;
+    const { senses, forms } = c.entry;
+    if (usage.sense_id !== undefined) {
+        const allowed = kind === "form" || kind === "pronunciation";
+        if (!allowed || !senses.some((s) => s.id === usage.sense_id)) {
+            c.add(
+                "schema",
+                `${path}/usage/sense_id`,
+                "Only a form or pronunciation can name a meaning, and it must be one of this word.",
+            );
+        }
+    }
+    if (usage.form_id !== undefined) {
+        const form = forms.find((f) => f.id === usage.form_id);
+        const allowed = kind === "example" || kind === "pronunciation";
+        const sense = parentSense ?? usage.sense_id;
+        const formSense = form?.usage?.sense_id;
+        const otherSense = sense !== undefined && formSense !== undefined && formSense !== sense;
+        if (!allowed || form === undefined || otherSense) {
+            c.add(
+                "schema",
+                `${path}/usage/form_id`,
+                "Only an example or pronunciation can name a form, and it must belong to this word and meaning.",
+            );
+        }
+    }
+    if (usage.example_bn !== undefined && kind !== "form" && kind !== "relation") {
+        c.add(
+            "schema",
+            `${path}/usage/example_bn`,
+            "Only forms and related words take an inline example.",
+        );
+    }
+    if (
+        usage.evidence === "published" &&
+        !item.sources.some(
+            (s) =>
+                s.source !== SHOBDAYON_SOURCE_ID &&
+                c.ctx.sources.get(s.source)?.redistribution === "allowed",
+        )
+    ) {
+        c.add(
+            "missing-provenance",
+            `${path}/sources`,
+            "Published usage needs its own source licensed for reuse.",
+        );
+    }
+}
 
 function checkEntryLevel(c: Checker): void {
     const { entry, ctx } = c;

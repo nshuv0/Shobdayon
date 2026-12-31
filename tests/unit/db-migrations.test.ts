@@ -284,10 +284,35 @@ describe("opening a database", () => {
     // The baseline replaced ten migrations and keeps the time of the last one, so databases that
     // ran them count as up to date. Changing that time would make them refuse to open.
     test("accepts a database that ran the migrations the baseline replaced", async () => {
-        const path = join(await tempDir(), "words.db");
-        makeDb(path);
-        setLastMigration(path, 1798556521120);
-        openDatabase(path).$client.close();
+        const dir = await tempDir();
+        const path = join(dir, "words.db");
+        // Create the actual baseline. A new database already has the usage columns.
+        cpSync(MIGRATIONS_DIR, join(dir, "baseline"), { recursive: true });
+        const journalPath = join(dir, "baseline", "meta", "_journal.json");
+        const journal = JSON.parse(readFileSync(journalPath, "utf8"));
+        journal.entries = journal.entries.slice(0, 1);
+        writeFileSync(journalPath, JSON.stringify(journal));
+        const old = openDatabase(path, { migrationsDir: join(dir, "baseline") });
+        old.insert(schema.entries)
+            .values({
+                id: "bn:000001",
+                lemma: "ক",
+                language: "bn",
+                search_key: "ক",
+                review_status: "draft",
+            })
+            .run();
+        old.$client.run(
+            "INSERT INTO senses(id,entry_id,position,part_of_speech) VALUES ('bn:000001:s1','bn:000001',0,'noun')",
+        );
+        old.$client.close();
+        const db = openDatabase(path);
+        expect(db.select().from(schema.senses).get()).toMatchObject({
+            id: "bn:000001:s1",
+            usage: null,
+        });
+        expect(readdirSync(dir).filter((f) => f.includes(".backup-"))).toHaveLength(1);
+        db.$client.close();
         openDatabase(path, { readonly: true }).$client.close();
     });
 

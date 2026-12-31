@@ -44,12 +44,16 @@ export function applyImport(
     source: SourceId,
     contributions: readonly Contribution[],
     idMapIn: IdMap,
+    reserved?: { next: string; items: Iterable<string> },
 ): ImportResult {
-    const run = new ImportRun(entries, source, structuredClone(idMapIn));
+    const run = new ImportRun(entries, source, structuredClone(idMapIn), reserved);
     const sorted = [...contributions].sort((a, b) => compare(a.key, b.key));
     // Pick or create every entry first, so relations can resolve against all lemmas.
     const entryOf = new Map<string, string>();
-    for (const c of sorted) entryOf.set(c.key, run.entryFor(c));
+    for (const c of sorted) {
+        const id = run.entryFor(c);
+        if (id !== undefined) entryOf.set(c.key, id);
+    }
     for (const c of sorted) {
         const entryId = entryOf.get(c.key);
         if (entryId !== undefined) run.apply(c, entryId);
@@ -81,6 +85,7 @@ class ImportRun {
         private readonly entries: ReadonlyMap<string, LexicalEntry>,
         private readonly source: SourceId,
         private readonly idMap: IdMap,
+        reserved?: { next: string; items: Iterable<string> },
     ) {
         let max = 0;
         for (const id of [...entries.keys()].sort(compare)) {
@@ -89,16 +94,23 @@ class ImportRun {
             max = Math.max(max, entryNumber(id));
             this.indexLemma(entry.lemma, id);
         }
-        this.nextEntry = max + 1;
+        for (const id of Object.values(idMap.records)) max = Math.max(max, entryNumber(id));
+        this.nextEntry = Math.max(max + 1, reserved ? entryNumber(reserved.next) : 1);
+        if (reserved) for (const id of reserved.items) this.bumpHighWater(id);
         for (const { id } of Object.values(idMapIn(idMap))) this.bumpHighWater(id);
     }
 
     /** The entry a contribution belongs to: remembered, else the unique lemma match, else new. */
-    entryFor(c: Contribution): string {
+    entryFor(c: Contribution): string | undefined {
         const lemma = c.lemma.trim().normalize("NFC");
         const remembered = this.idMap.records[c.key];
-        let id =
-            remembered !== undefined && this.get(remembered) !== undefined ? remembered : undefined;
+        // A remembered record whose word was removed stays suppressed until restored.
+        if (remembered !== undefined && !this.entries.has(remembered)) {
+            this.counts.editedByHuman += c.items.length + Number(c.extensions !== undefined);
+            this.notes.push({ key: c.key, message: `Skipped removed word ${remembered}.` });
+            return undefined;
+        }
+        let id = remembered;
         if (id === undefined) {
             const ids = this.lemmaIndex.get(lemma) ?? [];
             id = ids[0];

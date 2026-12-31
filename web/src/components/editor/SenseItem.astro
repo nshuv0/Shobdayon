@@ -10,6 +10,7 @@ import Fold from "./Fold.astro";
 import ImageRows from "./ImageRows.astro";
 import RelationItem from "./RelationItem.astro";
 import RelationLists from "./RelationLists.astro";
+import UsageFields from "./UsageFields.astro";
 
 /** One meaning, with its examples, related words and pictures (`images` are the known ones). */
 type Props = {
@@ -76,5 +77,6 @@ const meta = fields === null ? "" : sourcesLine(fields, `${prefix}[sources]`, op
         </div>
     )}
     <ImageRows {...f} known={images} problems={problems} />
+    <UsageFields {...f} kind="sense" />
     {!simple && <Citations {...f} sources={opts.sources} />}
 </Fold>

@@ -3,6 +3,7 @@ import type { Db } from "../db/open";
 import { content_proposals, email_tokens, proposals, sessions, users } from "../db/schema";
 import { searchKey } from "../text/unicode";
 import { logAudit } from "./audit";
+import { eraseCredits } from "./credits";
 import { type KeyRing, lookupKey, seal, unseal } from "./crypto";
 import { canManageUser, type Refusal, type Role, type Status } from "./permissions";
 
@@ -130,25 +131,49 @@ export function findUserByLogin(db: Db, login: string): User | null {
 }
 
 export async function verifyPassword(db: Db, userId: number, password: string): Promise<boolean> {
+    return (await verifiedPasswordState(db, userId, password)) !== null;
+}
+
+/** The sealed credential that was verified. Recheck it after asynchronous work. */
+export async function verifiedPasswordState(
+    db: Db,
+    userId: number,
+    password: string,
+): Promise<string | null> {
+    const stored = passwordState(db, userId);
+    if (!stored || !(await Bun.password.verify(password, unseal("users.password_hash", stored))))
+        return null;
+    return stored;
+}
+
+export function passwordState(db: Db, userId: number): string | null {
     const row = db
         .select({ password_hash: users.password_hash })
         .from(users)
         .where(eq(users.id, userId))
         .get();
-    // A deleted account has no password hash.
-    if (row === undefined || row.password_hash === "") return false;
-    return Bun.password.verify(password, unseal("users.password_hash", row.password_hash));
+    return row?.password_hash || null;
 }
 
 /** Sets a new password if it passes the rules; returns the problems otherwise. */
 export async function setPassword(db: Db, user: User, password: string): Promise<FieldError[]> {
     const errors = passwordErrors(password, user.username, user.email);
     if (errors.length > 0) return errors;
-    db.update(users)
-        .set({ password_hash: await hashPassword(password) })
-        .where(eq(users.id, user.id))
-        .run();
+    const hash = await hashPassword(password);
+    db.transaction(() => replacePassword(db, user.id, hash));
     return [];
+}
+
+/** Within the caller's transaction, retire all old sessions and password-reset links. */
+export function replacePassword(db: Db, id: number, hash: string): void {
+    db.update(users)
+        .set({ password_hash: hash })
+        .where(and(eq(users.id, id), ne(users.password_hash, "")))
+        .run();
+    db.delete(email_tokens)
+        .where(and(eq(email_tokens.user_id, id), eq(email_tokens.purpose, "reset")))
+        .run();
+    db.delete(sessions).where(eq(sessions.user_id, id)).run();
 }
 
 /** Active, or suspended with the end date passed. */
@@ -249,34 +274,50 @@ export async function deleteAccount(
     now = new Date(),
 ): Promise<"password" | "superadmin" | null> {
     if (user.role === "superadmin") return "superadmin";
-    if (!(await verifyPassword(db, user.id, password))) return "password";
+    const verified = await verifiedPasswordState(db, user.id, password);
+    if (verified === null) return "password";
     const at = now.toISOString();
     const placeholder = `deleted:${user.id}`;
-    db.transaction(() => {
-        db.update(users)
-            .set({
-                username: placeholder,
-                username_key: placeholder,
-                email: "",
-                email_key: placeholder,
-                password_hash: "",
-                status: "blocked",
-                suspended_until: null,
-                deleted_at: at,
-            })
-            .where(eq(users.id, user.id))
-            .run();
-        db.delete(sessions).where(eq(sessions.user_id, user.id)).run();
-        db.delete(email_tokens).where(eq(email_tokens.user_id, user.id)).run();
-        for (const table of [proposals, content_proposals]) {
-            db.update(table)
-                .set({ status: "withdrawn", review_note: "account deleted", updated_at: at })
-                .where(and(eq(table.author_id, user.id), eq(table.status, "pending")))
+    return db.transaction(
+        () => {
+            if (passwordState(db, user.id) !== verified) return "password";
+            if (getUser(db, user.id)?.role === "superadmin") return "superadmin";
+            db.update(users)
+                .set({
+                    username: placeholder,
+                    username_key: placeholder,
+                    email: "",
+                    email_key: placeholder,
+                    password_hash: "",
+                    status: "blocked",
+                    suspended_until: null,
+                    deleted_at: at,
+                })
+                .where(eq(users.id, user.id))
                 .run();
-        }
-        logAudit(db, { action: "user.delete", actorId: user.id, targetUserId: user.id }, now);
-    });
-    return null;
+            db.delete(sessions).where(eq(sessions.user_id, user.id)).run();
+            db.delete(email_tokens).where(eq(email_tokens.user_id, user.id)).run();
+            for (const table of [proposals, content_proposals]) {
+                db.update(table)
+                    .set({ status: "withdrawn", review_note: "account deleted", updated_at: at })
+                    .where(and(eq(table.author_id, user.id), eq(table.status, "pending")))
+                    .run();
+            }
+            const creditsRemoved = eraseCredits(db, user.username, now);
+            logAudit(
+                db,
+                {
+                    action: "user.delete",
+                    details: creditsRemoved ? { creditsRemoved } : null,
+                    actorId: user.id,
+                    targetUserId: user.id,
+                },
+                now,
+            );
+            return null;
+        },
+        { behavior: "immediate" },
+    );
 }
 
 /**
@@ -359,7 +400,7 @@ function findByEmail(db: Db, email: string): User | null {
 }
 
 /** The argon2id hash, encrypted so a copy of the database cannot be used to guess passwords. */
-async function hashPassword(password: string): Promise<string> {
+export async function hashPassword(password: string): Promise<string> {
     const hash = await Bun.password.hash(password, { algorithm: "argon2id" });
     return seal("users.password_hash", hash);
 }

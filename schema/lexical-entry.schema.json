@@ -157,6 +157,48 @@
                     "adapted"
                   ]
                 },
+                "usage": {
+                  "type": "object",
+                  "properties": {
+                    "area": {
+                      "type": "string",
+                      "pattern": "\\S",
+                      "maxLength": 100
+                    },
+                    "register": {
+                      "enum": [
+                        "colloquial",
+                        "formal",
+                        "informal",
+                        "literary",
+                        "slang",
+                        "archaic"
+                      ]
+                    },
+                    "evidence": {
+                      "enum": [
+                        "personal",
+                        "heard",
+                        "published"
+                      ]
+                    },
+                    "example_bn": {
+                      "type": "string",
+                      "pattern": "\\S",
+                      "maxLength": 500
+                    },
+                    "sense_id": {
+                      "type": "string",
+                      "pattern": "^bn:(\\d{6}|[1-9]\\d{6,}):s\\d+$"
+                    },
+                    "form_id": {
+                      "type": "string",
+                      "pattern": "^bn:(\\d{6}|[1-9]\\d{6,}):f\\d+$"
+                    }
+                  },
+                  "additionalProperties": false,
+                  "minProperties": 1
+                },
                 "sources": {
                   "type": "array",
                   "items": {
@@ -206,6 +248,7 @@
                     "synonym",
                     "antonym",
                     "related",
+                    "expression",
                     "derived_from",
                     "derived_term"
                   ]
@@ -244,6 +287,48 @@
                       "additionalProperties": false
                     }
                   ]
+                },
+                "usage": {
+                  "type": "object",
+                  "properties": {
+                    "area": {
+                      "type": "string",
+                      "pattern": "\\S",
+                      "maxLength": 100
+                    },
+                    "register": {
+                      "enum": [
+                        "colloquial",
+                        "formal",
+                        "informal",
+                        "literary",
+                        "slang",
+                        "archaic"
+                      ]
+                    },
+                    "evidence": {
+                      "enum": [
+                        "personal",
+                        "heard",
+                        "published"
+                      ]
+                    },
+                    "example_bn": {
+                      "type": "string",
+                      "pattern": "\\S",
+                      "maxLength": 500
+                    },
+                    "sense_id": {
+                      "type": "string",
+                      "pattern": "^bn:(\\d{6}|[1-9]\\d{6,}):s\\d+$"
+                    },
+                    "form_id": {
+                      "type": "string",
+                      "pattern": "^bn:(\\d{6}|[1-9]\\d{6,}):f\\d+$"
+                    }
+                  },
+                  "additionalProperties": false,
+                  "minProperties": 1
                 },
                 "sources": {
                   "type": "array",
@@ -410,6 +495,48 @@
               "additionalProperties": false
             }
           },
+          "usage": {
+            "type": "object",
+            "properties": {
+              "area": {
+                "type": "string",
+                "pattern": "\\S",
+                "maxLength": 100
+              },
+              "register": {
+                "enum": [
+                  "colloquial",
+                  "formal",
+                  "informal",
+                  "literary",
+                  "slang",
+                  "archaic"
+                ]
+              },
+              "evidence": {
+                "enum": [
+                  "personal",
+                  "heard",
+                  "published"
+                ]
+              },
+              "example_bn": {
+                "type": "string",
+                "pattern": "\\S",
+                "maxLength": 500
+              },
+              "sense_id": {
+                "type": "string",
+                "pattern": "^bn:(\\d{6}|[1-9]\\d{6,}):s\\d+$"
+              },
+              "form_id": {
+                "type": "string",
+                "pattern": "^bn:(\\d{6}|[1-9]\\d{6,}):f\\d+$"
+              }
+            },
+            "additionalProperties": false,
+            "minProperties": 1
+          },
           "sources": {
             "type": "array",
             "items": {
@@ -470,6 +597,7 @@
               "inflection",
               "spelling_variant",
               "alternative",
+              "construction",
               "abbreviation",
               "historical"
             ]
@@ -480,6 +608,48 @@
               "type": "string",
               "pattern": "^[a-z0-9]+(-[a-z0-9]+)*$"
             }
+          },
+          "usage": {
+            "type": "object",
+            "properties": {
+              "area": {
+                "type": "string",
+                "pattern": "\\S",
+                "maxLength": 100
+              },
+              "register": {
+                "enum": [
+                  "colloquial",
+                  "formal",
+                  "informal",
+                  "literary",
+                  "slang",
+                  "archaic"
+                ]
+              },
+              "evidence": {
+                "enum": [
+                  "personal",
+                  "heard",
+                  "published"
+                ]
+              },
+              "example_bn": {
+                "type": "string",
+                "pattern": "\\S",
+                "maxLength": 500
+              },
+              "sense_id": {
+                "type": "string",
+                "pattern": "^bn:(\\d{6}|[1-9]\\d{6,}):s\\d+$"
+              },
+              "form_id": {
+                "type": "string",
+                "pattern": "^bn:(\\d{6}|[1-9]\\d{6,}):f\\d+$"
+              }
+            },
+            "additionalProperties": false,
+            "minProperties": 1
           },
           "sources": {
             "type": "array",
@@ -631,6 +801,48 @@
                 "type": "null"
               }
             ]
+          },
+          "usage": {
+            "type": "object",
+            "properties": {
+              "area": {
+                "type": "string",
+                "pattern": "\\S",
+                "maxLength": 100
+              },
+              "register": {
+                "enum": [
+                  "colloquial",
+                  "formal",
+                  "informal",
+                  "literary",
+                  "slang",
+                  "archaic"
+                ]
+              },
+              "evidence": {
+                "enum": [
+                  "personal",
+                  "heard",
+                  "published"
+                ]
+              },
+              "example_bn": {
+                "type": "string",
+                "pattern": "\\S",
+                "maxLength": 500
+              },
+              "sense_id": {
+                "type": "string",
+                "pattern": "^bn:(\\d{6}|[1-9]\\d{6,}):s\\d+$"
+              },
+              "form_id": {
+                "type": "string",
+                "pattern": "^bn:(\\d{6}|[1-9]\\d{6,}):f\\d+$"
+              }
+            },
+            "additionalProperties": false,
+            "minProperties": 1
           },
           "sources": {
             "type": "array",

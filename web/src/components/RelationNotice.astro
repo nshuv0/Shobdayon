@@ -1,0 +1,26 @@
+---
+import { blockingLinks } from "../../../src/edit/links";
+import type { LexicalEntry } from "../../../src/schema/entry";
+import { slugOf } from "../lib/data";
+import { db, lemmasOf } from "../lib/db";
+
+type Props = { id: string; entry: LexicalEntry | null };
+const { id, entry } = Astro.props;
+const links = blockingLinks(db(), id, entry);
+const words = lemmasOf(links.map((link) => link.from));
+---
+<div class="notice" role="alert">
+    {links.length === 0 ? t("findings.relation-target") : (
+        <>
+            <strong>{t("fields.relations")}</strong>
+            <ul>
+                {links.map((link) => (
+                    <li>
+                        <a href={`/word/${slugOf(link.from)}/edit/`}>{words.get(link.from) ?? link.from}</a>
+                        {" → "}<code>{link.target ?? id}</code>
+                    </li>
+                ))}
+            </ul>
+        </>
+    )}
+</div>

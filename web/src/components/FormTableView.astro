@@ -1,0 +1,56 @@
+---
+import type { Pronunciation } from "../../../src/schema/entry";
+import { labelNames } from "../lib/labels";
+import { codeName } from "../lib/text";
+import type { FormTable } from "../lib/word";
+import Pronunciations from "./Pronunciations.astro";
+import Usage from "./Usage.astro";
+
+/**
+ * One table of forms. Every table has six columns, so forms line up from one to the next; only very
+ * long words use the empty columns too, or they would break in the middle.
+ */
+const COLUMNS = 5;
+const LONG_WORD = 14;
+type Props = { table: FormTable; matched?: string | undefined; pronunciations: Pronunciation[] };
+const { table, matched, pronunciations } = Astro.props;
+const lang = Astro.locals.lang;
+const words = table.groups.flat().flatMap((r) => r.cells.flat().flatMap((f) => f.text.split(" ")));
+const long = words.some((word) => word.length > LONG_WORD);
+const filler = Array.from({ length: long ? 0 : COLUMNS - table.columns.length });
+const headed = table.columns.some((c) => c.label.length > 0);
+
+function name(keys: string[]): string {
+    return labelNames(
+        keys.map((key) => {
+            const dot = key.lastIndexOf(".");
+            return codeName(key.slice(0, dot), key.slice(dot + 1));
+        }),
+    );
+}
+---
+<table class="form-table" lang={lang}>
+    <colgroup><col />{[...table.columns,...filler].map(()=><col />)}</colgroup>
+    <thead class:list={{"sr-only":!headed}}>
+        <tr>
+            <td></td>
+            {table.columns.map(c=><th scope="col">
+                {c.title!==undefined && <b lang="bn">{c.title}</b>}
+                {c.title===undefined ? name(c.label) : <small>{name(c.label)}</small>}
+            </th>)}
+            {filler.map(()=><td></td>)}
+        </tr>
+    </thead>
+    {table.groups.map(rows=><tbody>
+        {rows.map(row=><tr>
+            <th scope="row">{name(row.label)}</th>
+            {row.cells.map((forms,i)=><td data-column={table.columns[i]?.title ?? name(table.columns[i]?.label ?? [])}>
+                <div>
+                    {forms.length===0 && <span class="no-form">–</span>}
+                    {forms.map((f,n)=><>{n>0 && ", "}<span class:list={["word-form",{matched:f.text===matched}]} lang="bn">{f.text}</span><Usage usage={f.usage} /><Pronunciations items={pronunciations.filter(p=>p.usage?.form_id===f.id)} /></>)}
+                </div>
+            </td>)}
+            {filler.map(()=><td class="filler"></td>)}
+        </tr>)}
+    </tbody>)}
+</table>

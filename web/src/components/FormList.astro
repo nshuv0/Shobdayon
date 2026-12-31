@@ -1,21 +1,43 @@
 ---
-/** Inflected forms, each with its grammatical features in the interface language. */
-import { codeName } from "../lib/text";
+import type { Form, Pronunciation } from "../../../src/schema/entry";
+import { codeName, num } from "../lib/text";
+import { type FormTable, formTables } from "../lib/word";
+import FormTableView from "./FormTableView.astro";
 
-type Props = { forms: { text: string; features: string[] }[] };
-const { forms } = Astro.props;
+/** The forms of a word (or of one meaning, when `scoped`), in tables that all look the same. */
+type Props = {
+    forms: Form[];
+    matched?: string | undefined;
+    pronunciations: Pronunciation[];
+    scoped?: boolean;
+    /** The word has no forms at all: say so. */
+    empty?: boolean;
+};
+const { forms, matched, pronunciations, scoped, empty } = Astro.props;
+const linked = pronunciations.filter((p) => p.usage?.form_id);
+const { any, styles } = formTables(forms, new Set(linked.map((p) => p.usage?.form_id ?? "")));
+const lang = Astro.locals.lang;
+const view = { matched, pronunciations: linked };
+// Opens on the style that holds the form someone searched for.
+const holds = (tables: FormTable[]) =>
+    tables.some((x) => x.groups.flat().some((r) => r.cells.flat().some((f) => f.text === matched)));
+const chosen = styles.find((s) => holds(s.tables))?.style ?? "chalit";
+const group = `form-style-${forms[0]?.id}`;
 ---
-<ul class="forms">
-    {forms.map((f) => (
-        <li>
-            <span lang="bn">{f.text}</span>
-            {f.features.length > 0 && (
-                <span class="labels">
-                    {" ("}
-                    {f.features.map((x) => codeName("features", x)).join(", ")}
-                    {")"}
-                </span>
-            )}
-        </li>
-    ))}
-</ul>
+{(forms.length>0 || empty) && <details class="word-more" open>
+    <summary lang={lang}>{t(scoped?"editor.guide.formsHere":"word.forms")} <span class="word-count">{num(new Set(forms.map(f=>f.text)).size)}</span></summary>
+    {styles.length>0 && <div class="form-styles">
+        {/* `form=""`: a preview inside the editor must not send this choice with the entry. */}
+        <div class="form-switch" role="radiogroup" aria-label={t("word.formStyle")} lang={lang}>
+            {styles.map(({style})=><label>
+                <input type="radio" name={group} value={style} checked={style===chosen} form="" autocomplete="off" />
+                <span>{codeName("word.styles",style)}</span>
+            </label>)}
+        </div>
+        {styles.map(({style,tables})=><div data-style={style}>
+            {tables.map(table=><FormTableView table={table} {...view} />)}
+        </div>)}
+    </div>}
+    {empty && <p class="no-forms" lang={lang}>{t("word.noForms")}</p>}
+    {any.map(table=><FormTableView table={table} {...view} />)}
+</details>}

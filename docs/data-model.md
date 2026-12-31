@@ -81,6 +81,7 @@ The database stores them as JSON text and keeps them as JSON values, not as raw 
 | `examples` | Example[] | |
 | `relations` | Relation[] | |
 | `images` | Image[] | Illustrations of this specific meaning |
+| `usage` | Usage, optional | |
 | `sources` | Citation[] | |
 
 A sense must carry meaning: at least one of `definition_bn` or `definition_en` is non-blank, or
@@ -111,6 +112,7 @@ the senses.
 | `text_bn` | string | |
 | `translation_en` | string or null | |
 | `origin` | `original`, `quoted` or `adapted` | |
+| `usage` | Usage, optional | May name a form with `form_id` |
 | `sources` | Citation[] | `quoted` and `adapted` need a citation, on the example itself, to a source other than `shobdayon` whose `redistribution` is `allowed` |
 
 ## Form
@@ -119,8 +121,9 @@ the senses.
 |---|---|---|
 | `id` | string | `<entry-id>:f<n>` |
 | `text` | string | |
-| `type` | `inflection`, `spelling_variant`, `alternative`, `abbreviation` or `historical` | |
+| `type` | `inflection`, `spelling_variant`, `alternative`, `construction`, `abbreviation` or `historical` | `construction` is a phrase or grammatical pattern, for example a way to say "not" |
 | `features` | string[] | Grammatical slugs: lowercase letters and digits joined by single hyphens, for example `locative` or `first-person` |
+| `usage` | Usage, optional | May name a meaning with `sense_id` and hold an `example_bn` |
 | `sources` | Citation[] | |
 
 ## Pronunciation
@@ -132,6 +135,7 @@ the senses.
 | `phonetic_bn` | string or null | Human-readable respelling |
 | `region` | string or null | Free-form slug, for example `standard` or `dhaka` |
 | `audio` | Audio or null | |
+| `usage` | Usage, optional | May name a meaning with `sense_id` and a form with `form_id` |
 | `sources` | Citation[] | |
 
 At least one of `ipa`, `phonetic_bn` or `audio` must be present.
@@ -154,11 +158,29 @@ citation. Etymologies must never be invented.
 
 | Field | Type | Notes |
 |---|---|---|
-| `type` | `synonym`, `antonym`, `related`, `derived_from` or `derived_term` | |
+| `type` | `synonym`, `antonym`, `related`, `expression`, `derived_from` or `derived_term` | |
 | `target` | `{ entry, sense? }` or `{ lemma }` | A resolved target, or an unresolved lemma kept for later |
+| `usage` | Usage, optional | May hold an `example_bn` |
 | `sources` | Citation[] | |
 
 Relations have no ID. They are identified by source sense, type and target.
+
+## Usage
+
+Where and how something is said. Optional on senses, examples, forms, pronunciations and relations,
+and about that one item: একটা and একটি can each have their own. A missing field claims nothing.
+
+| Field | Type | Notes |
+|---|---|---|
+| `area` | string, optional | A place in the contributor's words, up to 100 characters. It records where something was said, not that a whole region says it |
+| `register` | `colloquial`, `formal`, `informal`, `literary`, `slang` or `archaic`, optional | |
+| `evidence` | `personal`, `heard` or `published`, optional | How the contributor knows. `published` needs a citation, on the item itself, to a source other than `shobdayon` whose `redistribution` is `allowed` |
+| `example_bn` | string, optional | One sentence, up to 500 characters. Forms and relations only |
+| `sense_id` | string, optional | The meaning of this word it applies to. Forms and pronunciations only |
+| `form_id` | string, optional | The form of this word it applies to. Examples and pronunciations only |
+
+At least one field must be set. A meaning or form that a usage names cannot be removed until the
+usage is changed. A pronunciation's `region` is a code from the managed list; `area` is free text.
 
 ## Citation and Review
 

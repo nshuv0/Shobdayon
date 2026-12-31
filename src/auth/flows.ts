@@ -11,14 +11,16 @@ import {
     type FieldError,
     findUserByLogin,
     getUser,
+    hashPassword,
     isUsable,
     markLogin,
     markVerified,
     passwordErrors,
+    passwordState,
     registerUser,
-    setPassword,
+    replacePassword,
     type User,
-    verifyPassword,
+    verifiedPasswordState,
 } from "./users";
 
 /** Why sign-in failed. `invalid` covers both unknown accounts and wrong passwords. */
@@ -105,11 +107,9 @@ export async function login(
         limiter.hit(`login:ip:${visitorKey(ip)}`) &&
         (user === null || limiter.hit(`login:user:${user.id}`));
     if (!allowed) return { ok: false, code: "rate" };
-    const valid =
-        user === null
-            ? (await Bun.password.verify(password, await DUMMY_HASH)) && false
-            : await verifyPassword(db, user.id, password);
-    if (user === null || !valid) {
+    if (user === null) await Bun.password.verify(password, await DUMMY_HASH);
+    const verified = user === null ? null : await verifiedPasswordState(db, user.id, password);
+    if (user === null || verified === null) {
         logAudit(
             db,
             {
@@ -122,20 +122,36 @@ export async function login(
         );
         return { ok: false, code: "invalid" };
     }
-    if (!isUsable(user, now))
-        return { ok: false, code: user.status === "blocked" ? "blocked" : "suspended" };
-    if (user.emailVerifiedAt === null) return { ok: false, code: "unverified" };
-    if (user.status === "suspended") {
-        // The suspension has ended: reactivate the account.
-        db.update(users)
-            .set({ status: "active", suspended_until: null })
-            .where(eq(users.id, user.id))
-            .run();
-    }
-    const token = createSession(db, user.id, now);
-    markLogin(db, user.id, now);
-    logAudit(db, { action: "user.login", actorId: user.id, targetUserId: user.id, ip }, now);
-    return { ok: true, token, user };
+    const id = user.id;
+    return db.transaction(
+        () => {
+            const user = getUser(db, id);
+            if (!user || verified !== passwordState(db, id))
+                return { ok: false, code: "invalid" } as const;
+            if (!isUsable(user, now))
+                return {
+                    ok: false,
+                    code: user.status === "blocked" ? "blocked" : "suspended",
+                } as const;
+            if (user.emailVerifiedAt === null) return { ok: false, code: "unverified" } as const;
+            if (user.status === "suspended") {
+                // The suspension has ended: reactivate the account.
+                db.update(users)
+                    .set({ status: "active", suspended_until: null })
+                    .where(eq(users.id, user.id))
+                    .run();
+            }
+            const token = createSession(db, user.id, now);
+            markLogin(db, user.id, now);
+            logAudit(
+                db,
+                { action: "user.login", actorId: user.id, targetUserId: user.id, ip },
+                now,
+            );
+            return { ok: true, token, user } as const;
+        },
+        { behavior: "immediate" },
+    );
 }
 
 /**
@@ -165,22 +181,28 @@ export async function resetPassword(
     token: string,
     password: string,
     ip: string | null,
-    now = new Date(),
+    now?: Date,
 ): Promise<{ ok: true } | { ok: false; errors: FieldError[] } | { ok: false; code: "token" }> {
     const userId = peekEmailToken(db, token, "reset", now);
     const user = userId === null ? null : getUser(db, userId);
     if (user === null) return { ok: false, code: "token" };
     const errors = passwordErrors(password, user.username, user.email);
     if (errors.length > 0) return { ok: false, errors };
-    if (useEmailToken(db, token, "reset", now) === null) return { ok: false, code: "token" };
-    await setPassword(db, user, password);
-    deleteUserSessions(db, user.id);
-    logAudit(
-        db,
-        { action: "user.password_reset", actorId: user.id, targetUserId: user.id, ip },
-        now,
+    const hash = await hashPassword(password);
+    return db.transaction(
+        () => {
+            if (useEmailToken(db, token, "reset", now) !== user.id)
+                return { ok: false, code: "token" } as const;
+            replacePassword(db, user.id, hash);
+            logAudit(
+                db,
+                { action: "user.password_reset", actorId: user.id, targetUserId: user.id, ip },
+                now,
+            );
+            return { ok: true } as const;
+        },
+        { behavior: "immediate" },
     );
-    return { ok: true };
 }
 
 /** Changes the password after checking the current one. Other sessions are signed out. */
@@ -195,12 +217,26 @@ export async function changePassword(
     | { ok: false; errors: FieldError[] }
     | { ok: false; code: "wrong-password" }
 > {
-    if (!(await verifyPassword(db, user.id, current))) return { ok: false, code: "wrong-password" };
-    const errors = await setPassword(db, user, next);
+    const verified = await verifiedPasswordState(db, user.id, current);
+    if (verified === null) return { ok: false, code: "wrong-password" };
+    const errors = passwordErrors(next, user.username, user.email);
     if (errors.length > 0) return { ok: false, errors };
-    deleteUserSessions(db, user.id);
-    logAudit(db, { action: "user.password_change", actorId: user.id, targetUserId: user.id, ip });
-    return { ok: true, token: createSession(db, user.id) };
+    const hash = await hashPassword(next);
+    return db.transaction(
+        () => {
+            if (verified !== passwordState(db, user.id))
+                return { ok: false, code: "wrong-password" } as const;
+            replacePassword(db, user.id, hash);
+            logAudit(db, {
+                action: "user.password_change",
+                actorId: user.id,
+                targetUserId: user.id,
+                ip,
+            });
+            return { ok: true, token: createSession(db, user.id) } as const;
+        },
+        { behavior: "immediate" },
+    );
 }
 
 // Registration has already persisted the user. A reset request must respond identically

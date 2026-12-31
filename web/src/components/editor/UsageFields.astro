@@ -1,0 +1,40 @@
+---
+import { EVIDENCE, REGISTERS } from "../../../../src/schema/vocab";
+import type { Finding } from "../../../../src/validation/types";
+import { codeName } from "../../lib/text";
+import Field from "./Field.astro";
+
+type Props = {
+    fields: Map<string, string> | null;
+    prefix: string;
+    errors: Map<string, Finding[]>;
+    kind: "sense" | "form" | "pronunciation" | "relation" | "example";
+};
+const { kind, fields, prefix, errors } = Astro.props;
+const f = { fields, prefix, errors };
+const choices = (group: string, keys: readonly string[]) => [
+    { value: "", label: "–" },
+    ...keys.map((value) => ({ value, label: codeName(group, value) })),
+];
+const links = [
+    ...(["form", "pronunciation"].includes(kind) ? ["sense"] : []),
+    ...(["example", "pronunciation"].includes(kind) ? ["form"] : []),
+];
+const value = (key: string) => fields?.get(`${prefix}[usage_${key}]`) ?? "";
+const active = ["area", "register", "evidence", "example_bn", "form_id", "sense_id"].some((k) =>
+    value(k),
+);
+---
+<details class="ed-usage" open={active}>
+    <summary>{t("editor.guide.usage")}</summary>
+    <div class="ed-cols">
+        <Field {...f} field="usage_area" label="fields.area" hint="editor.guide.areaHint" />
+        <Field {...f} field="usage_register" label="fields.register" kind="select" options={choices("labels",REGISTERS)} />
+        <Field {...f} field="usage_evidence" label="fields.evidence" kind="select" options={choices("editor.guide",EVIDENCE)} />
+        {links.map(link=><label class="field">
+            <span class="label">{t(`fields.${link}_id`)}</span>
+            <input class="input" list={`usage-${link}s`} name={fields ? `${prefix}[usage_${link}_id]` : undefined} data-field={`usage_${link}_id`} value={value(`${link}_id`)} />
+        </label>)}
+    </div>
+    {(kind==="form"||kind==="relation") && <Field {...f} field="usage_example_bn" label="fields.example_bn" lang="bn" />}
+</details>

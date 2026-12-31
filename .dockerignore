@@ -10,9 +10,12 @@ data/shobdayon.db*
 data/logs/
 data/exports
 data/backups
+data/replaced
+data-testing
 backups
 data/audio
 data/images
 sources
 *.log
 .env
+.env.*

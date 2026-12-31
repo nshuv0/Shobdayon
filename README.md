@@ -40,6 +40,7 @@ You need [Bun](https://bun.sh) 1.3 or newer.
 bun install
 cd web && bun install && cd ..
 bun run shobdayon user create <username> <email> --role superadmin   # creates the database
+bun run shobdayon validate                                           # register the built-in sources
 bun run shobdayon text import locales                                # the interface text
 bun run web:dev                                                      # http://localhost:4321
 ```

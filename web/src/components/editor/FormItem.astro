@@ -3,6 +3,7 @@ import type { Finding } from "../../../../src/validation/types";
 import { type EditorOptions, hasErrors } from "../../lib/edit";
 import Citations from "./Citations.astro";
 import Field from "./Field.astro";
+import UsageFields from "./UsageFields.astro";
 
 /**
  * One other form as a single row: text, type, features, a source line that opens its citations,
@@ -24,6 +25,7 @@ const own = fields === null ? [] : (errors.get(prefix) ?? []);
     <Field {...f} field="type" label="fields.type" kind="select" options={opts.formTypes} />
     {opts.layout === "full" && <Field {...f} field="features" label="fields.features" lang="en" />}
     {opts.layout === "full" && <Citations {...f} sources={opts.sources} />}
+    <UsageFields {...f} kind="form" />
     <span class="ed-controls">
         <button type="button" class="ed-btn" data-act="up" title={t("editor.moveUp")} aria-label={t("editor.moveUp")}>↑</button>
         <button type="button" class="ed-btn" data-act="down" title={t("editor.moveDown")} aria-label={t("editor.moveDown")}>↓</button>

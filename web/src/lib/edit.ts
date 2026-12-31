@@ -6,7 +6,7 @@ import type { User } from "../../../src/auth/users";
 import { findRoot } from "../../../src/config/settings";
 import { readSources } from "../../../src/db/sources";
 import { attribute, editCitation, isWritingChanged } from "../../../src/edit/attribution";
-import { entryFromForm, fieldOfPath, formFromEntry } from "../../../src/edit/form";
+import { entryFromForm, fieldOfPath, formFromEntry, validEditorForm } from "../../../src/edit/form";
 import { currentVersion } from "../../../src/edit/history";
 import {
     approveProposal,
@@ -16,6 +16,7 @@ import {
     pendingProposalFor,
     saveProposal,
 } from "../../../src/edit/proposals";
+import { reviewRevision } from "../../../src/edit/revision";
 import type { Proposal } from "../../../src/edit/types";
 import { publishEdit } from "../../../src/edit/words";
 import { knownLabels } from "../../../src/lists/terms";
@@ -67,6 +68,7 @@ export type EditorView = {
     summary: string;
     baseN: number;
     proposal: Proposal | null;
+    revision: string;
     mode: "publish" | "propose" | "approve";
     /** The word changed since the proposal started (approve mode). */
     changed: boolean;
@@ -131,7 +133,9 @@ export async function runEditor(
         fillFromSaved(view, checking);
         return view;
     }
-    const { form, entry } = await fillFromPosted(astro, user, view);
+    const posted = await astro.request.formData();
+    if (!validEditorForm(posted)) return new Response(null, { status: 400 });
+    const { form, entry } = await fillFromPosted(astro, user, view, posted);
 
     // A preview shows the word as it would look and saves nothing.
     const intent = field(form, "intent");
@@ -278,6 +282,7 @@ function newView(
         summary: "",
         baseN: entryId === null ? 0 : currentVersion(db(), entryId),
         proposal: null,
+        revision: "",
         mode: can(user.role, "changes.publish") ? "publish" : "propose",
         changed: false,
         canCheck: reviewer,
@@ -308,6 +313,7 @@ function openProposal(astro: AstroGlobal, user: User, view: EditorView): Respons
         view.proposal = pendingProposalFor(db(), user.id, view.entryId);
     }
     if (view.proposal !== null) {
+        view.revision = reviewRevision(view.proposal, view.baseN);
         view.mediaBase = view.proposal.entry;
         view.baseN = view.proposal.baseN ?? 0;
     }
@@ -331,8 +337,9 @@ async function fillFromPosted(
     astro: AstroGlobal,
     user: User,
     view: EditorView,
+    posted: FormData,
 ): Promise<{ form: FormData; entry: LexicalEntry }> {
-    const posted = await astro.request.formData();
+    view.revision = field(posted, "revision");
     const { form, problems } = await receiveUploads(db(), DATA_DIR, user.id, posted);
     const entry = entryFromForm(form, view.live, { base: view.mediaBase, uploader: user.username });
     view.layout = layoutFor(astro, user, field(form, "view"));
@@ -385,6 +392,7 @@ function approve(
 ): string | null {
     const opts = {
         entry,
+        revision: view.revision,
         note: field(form, "note") || null,
         checked: view.checked,
         confirmChanged: field(form, "confirmChanged") === "1",
@@ -424,6 +432,7 @@ function propose(user: User, view: EditorView, entry: LexicalEntry): string | nu
         baseN: view.baseN,
         entry,
         summary: view.summary,
+        revision: view.revision,
     };
     if (view.proposal !== null) input.proposalId = view.proposal.id;
     const r = saveProposal(db(), entryDeps(), user, input);

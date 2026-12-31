@@ -63,11 +63,11 @@ export function attribute(
         creditItem(s.sources, old?.sources, sense(s) !== (old && sense(old)), added, edited);
         for (const e of s.examples) {
             const was = baseExamples.get(e.id);
-            const changed = sig([e.text_bn, e.translation_en, e.origin]);
+            const changed = sig([e.text_bn, e.translation_en, e.origin, e.usage]);
             creditItem(
                 e.sources,
                 was?.sources,
-                changed !== (was && sig([was.text_bn, was.translation_en, was.origin])),
+                changed !== (was && sig([was.text_bn, was.translation_en, was.origin, was.usage])),
                 added,
                 edited,
             );
@@ -79,22 +79,22 @@ export function attribute(
     }
     for (const f of out.forms) {
         const was = baseForms.get(f.id);
-        const changed = sig([f.text, f.type, f.features]);
+        const changed = sig([f.text, f.type, f.features, f.usage]);
         creditItem(
             f.sources,
             was?.sources,
-            changed !== (was && sig([was.text, was.type, was.features])),
+            changed !== (was && sig([was.text, was.type, was.features, was.usage])),
             added,
             edited,
         );
     }
     for (const p of out.pronunciations) {
         const was = baseProns.get(p.id);
-        const changed = sig([p.ipa, p.phonetic_bn, p.region]);
+        const changed = sig([p.ipa, p.phonetic_bn, p.region, p.usage]);
         creditItem(
             p.sources,
             was?.sources,
-            changed !== (was && sig([was.ipa, was.phonetic_bn, was.region])),
+            changed !== (was && sig([was.ipa, was.phonetic_bn, was.region, was.usage])),
             added,
             edited,
         );
@@ -141,11 +141,22 @@ function credit(sources: Citation[], c: Citation, replaceEmpty: boolean): void {
 }
 
 function sense(s: LexicalEntry["senses"][number]): string {
-    return sig([s.part_of_speech, s.definition_bn, s.definition_en, s.glosses_en, s.labels]);
+    return sig([
+        s.part_of_speech,
+        s.definition_bn,
+        s.definition_en,
+        s.glosses_en,
+        s.labels,
+        s.usage,
+    ]);
 }
 
 function relationKey(r: Relation): string {
-    return sig([r.type, "lemma" in r.target ? r.target.lemma : [r.target.entry, r.target.sense]]);
+    return sig([
+        r.type,
+        r.usage,
+        "lemma" in r.target ? r.target.lemma : [r.target.entry, r.target.sense],
+    ]);
 }
 
 function sig(value: unknown): string {

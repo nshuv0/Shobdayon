@@ -3,6 +3,7 @@ import { can } from "../../../../../../src/auth/permissions";
 import { currentVersion, getVersion, listVersions } from "../../../../../../src/edit/history";
 import { isRemoved, restoreWord, revertWord } from "../../../../../../src/edit/words";
 import Comparison from "../../../../components/Comparison.astro";
+import RelationNotice from "../../../../components/RelationNotice.astro";
 import Time from "../../../../components/Time.astro";
 import Base from "../../../../layouts/Base.astro";
 import { field } from "../../../../lib/auth";
@@ -27,7 +28,7 @@ if (Astro.request.method === "POST") {
             ? restoreWord(db(), user, id, reason)
             : revertWord(db(), user, id, n, Number.parseInt(field(form, "baseN"), 10), reason);
     if (r === null) return Astro.redirect(`/word/${slugOf(id)}/history/`, 303);
-    notice = `history.result.${r}`;
+    notice = r === "relation-target" ? "findings.relation-target" : `history.result.${r}`;
 }
 
 const current = currentVersion(db(), id);
@@ -44,7 +45,9 @@ const person = (name: string | null, userId: number | null) =>
 <Base title={`${t("history.versionTitle", { lemma: version.entry.lemma, n: num(n) })}: ${t("site.name")}`}>
     <h1 class="title">{t("history.versionTitle", { lemma: version.entry.lemma, n: num(n) })}</h1>
     <p class="search-hint"><a href={`/word/${slugOf(id)}/history/`}>{t("history.all")}</a>{!removed && <> · <a href={`/word/${slugOf(id)}/`}>{t("editor.backToWord")}</a></>}</p>
-    {notice !== null && <p class="notice" role="status">{t(notice)}</p>}
+    {notice === "findings.relation-target" ? (
+        <RelationNotice id={id} entry={version.entry} />
+    ) : notice !== null && <p class="notice" role="status">{t(notice)}</p>}
     <dl class="facts">
         <dt>{t("history.kindLabel")}</dt>
         <dd>{t(`history.kind.${version.kind}`)}</dd>

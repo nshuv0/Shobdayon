@@ -7,6 +7,16 @@ All notable changes to this project are documented here. The format follows
 
 ### Added
 
+- Regional and spoken usage: meanings, examples, forms, pronunciations and related words can say
+  where and how they are used and how the contributor knows (new optional `usage`, migration
+  `0001_regional_usage`; existing words are unchanged). New form type `construction` and relation
+  type `expression`.
+- The word page keeps related words, forms and pronunciations beside the meaning they belong to, and
+  shows which form a search matched. Forms are in tables that look the same for every word: verbs by
+  tense and person, with a switch between colloquial and literary, other words by number and case.
+  The section is always open, and says so when a word has no forms.
+- Short forms for one contribution at a time (another form, an example, a meaning, another word, a
+  pronunciation, a correction, a new word), with the change shown before it is sent.
 - Basic monitoring: a health check at `/api/health/`, used by Docker; `shobdayon logs`, a summary of
   failed requests, slow pages and emails; and the class and place of an error in the log. Docker's
   own copy of the console output is limited to 30 MB for each container.

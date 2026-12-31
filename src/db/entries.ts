@@ -11,6 +11,7 @@ import type {
     Relation,
     Review,
     Sense,
+    Usage,
 } from "../schema/entry";
 import { normalizedForm, searchKey } from "../text/unicode";
 import type { Db } from "./open";
@@ -140,6 +141,7 @@ export function entryIds(db: Db): string[] {
 
 function writeSense(db: Db, entryId: string, s: Sense, position: number): void {
     insertRow(db, senses, {
+        usage: s.usage ? JSON.stringify(s.usage) : null,
         id: s.id,
         entry_id: entryId,
         position,
@@ -173,6 +175,7 @@ function writeExample(
     position: number,
 ): void {
     insertRow(db, examples, {
+        usage: x.usage ? JSON.stringify(x.usage) : null,
         id: x.id,
         sense_id: senseId,
         position,
@@ -192,6 +195,7 @@ function writeRelation(
 ): void {
     const t = r.target;
     insertRow(db, relations, {
+        usage: r.usage ? JSON.stringify(r.usage) : null,
         sense_id: senseId,
         position,
         type: String(r.type),
@@ -220,6 +224,7 @@ function writeImage(db: Db, entryId: string, senseId: string, m: Image, position
 
 function writeForm(db: Db, entryId: string, f: Form, position: number): void {
     insertRow(db, forms, {
+        usage: f.usage ? JSON.stringify(f.usage) : null,
         id: f.id,
         entry_id: entryId,
         position,
@@ -235,6 +240,7 @@ function writeForm(db: Db, entryId: string, f: Form, position: number): void {
 
 function writePronunciation(db: Db, entryId: string, p: Pronunciation, position: number): void {
     insertRow(db, pronunciations, {
+        usage: p.usage ? JSON.stringify(p.usage) : null,
         id: p.id,
         entry_id: entryId,
         position,
@@ -455,6 +461,7 @@ function sensesByEntry(read: Reader, sourcesOf: ItemsOf<Citation>): ItemsOf<Sens
     const found = rows("senses", () =>
         db
             .select({
+                usage: senses.usage,
                 id: senses.id,
                 entry_id: senses.entry_id,
                 part_of_speech: senses.part_of_speech,
@@ -469,6 +476,7 @@ function sensesByEntry(read: Reader, sourcesOf: ItemsOf<Citation>): ItemsOf<Sens
         found,
         (r) => r.entry_id,
         (r) => ({
+            ...(r.usage === null ? {} : { usage: JSON.parse(r.usage) as Usage }),
             id: r.id,
             part_of_speech: r.part_of_speech as Sense["part_of_speech"],
             definition_bn: r.definition_bn,
@@ -520,6 +528,7 @@ function examplesBySense(
     const found = rows("examples", () =>
         db
             .select({
+                usage: examples.usage,
                 id: examples.id,
                 sense_id: examples.sense_id,
                 text_bn: examples.text_bn,
@@ -534,6 +543,7 @@ function examplesBySense(
         found,
         (r) => r.sense_id,
         (r) => ({
+            ...(r.usage === null ? {} : { usage: JSON.parse(r.usage) as Usage }),
             id: r.id,
             text_bn: r.text_bn,
             translation_en: r.translation_en,
@@ -550,6 +560,7 @@ function relationsBySense(
     const found = rows("relations", () =>
         db
             .select({
+                usage: relations.usage,
                 sense_id: relations.sense_id,
                 position: relations.position,
                 type: relations.type,
@@ -565,6 +576,7 @@ function relationsBySense(
         found,
         (r) => r.sense_id,
         (r) => ({
+            ...(r.usage === null ? {} : { usage: JSON.parse(r.usage) as Usage }),
             type: r.type as Relation["type"],
             target: relationTarget(r),
             sources: sourcesOf(relationOwner(r.sense_id, r.position)),
@@ -613,7 +625,13 @@ function formsByEntry(read: Reader, sourcesOf: ItemsOf<Citation>): ItemsOf<Form>
     const featuresOf = featuresByForm(read);
     const found = rows("forms", () =>
         db
-            .select({ id: forms.id, entry_id: forms.entry_id, text: forms.text, type: forms.type })
+            .select({
+                usage: forms.usage,
+                id: forms.id,
+                entry_id: forms.entry_id,
+                text: forms.text,
+                type: forms.type,
+            })
             .from(forms)
             .where(byEntry(forms.entry_id))
             .orderBy(asc(forms.entry_id), asc(forms.position)),
@@ -622,6 +640,7 @@ function formsByEntry(read: Reader, sourcesOf: ItemsOf<Citation>): ItemsOf<Form>
         found,
         (r) => r.entry_id,
         (r) => ({
+            ...(r.usage === null ? {} : { usage: JSON.parse(r.usage) as Usage }),
             id: r.id,
             text: r.text,
             type: r.type as Form["type"],
@@ -653,6 +672,7 @@ function pronunciationsByEntry(
     const found = rows("pronunciations", () =>
         db
             .select({
+                usage: pronunciations.usage,
                 id: pronunciations.id,
                 entry_id: pronunciations.entry_id,
                 ipa: pronunciations.ipa,
@@ -669,6 +689,7 @@ function pronunciationsByEntry(
         found,
         (r) => r.entry_id,
         (r) => ({
+            ...(r.usage === null ? {} : { usage: JSON.parse(r.usage) as Usage }),
             id: r.id,
             ipa: r.ipa,
             phonetic_bn: r.phonetic_bn,

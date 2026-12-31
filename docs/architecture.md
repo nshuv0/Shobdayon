@@ -174,6 +174,12 @@ importer.
   Shobdayon, which needs the declaration box), or with the registry source the person picked and
   the page or link they typed. Origins are never credited to Shobdayon, and pictures and recordings
   keep the citations they got when uploaded. A reviewer approving a proposal is not credited.
+- **Short forms** (`guide.ts`, `web/src/lib/guide.ts`): `?task=variant|example|meaning|synonym|sound|fix`
+  on the edit page and `?task=new` on `/word/new/` ask for one contribution instead of showing the
+  whole word. `guidedEntry()` adds it to the live word and credits it, and the result goes through
+  the same validator, proposals and direct edits as the editor. The form works without scripts: the
+  answers travel in hidden fields from the questions to the check step. A contributor who already
+  has a pending proposal for the word is sent to it.
 - **Comparison** (`compare.ts`): field by field, items matched by ID, for proposal and history pages.
 - **Editor form** (`form.ts`): bracketed field names (`senses[0][examples][1][text_bn]`) to and from
   an entry, including the pictures and recordings of a word (see Media below). `extensions` are carried over unchanged.

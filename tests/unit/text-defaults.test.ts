@@ -16,7 +16,7 @@ test("an older database gets the texts of newer pages, in both languages", () =>
             "reports.hints.idea",
             "reports.reasons.not_needed",
             "reports.problem.url",
-            "admin.nav.reports",
+            "nav.reports",
             "admin.dashboard.reportsOpen",
             "admin.dashboard.reportsWaiting",
             "admin.text.areas.reports",
@@ -31,7 +31,16 @@ test("an older database gets the texts of newer pages, in both languages", () =>
             "nav.reportsWaiting",
             "word.report",
             "word.openReports",
+            "word.baseForm",
+            "word.noForms",
+            "word.persons.polite",
+            "word.styles.sadhu",
+            "features.perfective",
             "review.quick.approve",
+            "editor.guide.variant",
+            "formTypes.construction",
+            "relationTypes.expression",
+            "fields.evidence",
         ]) {
             expect(store.has(lang, key) ? "" : `${lang} ${key}`).toBe("");
         }

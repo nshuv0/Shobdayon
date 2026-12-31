@@ -76,6 +76,18 @@ describe("explainChanges", () => {
         ]);
     });
 
+    test("review comparisons keep the complete citation URL", () => {
+        const after = base();
+        const { groups } = explainChanges(compareEntries(null, after), null, after, true);
+        expect(
+            groups
+                .flatMap((g) => g.rows)
+                .some((row) =>
+                    row.after?.includes("https://en.wiktionary.org/wiki/%E0%A6%AE#Bengali"),
+                ),
+        ).toBe(true);
+    });
+
     test("added and removed items are groups with their words; a new word has one group per part", () => {
         const a = base();
         const b = structuredClone(a);

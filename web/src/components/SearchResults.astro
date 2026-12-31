@@ -11,14 +11,14 @@ const results = typed === "" ? [] : search(db(), typed);
 {
     typed !== "" && results.length === 0 && (
         <p class="search-note">
-            {t("search.none")} <a href="/word/new/">{t("editor.newTitle")}</a>
+            {t("search.none")} <a href={`/word/new/?task=new&word=${encodeURIComponent(typed)}`}>{t("editor.newTitle")}</a>
         </p>
     )
 }
 {results[0]?.via === "guess" && <p class="search-note">{t("search.spelling")}</p>}
 {
     results.map((r, i) => (
-        <a class:list={["search-row", { "is-top": i === 0 && r.via !== "guess" }]} href={`/word/${r.slug}/`} role="option" id={`result-${i}`} aria-selected="false" aria-description={r.draft ? t("search.unreviewed") : undefined} tabindex="-1">
+        <a class:list={["search-row", { "is-top": i === 0 && r.via !== "guess" }]} href={`/word/${r.slug}/${r.form ? `?form=${encodeURIComponent(r.form)}` : ""}`} role="option" id={`result-${i}`} aria-selected="false" aria-description={r.draft ? t("search.unreviewed") : undefined} tabindex="-1">
             <span class="lemma" lang="bn">{r.lemma}{r.homograph > 0 && <sup class="homograph">{num(r.homograph)}</sup>}</span>
             {r.via === "form" && <span class="search-form">{t("search.form", { form: r.form ?? typed })}</span>}
             <span class="search-meaning">{clip(r.meaning ?? r.english ?? "")}</span>

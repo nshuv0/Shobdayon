@@ -5,6 +5,7 @@ import { forms, search_index_version, search_keys, search_uses } from "../../src
 import { ensureSearchIndex } from "../../src/db/search-index";
 import { syncSources } from "../../src/db/sources";
 import { approveProposal, saveProposal } from "../../src/edit/proposals";
+import { reviewRevision } from "../../src/edit/revision";
 import {
     banglaSound,
     latinSound,
@@ -263,7 +264,12 @@ test("unpublished proposals cannot leak into either search path", async () => {
         db,
         maint,
         proposal.proposal.id,
-        { note: null, checked: false, confirmChanged: false },
+        {
+            note: null,
+            checked: false,
+            revision: reviewRevision(proposal.proposal, 0),
+            confirmChanged: false,
+        },
         deps,
     );
     expect(decision.ok).toBe(true);

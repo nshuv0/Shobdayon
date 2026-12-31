@@ -19,6 +19,7 @@ cp .env.example .env && chmod 600 .env   # then fill it in: each key is explaine
 docker network create caddy   # only if your proxy has no network yet; see the next section
 docker compose build
 # Put the database in place first: see "The database" below.
+docker compose run --rm web bun run shobdayon validate              # register sources and check the data
 docker compose run --rm web bun run shobdayon text import locales   # the interface text
 docker compose run --rm web bun run shobdayon export      # the files /download/ serves
 docker compose up -d
@@ -30,7 +31,12 @@ so rebuilding or updating the image never touches it. The domain is built into t
 changing `site.domain` needs `docker compose up -d --build`. Other settings need only
 `docker compose restart web`. Every `shobdayon` command runs the same way, for example
 `docker compose run --rm web bun run shobdayon validate`. After an import, run `export` again to
-refresh the downloads. To update the code: `git pull`, then `docker compose up -d --build`.
+refresh the downloads. Deleting an account with credits on current or historical words anonymizes those credits
+and disables the old word download. Run `docker compose run --rm web bun run shobdayon export`
+to publish the updated file. Keep the hidden `.credit-revision` file with it. Do not serve the
+exports directory directly or cache the download at the proxy.
+
+To update the code: `git pull`, then `docker compose up -d --build`.
 
 ### HTTPS with your own Caddy
 

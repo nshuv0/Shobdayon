@@ -14,6 +14,7 @@ import {
     nextEntryId,
     StaleError,
 } from "./history";
+import { checkLinks } from "./links";
 import { NEW_ENTRY_ID, prepareEntry, SUMMARY_MAX, withdrawAll } from "./proposals";
 
 export type PublishResult =
@@ -22,7 +23,7 @@ export type PublishResult =
     | { ok: false; reason: "stale" | "forbidden" | "summary" | "not-found" };
 
 /** Why a remove, restore or revert was refused. */
-export type WordRefusal = "forbidden" | "stale" | "reason" | "not-found";
+export type WordRefusal = "relation-target" | "forbidden" | "stale" | "reason" | "not-found";
 
 /**
  * A direct edit by someone whose changes go live at once (trusted and above). `checked` from a
@@ -71,7 +72,8 @@ export function publishEdit(
         } else {
             entry.review = live.review;
         }
-        const { findings } = checkEntryValue(entry.id, entry, deps);
+        const { findings, index } = checkEntryValue(entry.id, entry, deps);
+        if (index) findings.push(...checkLinks(db, entry.id, entry));
         if (findings.some((f) => f.severity === "error")) return { ok: false, findings };
         try {
             const n = commitChange(
@@ -106,6 +108,7 @@ export function removeWord(
 ): WordRefusal | null {
     return wordAction(db, actor, reason, () => {
         if (readEntry(db, entryId) === null) return "not-found";
+        if (checkLinks(db, entryId, null).length) return "relation-target";
         const n = commitChange(
             db,
             {
@@ -137,6 +140,8 @@ export function restoreWord(
         const current = currentVersion(db, entryId);
         const last = getVersion(db, entryId, current);
         if (last === null) return "not-found";
+        if (checkLinks(db, entryId, last.entry).some((f) => f.severity === "error"))
+            return "relation-target";
         const n = commitChange(
             db,
             {
@@ -172,6 +177,8 @@ export function revertWord(
         const target = getVersion(db, entryId, toN);
         if (live === null || target === null) return "not-found";
         const entry = { ...target.entry, review: live.review };
+        if (checkLinks(db, entryId, entry).some((f) => f.severity === "error"))
+            return "relation-target";
         const n = commitChange(
             db,
             {

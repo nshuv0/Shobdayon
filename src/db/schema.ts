@@ -112,6 +112,7 @@ export const senses = sqliteTable(
         part_of_speech: text().notNull(),
         definition_bn: text(),
         definition_en: text(),
+        usage: text(),
     },
     (t) => [unique("senses_entry_id_position_unique").on(t.entry_id, t.position)],
 );
@@ -151,6 +152,7 @@ export const examples = sqliteTable(
         text_bn: text().notNull(),
         translation_en: text(),
         origin: text().notNull(),
+        usage: text(),
     },
     (t) => [unique("examples_sense_id_position_unique").on(t.sense_id, t.position)],
 );
@@ -167,6 +169,7 @@ export const relations = sqliteTable(
         target_entry: text(),
         target_sense: text(),
         target_lemma: text(),
+        usage: text(),
     },
     (t) => [
         primaryKey({ columns: [t.sense_id, t.position] }),
@@ -212,6 +215,7 @@ export const forms = sqliteTable(
         text: text().notNull(),
         type: text().notNull(),
         normalized: text(),
+        usage: text(),
     },
     (t) => [
         unique("forms_entry_id_position_unique").on(t.entry_id, t.position),
@@ -246,6 +250,7 @@ export const pronunciations = sqliteTable(
         region: text(),
         audio_file: text(),
         audio_contributor: text(),
+        usage: text(),
     },
     (t) => [
         unique("pronunciations_entry_id_position_unique").on(t.entry_id, t.position),

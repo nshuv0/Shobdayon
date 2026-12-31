@@ -63,7 +63,7 @@ const deleted = Astro.url.searchParams.get("deleted") === "1";
             <p>{t("home.contributeText")}</p>
         </div>
         <div class="contribute-actions">
-            <a class="btn" href="/word/new/">{t("editor.newTitle")}</a>
+            <a class="btn" href="/word/new/?task=new">{t("editor.newTitle")}</a>
             <a class="btn btn-quiet" href="/download/">{t("nav.download")}</a>
         </div>
     </section>

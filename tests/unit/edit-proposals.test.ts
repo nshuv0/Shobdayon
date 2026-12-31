@@ -21,6 +21,7 @@ import {
     unchecked,
     withdrawProposal,
 } from "../../src/edit/proposals";
+import { reviewRevision } from "../../src/edit/revision";
 import type { LexicalEntry } from "../../src/schema/entry";
 import { editDb, editDeps, makeUser, plain } from "../helpers/edit";
 import { first, makeEntry } from "../helpers/factory";
@@ -54,6 +55,11 @@ function edited(lemma = "মাথা"): LexicalEntry {
 
 function propose(db: Connection, author: User, entry = edited(), summary = "fix") {
     return saveProposal(db, deps, author, { entryId: "bn:000001", baseN: 0, entry, summary });
+}
+
+function seen(db: Connection, id: number) {
+    const p = getProposal(db, id) ?? fail();
+    return reviewRevision(p, p.entryId === null ? 0 : currentVersion(db, p.entryId));
 }
 
 function proposalId(r: ReturnType<typeof saveProposal>): number {
@@ -146,6 +152,19 @@ describe("saveProposal", () => {
         expect(r.proposal.entry.editorial_note).toBe(makeEntry().editorial_note);
     });
 
+    test("two open proposals cannot claim the same new item ID", async () => {
+        const { db, alice, maint } = await setup();
+        const submit = (author: User, text: string) => {
+            const entry = edited();
+            entry.forms.push({ id: "", text, type: "inflection", features: [], sources: [] });
+            const saved = propose(db, author, entry);
+            if (!saved.ok) throw new Error(JSON.stringify(saved));
+            return first(saved.proposal.entry.forms).id;
+        };
+        expect(submit(alice, "মাথার")).toBe("bn:000001:f1");
+        expect(submit(maint, "মাথায়")).toBe("bn:000001:f2");
+    });
+
     test("new items get IDs", async () => {
         const { db, alice } = await setup();
         const entry = edited();
@@ -157,6 +176,62 @@ describe("saveProposal", () => {
 });
 
 describe("approveProposal", () => {
+    test("resubmitting in the same millisecond invalidates every earlier review decision", async () => {
+        const { db, alice, maint } = await setup();
+        const at = new Date();
+        const submit = (lemma: string) =>
+            proposalId(
+                saveProposal(
+                    db,
+                    deps,
+                    alice,
+                    { entryId: "bn:000001", baseN: 0, entry: edited(lemma), summary: "fix" },
+                    at,
+                ),
+            );
+        const id = submit("মাথা");
+        const revision = seen(db, id);
+        expect(submit("ভালো")).toBe(id);
+        const options = { revision, checked: false, confirmChanged: true, note: null };
+        for (const opts of [options, { ...options, entry: edited() }]) {
+            expect(approveProposal(db, maint, id, opts, deps)).toEqual({
+                ok: false,
+                reason: "stale",
+            });
+        }
+        expect(rejectProposal(db, maint, id, "old decision", revision)).toBe(false);
+        expect(getProposal(db, id)?.status).toBe("pending");
+        expect(currentVersion(db, "bn:000001")).toBe(0);
+    });
+
+    test("confirmation covers only the live revision shown in the comparison", async () => {
+        const { db, alice, maint } = await setup();
+        const id = proposalId(propose(db, alice));
+        const edit = (baseN: number) =>
+            commitChange(db, {
+                entryId: "bn:000001",
+                entry: edited(),
+                baseN,
+                authorId: maint.id,
+                kind: "edit",
+                reason: "meanwhile",
+            });
+        edit(0);
+        const revision = seen(db, id);
+        edit(2);
+        expect(
+            approveProposal(
+                db,
+                maint,
+                id,
+                { revision, checked: false, confirmChanged: true, note: null },
+                deps,
+            ),
+        ).toEqual({ ok: false, reason: "stale" });
+        expect(rejectProposal(db, maint, id, "old decision", revision)).toBe(false);
+        expect(currentVersion(db, "bn:000001")).toBe(3);
+    });
+
     test("writes the word and records reviewer and proposal", async () => {
         const { db, alice, maint } = await setup();
         const id = proposalId(propose(db, alice));
@@ -164,7 +239,7 @@ describe("approveProposal", () => {
             db,
             maint,
             id,
-            { note: null, checked: false, confirmChanged: false },
+            { note: null, checked: false, revision: seen(db, id), confirmChanged: false },
             deps,
         );
         expect(r).toEqual({ ok: true, n: 2, entryId: "bn:000001" });
@@ -182,7 +257,7 @@ describe("approveProposal", () => {
     test("only reviewers may approve", async () => {
         const { db, alice } = await setup();
         const id = proposalId(propose(db, alice));
-        const opts = { note: null, checked: false, confirmChanged: false };
+        const opts = { note: null, checked: false, revision: seen(db, id), confirmChanged: false };
         expect(approveProposal(db, alice, id, opts, deps)).toEqual({
             ok: false,
             reason: "forbidden",
@@ -200,7 +275,7 @@ describe("approveProposal", () => {
             authorId: maint.id,
             reason: "meanwhile",
         });
-        const opts = { note: null, checked: false, confirmChanged: false };
+        const opts = { note: null, checked: false, revision: seen(db, id), confirmChanged: false };
         expect(isChanged(db, getProposal(db, id))).toBe(true);
         expect(approveProposal(db, maint, id, opts, deps)).toEqual({
             ok: false,
@@ -218,7 +293,13 @@ describe("approveProposal", () => {
         const id = proposalId(propose(db, alice));
         const fixed = edited("মাথা");
         first(fixed.senses).definition_bn = "ঠিক করা সংজ্ঞা।";
-        const opts = { entry: fixed, note: null, checked: false, confirmChanged: false };
+        const opts = {
+            entry: fixed,
+            note: null,
+            checked: false,
+            revision: seen(db, id),
+            confirmChanged: false,
+        };
         expect(approveProposal(db, maint, id, opts, deps).ok).toBe(true);
         expect(first(readEntry(db, "bn:000001")?.senses ?? []).definition_bn).toBe("ঠিক করা সংজ্ঞা।");
     });
@@ -242,7 +323,7 @@ describe("approveProposal", () => {
             db,
             maint,
             id,
-            { note: null, checked: false, confirmChanged: false },
+            { note: null, checked: false, revision: seen(db, id), confirmChanged: false },
             deps,
         );
         expect(out).toEqual({ ok: true, n: 1, entryId: "bn:000002" });
@@ -261,7 +342,7 @@ describe("approveProposal", () => {
             db,
             maint,
             id,
-            { note: "looks right", checked: true, confirmChanged: false },
+            { note: "looks right", checked: true, revision: seen(db, id), confirmChanged: false },
             deps,
             now,
         );
@@ -279,8 +360,8 @@ describe("rejecting and withdrawing", () => {
     test("rejecting needs a note", async () => {
         const { db, alice, maint } = await setup();
         const id = proposalId(propose(db, alice));
-        expect(rejectProposal(db, maint, id, " ")).toBe(false);
-        expect(rejectProposal(db, maint, id, "no source")).toBe(true);
+        expect(rejectProposal(db, maint, id, " ", seen(db, id))).toBe(false);
+        expect(rejectProposal(db, maint, id, "no source", seen(db, id))).toBe(true);
         expect(getProposal(db, id)?.status).toBe("rejected");
         expect(getProposal(db, id)?.reviewNote).toBe("no source");
         expect(listAudit(db, { action: "proposal.reject", limit: 5, offset: 0 }).total).toBe(1);
@@ -289,7 +370,7 @@ describe("rejecting and withdrawing", () => {
     test("the author can resubmit a rejected proposal", async () => {
         const { db, alice, maint } = await setup();
         const id = proposalId(propose(db, alice));
-        rejectProposal(db, maint, id, "no source");
+        rejectProposal(db, maint, id, "no source", seen(db, id));
         expect(proposalId(propose(db, alice))).toBe(id);
         expect(getProposal(db, id)?.status).toBe("pending");
     });

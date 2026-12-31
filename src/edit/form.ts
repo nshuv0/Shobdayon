@@ -10,6 +10,7 @@ import type {
     Pronunciation,
     Relation,
     Sense,
+    Usage,
 } from "../schema/entry";
 import { RELATION_TYPES } from "../schema/vocab";
 import { cleanText } from "./history";
@@ -76,6 +77,7 @@ export function entryFromForm(
         const id = text(t["id"]);
         const sense: Sense = {
             id,
+            ...usageOf(t, baseSenses.get(id)?.usage),
             part_of_speech: text(t["part_of_speech"]) as Sense["part_of_speech"],
             definition_bn: optional(t["definition_bn"]),
             definition_en: optional(t["definition_en"]),
@@ -86,6 +88,7 @@ export function entryFromForm(
                     id: text(x["id"]),
                     text_bn: text(x["text_bn"]),
                     translation_en: optional(x["translation_en"]),
+                    ...usageOf(x, baseExamples.get(text(x["id"]))?.usage),
                     origin: text(x["origin"]) as Example["origin"],
                     sources: cites(x["sources"], baseExamples.get(text(x["id"]))?.sources),
                 };
@@ -99,6 +102,7 @@ export function entryFromForm(
                       return [
                           {
                               type: text(r["type"]) as Relation["type"],
+                              ...usageOf(r),
                               target: relationTarget(target),
                               sources: citations(r["sources"]),
                           },
@@ -121,6 +125,7 @@ export function entryFromForm(
             id: text(t["id"]),
             text: text(t["text"]),
             type: text(t["type"]) as Form["type"],
+            ...usageOf(t, baseForms.get(text(t["id"]))?.usage),
             features:
                 simple && t["features"] === undefined
                     ? structuredClone(baseForms.get(text(t["id"]))?.features ?? [])
@@ -134,6 +139,7 @@ export function entryFromForm(
         const id = text(t["id"]);
         const p: Pronunciation = {
             id,
+            ...usageOf(t, baseProns.get(id)?.usage),
             ipa: optional(t["ipa"]),
             phonetic_bn: optional(t["phonetic_bn"]),
             region: optional(t["region"]),
@@ -186,6 +192,9 @@ export function formFromEntry(entry: LexicalEntry): Map<string, string> {
     const set = (name: string, value: string | number | null | undefined): void => {
         out.set(name, value === null || value === undefined ? "" : String(value));
     };
+    const putUsage = (prefix: string, usage?: Usage) => {
+        if (usage) for (const key of USAGE_FIELDS) set(`${prefix}[usage_${key}]`, usage[key]);
+    };
     const cite = (prefix: string, sources: readonly Citation[]): void => {
         sources.forEach((c, i) => {
             set(`${prefix}[sources][${i}][source]`, c.source);
@@ -206,6 +215,7 @@ export function formFromEntry(entry: LexicalEntry): Map<string, string> {
     entry.senses.forEach((s, i) => {
         const p = `senses[${i}]`;
         set(`${p}[id]`, s.id);
+        putUsage(p, s.usage);
         set(`${p}[part_of_speech]`, String(s.part_of_speech));
         set(`${p}[definition_bn]`, s.definition_bn);
         set(`${p}[definition_en]`, s.definition_en);
@@ -214,6 +224,7 @@ export function formFromEntry(entry: LexicalEntry): Map<string, string> {
         s.examples.forEach((e, j) => {
             const q = `${p}[examples][${j}]`;
             set(`${q}[id]`, e.id);
+            putUsage(q, e.usage);
             set(`${q}[text_bn]`, e.text_bn);
             set(`${q}[translation_en]`, e.translation_en);
             set(`${q}[origin]`, String(e.origin));
@@ -221,6 +232,7 @@ export function formFromEntry(entry: LexicalEntry): Map<string, string> {
         });
         s.relations.forEach((r, j) => {
             const q = `${p}[relations][${j}]`;
+            putUsage(q, r.usage);
             set(`${q}[type]`, String(r.type));
             set(
                 `${q}[target]`,
@@ -247,6 +259,7 @@ export function formFromEntry(entry: LexicalEntry): Map<string, string> {
     entry.forms.forEach((f, i) => {
         const p = `forms[${i}]`;
         set(`${p}[id]`, f.id);
+        putUsage(p, f.usage);
         set(`${p}[text]`, f.text);
         set(`${p}[type]`, String(f.type));
         set(`${p}[features]`, f.features.join(", "));
@@ -255,6 +268,7 @@ export function formFromEntry(entry: LexicalEntry): Map<string, string> {
     entry.pronunciations.forEach((pr, i) => {
         const p = `pronunciations[${i}]`;
         set(`${p}[id]`, pr.id);
+        putUsage(p, pr.usage);
         set(`${p}[ipa]`, pr.ipa);
         set(`${p}[phonetic_bn]`, pr.phonetic_bn);
         set(`${p}[region]`, pr.region);
@@ -279,32 +293,118 @@ export function fieldOfPath(path: string): string {
     return head + rest.map((p) => `[${p}]`).join("");
 }
 
-/** Reads bracketed names into a tree; numeric segments become array positions. */
+const USAGE_FIELDS = ["area", "register", "evidence", "example_bn", "sense_id", "form_id"] as const;
+
+function usageOf(row: Tree, base?: Usage): { usage?: Usage } {
+    if (!USAGE_FIELDS.some((k) => Object.hasOwn(row, `usage_${k}`)))
+        return base ? { usage: { ...base } } : {};
+    const values = USAGE_FIELDS.flatMap((key) => {
+        const value = text(row[`usage_${key}`]);
+        return value ? [[key, value] as const] : [];
+    });
+    // Like part of speech, vocabulary and references are checked by the entry validator.
+    return values.length ? { usage: Object.fromEntries(values) as Usage } : {};
+}
+
+// Each path alternates a known list name and a bounded row index, then ends in a field.
+const FIELDS = new Map<string, Set<string>>([
+    [
+        "",
+        new Set([
+            "lemma",
+            "homograph",
+            "editorial_note",
+            "view",
+            "baseN",
+            "intent",
+            "summary",
+            "note",
+            "revision",
+            "checked",
+            "confirmChanged",
+            "source_choice",
+            "source_note",
+            "declaration",
+            "media_declaration",
+        ]),
+    ],
+    [
+        "senses",
+        new Set([
+            "id",
+            "part_of_speech",
+            "definition_bn",
+            "definition_en",
+            "glosses_en",
+            "labels",
+            "new_image",
+            "new_image_caption",
+            ...RELATION_TYPES.map((t) => `rel_${t}`),
+        ]),
+    ],
+    ["examples", new Set(["id", "text_bn", "translation_en", "origin"])],
+    ["images", new Set(["id", "file", "remove", "caption_bn"])],
+    ["relations", new Set(["type", "target"])],
+    ["forms", new Set(["id", "text", "type", "features"])],
+    [
+        "pronunciations",
+        new Set(["id", "ipa", "phonetic_bn", "region", "audio_file", "audio_remove", "new_audio"]),
+    ],
+    ["etymologies", new Set(["id", "text_bn", "text_en"])],
+    ["sources", new Set(["source", "ref", "url", "note"])],
+]);
+
+function fieldPath(name: string): string[] | null {
+    if (name.length > 128 || !/^[a-zA-Z_]+(?:\[(?:0|[1-9]\d{0,3})\]\[[a-z_]+\]){0,3}$/u.test(name))
+        return null;
+    const keys = name.split(/[[\]]/u).filter(Boolean);
+    let parent = "";
+    for (let i = 0; i < keys.length - 1; i += 2) {
+        const list = keys[i] ?? "";
+        if (list === "sources") {
+            if (parent === "sources" || parent === "images") return null;
+        } else if (parent === "") {
+            if (!["senses", "forms", "pronunciations", "etymologies"].includes(list)) return null;
+        } else if (parent !== "senses" || !["examples", "images", "relations"].includes(list))
+            return null;
+        parent = list;
+    }
+    const field = keys.at(-1) ?? "";
+    if (
+        ["senses", "examples", "relations", "forms", "pronunciations"].includes(parent) &&
+        USAGE_FIELDS.some((k) => field === `usage_${k}`)
+    )
+        return keys;
+    return FIELDS.get(parent)?.has(field) ? keys : null;
+}
+
+/** Refuse malformed field names before processing uploads or saving a partial form. */
+export function validEditorForm(form: FormData): boolean {
+    const seen = new Set<string>();
+    for (const [name, value] of form.entries()) {
+        if (seen.has(name) || !fieldPath(name)) return false;
+        if (typeof value !== "string" && !/\[new_(audio|image)\]$/u.test(name)) return false;
+        seen.add(name);
+    }
+    return true;
+}
+
 function parse(form: FormData): Tree {
-    const root: Tree = {};
+    const root: Tree = Object.create(null);
     for (const [name, value] of form.entries()) {
         if (typeof value !== "string") continue;
-        const keys = [...name.matchAll(/^([^[\]]+)|\[([^[\]]*)\]/gu)].map(
-            (m) => m[1] ?? m[2] ?? "",
-        );
-        if (keys.join("") === "") continue;
-        let node: Tree | Node[] = root;
-        keys.forEach((key, i) => {
-            const last = i === keys.length - 1;
-            const index = /^\d+$/u.test(key) ? Number(key) : null;
-            const container = node as Record<string | number, Node>;
-            const slot = index ?? key;
-            if (last) {
-                container[slot] = value;
-                return;
-            }
-            const nextIsIndex = /^\d+$/u.test(keys[i + 1] ?? "");
-            const existing = container[slot];
-            if (existing === undefined || typeof existing === "string") {
-                container[slot] = nextIsIndex ? [] : {};
-            }
-            node = container[slot] as Tree | Node[];
-        });
+        const keys = fieldPath(name);
+        if (!keys) continue;
+        let node = root;
+        for (let i = 0; i < keys.length - 1; i += 2) {
+            const list = keys[i] ?? "";
+            const index = Number(keys[i + 1]);
+            const rows: Node[] = Array.isArray(node[list]) ? node[list] : [];
+            node[list] = rows;
+            if (!Object.hasOwn(rows, index)) rows[index] = Object.create(null);
+            node = rows[index] as Tree;
+        }
+        node[keys.at(-1) ?? ""] = value;
     }
     return root;
 }
@@ -415,8 +515,9 @@ function relationsFromLists(t: Tree, base: readonly Relation[]): Relation[] {
             const key = targetKey(target);
             if (seen.has(key)) continue;
             seen.add(key);
-            const old = base.find((r) => r.type === type && targetKey(r.target) === key);
-            out.push({ type, target, sources: structuredClone(old?.sources ?? []) });
+            const old = base.filter((r) => r.type === type && targetKey(r.target) === key);
+            if (old.length) out.push(...structuredClone(old));
+            else out.push({ type, target, sources: [] });
         }
     }
     return out;

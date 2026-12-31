@@ -1,0 +1,16 @@
+---
+import type { Usage } from "../../../src/schema/entry";
+import { codeName } from "../lib/text";
+
+type Props = { usage?: Usage | undefined; form?: string | undefined };
+const { usage, form } = Astro.props;
+---
+{usage && <>
+    {(form||usage.area||usage.register||usage.evidence) && <div class="usage-line" lang={Astro.locals.lang}>
+        {form && <strong lang="bn">{form}</strong>}
+        {usage.area && <span>{usage.area}</span>}
+        {usage.register && <span>{codeName("labels",String(usage.register))}</span>}
+        {usage.evidence && <span>{t(`editor.guide.${usage.evidence}Label`)}</span>}
+    </div>}
+    {usage.example_bn && <p class="example" lang="bn">{usage.example_bn}</p>}
+</>}

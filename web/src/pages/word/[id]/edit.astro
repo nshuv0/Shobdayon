@@ -1,27 +1,37 @@
 ---
 import EntryEditor from "../../../components/EntryEditor.astro";
+import GuidedEditor from "../../../components/GuidedEditor.astro";
 import Base from "../../../layouts/Base.astro";
 import { requireUser } from "../../../lib/auth";
 import { idOfSlug, slugOf } from "../../../lib/data";
 import { getEntry } from "../../../lib/db";
 import { editorOptions, runEditor } from "../../../lib/edit";
+import { guideTask, runGuide } from "../../../lib/guide";
 
 const user = requireUser(Astro, "changes.suggest");
 if (user instanceof Response) return user;
 const id = idOfSlug(Astro.params["id"] ?? "");
 const live = id === null ? null : getEntry(id);
 if (id === null || live === null) return Astro.rewrite("/404/");
-const view = user.emailVerifiedAt === null ? null : await runEditor(Astro, user, id, live);
+const verified = user.emailVerifiedAt !== null;
+const task = guideTask(Astro.url, live);
+const guide = verified && task !== null ? await runGuide(Astro, user, live, task) : null;
+if (guide instanceof Response) return guide;
+const view = verified && task === null ? await runEditor(Astro, user, id, live) : null;
 if (view instanceof Response) return view;
+const title =
+    task === null ? t("editor.editTitle", { lemma: live.lemma }) : t(`editor.guide.${task}`);
 ---
-<Base wide title={`${t("editor.editTitle", { lemma: live.lemma })}: ${t("site.name")}`}>
-    <h1 class="title">{t("editor.editTitle", { lemma: live.lemma })}</h1>
+<Base wide={task === null} title={`${title}: ${t("site.name")}`}>
+    <h1 class="title">{title}</h1>
     <p class="search-hint">
-        <a href={`/word/${slugOf(id)}/`}>{t("editor.backToWord")}</a> ·{" "}
+        {task !== null && <><strong lang="bn">{live.lemma}</strong> · </>}<a href={`/word/${slugOf(id)}/`}>{t("editor.backToWord")}</a> ·{" "}
         <a href={`/word/${slugOf(id)}/history/`}>{t("word.history")}</a>
         {view !== null && view.proposal !== null && <> · <a href={`/proposals/${view.proposal.id}/`}>{t("editor.openProposal")}</a></>}
     </p>
-    {view === null ? (
+    {guide !== null ? (
+        <GuidedEditor view={guide} />
+    ) : view === null ? (
         <p class="notice">{t("editor.verifyFirst")} <a href="/account/">{t("nav.account")}</a></p>
     ) : (
         <EntryEditor view={view} opts={editorOptions(view.layout)} />

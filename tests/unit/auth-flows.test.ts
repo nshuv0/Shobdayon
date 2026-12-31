@@ -12,6 +12,7 @@ import {
     verifyEmail,
 } from "../../src/auth/flows";
 import { createSession, sessionUser } from "../../src/auth/sessions";
+import { createEmailToken, peekEmailToken } from "../../src/auth/tokens";
 import { getUser } from "../../src/auth/users";
 import { type Connection, openDatabase } from "../../src/db/open";
 import { audit_log, sessions, users } from "../../src/db/schema";
@@ -167,6 +168,22 @@ describe("password reset", () => {
         expect(sent).toHaveLength(1);
     });
 
+    test("only one concurrent reset can complete, and verification tokens survive", async () => {
+        const { db, userId } = await registered();
+        const a = createEmailToken(db, userId, "reset"),
+            b = createEmailToken(db, userId, "reset");
+        const verify = createEmailToken(db, userId, "verify");
+        const results = await Promise.all([
+            resetPassword(db, a, "another long password", null),
+            resetPassword(db, b, "a different password", null),
+        ]);
+        expect(results.filter((r) => r.ok)).toHaveLength(1);
+        expect(results).toContainEqual({ ok: false, code: "token" });
+        expect(peekEmailToken(db, verify, "verify")).toBe(userId);
+        expect(peekEmailToken(db, a, "reset")).toBeNull();
+        expect(peekEmailToken(db, b, "reset")).toBeNull();
+    });
+
     test("a reset checks the password first, then signs out every session", async () => {
         const { db, userId } = await registered();
         const { sent, mailer } = fakeMailer();
@@ -211,7 +228,9 @@ describe("changePassword", () => {
             ok: false,
             code: "wrong-password",
         });
+        const pending = createEmailToken(db, userId, "reset");
         const r = await changePassword(db, user, PASSWORD, "a brand new password", null);
+        expect(peekEmailToken(db, pending, "reset")).toBeNull();
         expect(r.ok).toBe(true);
         if (r.ok && "token" in r) expect(sessionUser(db, r.token)?.id).toBe(userId);
     });

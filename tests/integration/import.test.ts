@@ -6,7 +6,9 @@ import { runImport } from "../../src/cli/commands/import";
 import { entryCount, readEntry } from "../../src/db/entries";
 import { loadIdMap } from "../../src/db/id-maps";
 import { openDatabase } from "../../src/db/open";
-import { entries as entriesTable, entry_versions } from "../../src/db/schema";
+import { entries as entriesTable, entry_versions, search_uses } from "../../src/db/schema";
+import { ensureSearchIndex } from "../../src/db/search-index";
+import { readSources } from "../../src/db/sources";
 import { commitChange, currentVersion, getVersion } from "../../src/edit/history";
 import type { ValidationReport } from "../../src/validation/types";
 import { validateDatabase } from "../../src/validation/validate";
@@ -96,7 +98,28 @@ describe("shobdayon import (end to end)", () => {
         expect(withDb(data, (d) => loadIdMap(d, "wiktionary-en"))).toEqual(before);
     });
 
-    test("dry run writes no entries", async () => {
+    test("a bulk import refreshes a previously empty search index", async () => {
+        const data = await registered();
+        const root = await makeDataset();
+        withDb(data, ensureSearchIndex);
+        for (const [source, file] of [
+            ["wiktionary-en", "wiktionary-en.jsonl"],
+            ["wiktionary-bn", "wiktionary-bn.xml"],
+        ] as const) {
+            expect(
+                await quietImport(source, {
+                    data,
+                    db: dbPath(data),
+                    root,
+                    dryRun: false,
+                    input: join(FIXTURES, file),
+                }),
+            ).toBe(0);
+        }
+        expect(withDb(data, (d) => d.select().from(search_uses).all()).length).toBeGreaterThan(0);
+    });
+
+    test("dry run writes neither entries nor sources", async () => {
         const data = await registered();
         const root = await makeDataset();
         const input = join(FIXTURES, "wiktionary-en.jsonl");
@@ -110,6 +133,7 @@ describe("shobdayon import (end to end)", () => {
             }),
         ).toBe(0);
         expect(withDb(data, entryCount)).toBe(0);
+        expect(withDb(data, readSources).map((s) => s.id)).toEqual(["shobdayon"]);
     });
 
     test("an import that produces an invalid entry writes nothing", async () => {
@@ -177,6 +201,85 @@ describe("shobdayon import (end to end)", () => {
 });
 
 describe("imports and word history", () => {
+    test("the highest removed ID is reserved across imports and reimports", async () => {
+        const data = await registered();
+        const opts = { data, db: dbPath(data), root: await makeDataset(), dryRun: false };
+        const english = { ...opts, input: join(FIXTURES, "wiktionary-en.jsonl") };
+        expect(await quietImport("wiktionary-en", english)).toBe(0);
+        const entryId = "bn:000002";
+        withDb(data, (db) => {
+            expect(readEntry(db, entryId)?.lemma).toBe("মাথা");
+            commitChange(db, {
+                entryId,
+                entry: null,
+                baseN: 0,
+                kind: "remove",
+                authorId: null,
+                reason: "remove",
+            });
+        });
+        expect(await quietImport("wiktionary-en", english)).toBe(0);
+        expect(
+            await quietImport("wiktionary-bn", {
+                ...opts,
+                input: join(FIXTURES, "wiktionary-bn.xml"),
+            }),
+        ).toBe(0);
+        withDb(data, (db) => {
+            expect(readEntry(db, entryId)).toBeNull();
+            expect(currentVersion(db, entryId)).toBe(2);
+            expect(getVersion(db, entryId, 2)?.entry.lemma).toBe("মাথা");
+            expect(readEntry(db, "bn:000003")).not.toBeNull();
+            expect(entryCount(db)).toBe(3);
+        });
+    });
+
+    test("an edit committed while input is being read survives the merge", async () => {
+        const data = await registered();
+        const opts = { data, db: dbPath(data), root: await makeDataset(), dryRun: false };
+        const input = join(FIXTURES, "wiktionary-en.jsonl");
+        expect(await quietImport("wiktionary-en", { ...opts, input })).toBe(0);
+        const entryId = "bn:000002";
+        const changed = join(opts.root, "new.jsonl");
+        await Bun.write(
+            changed,
+            readFileSync(input, "utf8").replace("Inherited from", "Derived from"),
+        );
+        const importing = quietImport("wiktionary-en", { ...opts, input: changed });
+        withDb(data, (db) => {
+            const entry = readEntry(db, entryId);
+            if (!entry) throw new Error("fixture");
+            entry.editorial_note = "concurrent edit";
+            commitChange(db, {
+                entryId,
+                entry,
+                baseN: 0,
+                kind: "edit",
+                authorId: null,
+                reason: "note",
+            });
+        });
+        expect(await importing).toBe(0);
+        withDb(data, (db) => {
+            expect(readEntry(db, entryId)?.editorial_note).toBe("concurrent edit");
+            expect(getVersion(db, entryId, 3)?.entry.editorial_note).toBe("concurrent edit");
+        });
+    });
+
+    test("an upstream change to an unversioned draft advances the revision", async () => {
+        const data = await registered();
+        const opts = { data, db: dbPath(data), root: await makeDataset(), dryRun: false };
+        const input = join(FIXTURES, "wiktionary-en.jsonl");
+        expect(await quietImport("wiktionary-en", { ...opts, input })).toBe(0);
+        const changed = join(opts.root, "new.jsonl");
+        await Bun.write(
+            changed,
+            readFileSync(input, "utf8").replace("Inherited from", "Derived from"),
+        );
+        expect(await quietImport("wiktionary-en", { ...opts, input: changed })).toBe(0);
+        expect(withDb(data, (db) => getVersion(db, "bn:000002", 2)?.kind)).toBe("import");
+    });
+
     test("an import after a human edit appends an import version and keeps the edit", async () => {
         const data = await registered();
         const db = dbPath(data);

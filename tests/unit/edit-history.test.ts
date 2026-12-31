@@ -140,6 +140,16 @@ describe("nextEntryId", () => {
 });
 
 describe("assignItemIds", () => {
+    test("the first edit cannot recycle a replaced sense from the live draft", () => {
+        const db = editDb();
+        const draft = plain(makeEntry());
+        writeEntry(db, draft);
+        const last = draft.senses.at(-1);
+        if (!last) throw new Error("fixture");
+        last.id = "";
+        expect(assignItemIds(db, draft).senses.at(-1)?.id).toBe("bn:000001:s3");
+    });
+
     test("never reuses an ID", () => {
         const db = editDb();
         // History once had a third sense.

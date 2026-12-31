@@ -44,6 +44,33 @@ describe("createBackup", () => {
         live.$client.close();
     });
 
+    test("restored image and audio references resolve inside the backup", async () => {
+        const entry = loadFixture("with-media.json");
+        const image = entry.senses[0]?.images[0]?.file;
+        const audio = entry.pronunciations[0]?.audio?.file;
+        if (!image || !audio) throw new Error("fixture");
+        const data = await makeDataset(
+            { [`images/${image}`]: "picture", [`audio/${audio}`]: "recording" },
+            [entry],
+        );
+        const out = join(data, "backups");
+        const made = await createBackup({ db: dbPath(data), data, out, now: NOW });
+        const copy = join(out, "restored.db");
+        await writeFile(copy, gunzipSync(await readFile(made.file)));
+        const db = openDatabase(copy);
+        const restored = readEntry(db, entry.id);
+        db.$client.close();
+        expect(
+            await readFile(join(out, "images", restored?.senses[0]?.images[0]?.file ?? ""), "utf8"),
+        ).toBe("picture");
+        expect(
+            await readFile(
+                join(out, "audio", restored?.pronunciations[0]?.audio?.file ?? ""),
+                "utf8",
+            ),
+        ).toBe("recording");
+    });
+
     test("includes what a running site saved but has not moved into the main file", async () => {
         const d = await dataset();
         const live = openDatabase(d.db);
@@ -82,19 +109,35 @@ describe("createBackup", () => {
         const d = await dataset();
         await mkdir(d.out);
         const old = Array.from({ length: 12 }, (_, i) => nameAt(`2026-12-${10 + i}T03:00:00Z`));
-        for (const n of [...old, "notes.txt", "crashed.partial", "running.partial"]) {
+        const work = `${NAME}.00000000-1111-4222-8333-444444444444.partial`;
+        for (const n of [...old, work, "notes.txt", "crashed.partial", "running.partial"]) {
             await writeFile(join(d.out, n), "x");
         }
         const longAgo = new Date(NOW.getTime() - 25 * 60 * 60 * 1000);
+        await utimes(join(d.out, work), longAgo, longAgo);
         await utimes(join(d.out, "crashed.partial"), longAgo, longAgo);
         await utimes(join(d.out, "running.partial"), NOW, NOW);
 
         const made = await createBackup({ ...d, now: NOW });
         const left = await readdir(d.out);
         expect(made.removed.length).toBeGreaterThan(0);
-        expect(left).not.toContain("crashed.partial");
+        expect(left).not.toContain(work);
+        expect(left).toContain("crashed.partial");
         expect(left).toEqual(expect.arrayContaining([NAME, "notes.txt", "running.partial"]));
         for (const n of made.removed) expect(left).not.toContain(n);
+    });
+
+    test("failed media copies never publish a fresh backup or prune the previous one", async () => {
+        const d = await dataset();
+        const before = await createBackup({ ...d, now: NOW });
+        await mkdir(join(d.data, "images/ab"), { recursive: true });
+        await writeFile(join(d.data, PICTURE), "picture");
+        await writeFile(join(d.out, "images"), "cannot create directory");
+        await expect(
+            createBackup({ ...d, now: new Date(NOW.getTime() + 86400000) }),
+        ).rejects.toThrow();
+        expect((await readdir(d.out)).sort()).toEqual(["images", NAME]);
+        expect((await stat(before.file)).size).toBe(before.bytes);
     });
 
     test("a damaged database is refused, and the older backups stay", async () => {

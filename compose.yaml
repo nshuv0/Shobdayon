@@ -57,7 +57,7 @@ services:
       - -c
       - while true; do bun run shobdayon backup --output backups && sleep 86400 || sleep 3600; done
     healthcheck:
-      test: find backups -name 'shobdayon-*.db.gz' -mmin -1560 | grep -q .
+      test: find backups -maxdepth 1 -type f -name 'shobdayon-*.db.gz' -mmin -1560 | grep -q .
       interval: 10m
     volumes:
       - ./data:/app/data

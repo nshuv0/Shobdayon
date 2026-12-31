@@ -20,18 +20,23 @@ import {
     renumber,
     storedJson,
 } from "./history";
+import { checkLinks } from "./links";
+import { reviewRevision } from "./revision";
 import type { Comment, Proposal, ProposalStatus } from "./types";
 
 export type SaveResult =
     | { ok: true; proposal: Proposal; findings: Finding[] }
     | { ok: false; findings: Finding[] }
-    | { ok: false; refusal: "limit" | "decided" | "unverified" | "summary" | "not-found" };
+    | {
+          ok: false;
+          refusal: "stale" | "limit" | "decided" | "unverified" | "summary" | "not-found";
+      };
 
 export type ApproveResult =
     | { ok: true; n: number; entryId: string }
     | {
           ok: false;
-          reason: "forbidden" | "changed" | "invalid" | "not-pending" | "removed";
+          reason: "forbidden" | "stale" | "changed" | "invalid" | "not-pending" | "removed";
           findings?: Finding[];
       };
 
@@ -113,6 +118,8 @@ export function saveProposal(
         entry: LexicalEntry;
         summary: string;
         proposalId?: number;
+        /** Revision of the author’s open proposal, if this is an editor resubmission. */
+        revision?: string;
     },
     now = new Date(),
 ): SaveResult {
@@ -120,73 +127,93 @@ export function saveProposal(
     const summary = cleanText(input.summary);
     if (summary === "" || summary.length > SUMMARY_MAX) return { ok: false, refusal: "summary" };
 
-    let existing: Proposal | null = null;
-    if (input.proposalId !== undefined) {
-        existing = getProposal(db, input.proposalId);
-        if (existing === null || existing.authorId !== author.id) {
-            return { ok: false, refusal: "not-found" };
-        }
-        if (existing.status !== "pending" && existing.status !== "rejected") {
-            return { ok: false, refusal: "decided" };
-        }
-    } else if (input.entryId !== null) {
-        existing = openProposalFor(db, author.id, input.entryId);
-    }
-    const entryId = existing?.entryId ?? input.entryId;
+    return db.transaction(
+        (): SaveResult => {
+            let existing: Proposal | null = null;
+            if (input.proposalId !== undefined) {
+                existing = getProposal(db, input.proposalId);
+                if (existing === null || existing.authorId !== author.id) {
+                    return { ok: false, refusal: "not-found" };
+                }
+                if (existing.status !== "pending" && existing.status !== "rejected") {
+                    return { ok: false, refusal: "decided" };
+                }
+            } else if (input.entryId !== null) {
+                existing = openProposalFor(db, author.id, input.entryId);
+            }
+            const entryId = existing ? existing.entryId : input.entryId;
+            const liveN = entryId === null ? 0 : currentVersion(db, entryId);
+            // An old form must not restore credits anonymized while it was open.
+            if (
+                existing &&
+                input.revision !== undefined &&
+                (existing.status === "pending" || input.proposalId !== undefined)
+            ) {
+                if (input.revision !== reviewRevision(existing, liveN))
+                    return { ok: false, refusal: "stale" };
+            } else if (input.baseN !== liveN || input.revision)
+                return { ok: false, refusal: "stale" };
 
-    const live = entryId === null ? null : readEntry(db, entryId);
-    if (entryId !== null && live === null) return { ok: false, refusal: "not-found" };
-    const entry = prepareEntry(db, input.entry, entryId ?? NEW_ENTRY_ID, live, author);
-    entry.review = live?.review ?? { status: "draft" };
-    const { findings } = checkEntryValue(entry.id, entry, deps);
-    if (findings.some((f) => f.severity === "error")) return { ok: false, findings };
-    const warnings = findings.length;
+            const live = entryId === null ? null : readEntry(db, entryId);
+            if (entryId !== null && live === null) return { ok: false, refusal: "not-found" };
+            const entry = prepareEntry(db, input.entry, entryId ?? NEW_ENTRY_ID, live, author);
+            entry.review = live?.review ?? { status: "draft" };
+            const { findings, index } = checkEntryValue(entry.id, entry, deps);
+            if (index) findings.push(...checkLinks(db, entry.id, entry));
+            if (findings.some((f) => f.severity === "error")) return { ok: false, findings };
+            const warnings = findings.length;
 
-    const at = now.toISOString();
-    if (existing === null || existing.status !== "pending") {
-        if (!can(author.role, "changes.publish") && pendingCount(db, author.id) >= PENDING_LIMIT) {
-            return { ok: false, refusal: "limit" };
-        }
-    }
-    let id: number;
-    if (existing === null) {
-        const row = db
-            .insert(proposals)
-            .values({
-                entry_id: entryId,
-                base_n: entryId === null ? null : input.baseN,
-                json: storedJson(entry),
-                summary,
-                author_id: author.id,
-                status: "pending",
-                warnings,
-                created_at: at,
-                updated_at: at,
-            })
-            .returning({ id: proposals.id })
-            .get();
-        if (row === undefined) throw new Error("proposal insert returned nothing");
-        id = row.id;
-    } else {
-        id = existing.id;
-        db.update(proposals)
-            .set({
-                base_n: entryId === null ? null : input.baseN,
-                json: storedJson(entry),
-                summary,
-                warnings,
-                status: "pending",
-                updated_at: at,
-                reviewer_id: null,
-                reviewed_at: null,
-                review_note: null,
-            })
-            .where(eq(proposals.id, id))
-            .run();
-    }
-    const proposal = getProposal(db, id);
-    if (proposal === null) throw new Error(`proposal ${id} vanished`);
-    return { ok: true, proposal, findings };
+            const at = now.toISOString();
+            if (existing === null || existing.status !== "pending") {
+                if (
+                    !can(author.role, "changes.publish") &&
+                    pendingCount(db, author.id) >= PENDING_LIMIT
+                ) {
+                    return { ok: false, refusal: "limit" };
+                }
+            }
+            let id: number;
+            if (existing === null) {
+                const row = db
+                    .insert(proposals)
+                    .values({
+                        entry_id: entryId,
+                        base_n: entryId === null ? null : input.baseN,
+                        json: storedJson(entry),
+                        summary,
+                        author_id: author.id,
+                        status: "pending",
+                        warnings,
+                        created_at: at,
+                        updated_at: at,
+                    })
+                    .returning({ id: proposals.id })
+                    .get();
+                if (row === undefined) throw new Error("proposal insert returned nothing");
+                id = row.id;
+            } else {
+                id = existing.id;
+                db.update(proposals)
+                    .set({
+                        base_n: entryId === null ? null : input.baseN,
+                        json: storedJson(entry),
+                        summary,
+                        warnings,
+                        status: "pending",
+                        updated_at: at,
+                        reviewer_id: null,
+                        reviewed_at: null,
+                        review_note: null,
+                    })
+                    .where(eq(proposals.id, id))
+                    .run();
+            }
+            const proposal = getProposal(db, id);
+            if (proposal === null) throw new Error(`proposal ${id} vanished`);
+            return { ok: true, proposal, findings };
+        },
+        { behavior: "immediate" },
+    );
 }
 
 export function withdrawProposal(db: Db, author: User, id: number, now = new Date()): boolean {
@@ -213,7 +240,13 @@ export function approveProposal(
     db: Db,
     reviewer: User,
     id: number,
-    opts: { entry?: LexicalEntry; note: string | null; checked: boolean; confirmChanged: boolean },
+    opts: {
+        revision: string;
+        entry?: LexicalEntry;
+        note: string | null;
+        checked: boolean;
+        confirmChanged: boolean;
+    },
     deps: EntryDeps,
     now = new Date(),
 ): ApproveResult {
@@ -238,6 +271,7 @@ export function approveProposal(
             }
             baseN = current;
         }
+        if (opts.revision !== reviewRevision(p, baseN)) return { ok: false, reason: "stale" };
         const source = opts.entry ?? p.entry;
         let entry = renumber(source, source.id, entryId);
         entry = assignItemIds(db, cleanEntry(entry));
@@ -250,7 +284,8 @@ export function approveProposal(
                   ...(note === "" ? {} : { note }),
               }
             : (live?.review ?? { status: "review" });
-        const { findings } = checkEntryValue(entry.id, entry, deps);
+        const { findings, index } = checkEntryValue(entry.id, entry, deps);
+        if (index) findings.push(...checkLinks(db, entry.id, entry));
         if (findings.some((f) => f.severity === "error")) {
             return { ok: false, reason: "invalid", findings };
         }
@@ -300,11 +335,18 @@ export function rejectProposal(
     reviewer: User,
     id: number,
     note: string,
+    revision: string,
     now = new Date(),
 ): boolean {
     const text = cleanText(note);
     if (!can(reviewer.role, "changes.review") || text === "") return false;
     return db.transaction((): boolean => {
+        const p = getProposal(db, id);
+        if (
+            !p ||
+            revision !== reviewRevision(p, p.entryId === null ? 0 : currentVersion(db, p.entryId))
+        )
+            return false;
         const at = now.toISOString();
         const r = db
             .update(proposals)
@@ -319,14 +361,13 @@ export function rejectProposal(
             .returning({ id: proposals.id })
             .all();
         if (r.length !== 1) return false;
-        const p = getProposal(db, id);
         logAudit(
             db,
             {
                 action: "proposal.reject",
                 actorId: reviewer.id,
-                targetUserId: p?.authorId ?? null,
-                details: { proposalId: id, entryId: p?.entryId ?? null },
+                targetUserId: p.authorId,
+                details: { proposalId: id, entryId: p.entryId },
             },
             now,
         );

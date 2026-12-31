@@ -1,6 +1,6 @@
 import { describe, expect, test } from "bun:test";
 import { compareEntries } from "../../src/edit/compare";
-import { first, makeEntry } from "../helpers/factory";
+import { first, loadFixture, makeEntry } from "../helpers/factory";
 
 describe("compareEntries", () => {
     test("identical entries have no changes", () => {
@@ -31,7 +31,7 @@ describe("compareEntries", () => {
                 sources: [{ source: "shobdayon" }],
             });
         });
-        expect(compareEntries(makeEntry(), b)).toEqual([
+        expect(compareEntries(makeEntry(), b).filter((c) => c.field === "example")).toEqual([
             {
                 path: "/senses/bn:000001:s1/examples/bn:000001:s1:e1",
                 field: "example",
@@ -51,7 +51,7 @@ describe("compareEntries", () => {
                 sources: [],
             });
         });
-        expect(compareEntries(withForm, makeEntry())).toEqual([
+        expect(compareEntries(withForm, makeEntry()).filter((c) => c.field === "form")).toEqual([
             { path: "/forms/bn:000001:f1", field: "form", before: "মাথার", after: null },
         ]);
     });
@@ -74,6 +74,48 @@ describe("compareEntries", () => {
             after: "মাথা",
         });
         expect(changes.filter((c) => c.field === "sense")).toHaveLength(2);
+    });
+
+    test("a new word exposes nested media, audio and their sources for review", () => {
+        const e = loadFixture("with-media.json");
+        const changes = compareEntries(null, e);
+        expect(
+            changes.some(
+                (c) => c.field === "file" && c.after === first(first(e.senses).images).file,
+            ),
+        ).toBe(true);
+        expect(
+            changes.some(
+                (c) =>
+                    c.field === "audio" &&
+                    c.after?.includes(first(e.pronunciations).audio?.file ?? "missing"),
+            ),
+        ).toBe(true);
+        expect(changes.some((c) => c.field === "sources" && c.path.includes("/images/"))).toBe(
+            true,
+        );
+    });
+
+    test("adding or removing a sense shows its full text, image and relation citation", () => {
+        const withImage = loadFixture("with-media.json");
+        const sense = first(withImage.senses);
+        sense.definition_bn = "ক".repeat(160);
+        sense.relations.push({
+            type: "related",
+            target: { lemma: "ফল" },
+            sources: [{ source: "shobdayon", note: "relation credit" }],
+        });
+        const without = { ...withImage, senses: [] };
+        const added = compareEntries(without, withImage);
+        const removed = compareEntries(withImage, without);
+        for (const [field, value] of [
+            ["definition_bn", sense.definition_bn],
+            ["file", first(sense.images).file],
+            ["relations", "relation credit"],
+        ] as const) {
+            expect(added.some((c) => c.field === field && c.after?.includes(value))).toBe(true);
+            expect(removed.some((c) => c.field === field && c.before?.includes(value))).toBe(true);
+        }
     });
 
     test("extensions are ignored", () => {

@@ -9,6 +9,7 @@ import type {
     Pronunciation,
     Relation,
     Sense,
+    Usage,
 } from "../schema/entry";
 
 /**
@@ -28,7 +29,7 @@ type Kind<T> = {
     name: string;
     summary: (item: T) => string | null;
     fields: (item: T) => Record<string, string | null>;
-    children?: (item: T, path: string, other: T | null, out: FieldChange[]) => void;
+    children?: (before: T | null, after: T | null, path: string, out: FieldChange[]) => void;
 };
 
 const EXAMPLE: Kind<Example> = {
@@ -37,6 +38,7 @@ const EXAMPLE: Kind<Example> = {
     fields: (e) => ({
         text_bn: e.text_bn,
         translation_en: e.translation_en,
+        ...usageFields(e.usage),
         origin: String(e.origin),
         sources: citations(e.sources),
     }),
@@ -59,6 +61,7 @@ const SENSE: Kind<Sense> = {
     name: "sense",
     summary: (s) => s.definition_bn ?? s.definition_en ?? list(s.glosses_en),
     fields: (s) => ({
+        ...usageFields(s.usage),
         part_of_speech: String(s.part_of_speech),
         definition_bn: s.definition_bn,
         definition_en: s.definition_en,
@@ -67,9 +70,15 @@ const SENSE: Kind<Sense> = {
         relations: relations(s.relations),
         sources: citations(s.sources),
     }),
-    children: (s, path, other, out) => {
-        compareItems(EXAMPLE, other?.examples ?? [], s.examples, `${path}/examples`, out);
-        compareItems(IMAGE, other?.images ?? [], s.images, `${path}/images`, out);
+    children: (before, after, path, out) => {
+        compareItems(
+            EXAMPLE,
+            before?.examples ?? [],
+            after?.examples ?? [],
+            `${path}/examples`,
+            out,
+        );
+        compareItems(IMAGE, before?.images ?? [], after?.images ?? [], `${path}/images`, out);
     },
 };
 
@@ -79,6 +88,7 @@ const FORM: Kind<Form> = {
     fields: (f) => ({
         text: f.text,
         type: String(f.type),
+        ...usageFields(f.usage),
         features: list(f.features),
         sources: citations(f.sources),
     }),
@@ -88,6 +98,7 @@ const PRONUNCIATION: Kind<Pronunciation> = {
     name: "pronunciation",
     summary: (p) => p.ipa ?? p.phonetic_bn,
     fields: (p) => ({
+        ...usageFields(p.usage),
         ipa: p.ipa,
         phonetic_bn: p.phonetic_bn,
         region: p.region,
@@ -161,19 +172,19 @@ function compareItems<T extends { id: string }>(
         const prev = old.get(item.id);
         if (prev === undefined) {
             out.push({ path: itemPath, field: kind.name, before: null, after: kind.summary(item) });
+            compareFields({}, kind.fields(item), itemPath, out);
+            kind.children?.(null, item, itemPath, out);
             continue;
         }
         compareFields(kind.fields(prev), kind.fields(item), itemPath, out);
-        kind.children?.(item, itemPath, prev, out);
+        kind.children?.(prev, item, itemPath, out);
     }
     for (const item of before) {
         if (ids.has(item.id)) continue;
-        out.push({
-            path: `${path}/${item.id}`,
-            field: kind.name,
-            before: kind.summary(item),
-            after: null,
-        });
+        const itemPath = `${path}/${item.id}`;
+        out.push({ path: itemPath, field: kind.name, before: kind.summary(item), after: null });
+        compareFields(kind.fields(item), {}, itemPath, out);
+        kind.children?.(item, null, itemPath, out);
     }
 }
 
@@ -194,6 +205,17 @@ function list(values: readonly string[]): string | null {
     return values.length === 0 ? null : values.join(", ");
 }
 
+function usageFields(usage?: Usage): Record<string, string | null> {
+    return {
+        area: usage?.area ?? null,
+        register: usage?.register ? String(usage.register) : null,
+        evidence: usage?.evidence ? String(usage.evidence) : null,
+        example_bn: usage?.example_bn ?? null,
+        sense_id: usage?.sense_id ?? null,
+        form_id: usage?.form_id ?? null,
+    };
+}
+
 function citations(sources: readonly Citation[]): string | null {
     return list(sources.map((c) => [c.source, c.ref, c.url, c.note].filter(Boolean).join(" ")));
 }
@@ -203,13 +225,20 @@ function relations(items: readonly Relation[]): string | null {
         items.map((r) => {
             const target =
                 "lemma" in r.target ? r.target.lemma : (r.target.sense ?? r.target.entry);
-            return `${String(r.type)}: ${target}`;
+            const source = citations(r.sources);
+            const context = Object.entries(usageFields(r.usage))
+                .filter(([, v]) => v !== null)
+                .map(([k, v]) => `${k}=${v}`)
+                .join(" · ");
+            return `${String(r.type)}: ${target}${context ? ` [${context}]` : ""}${source ? ` (${source})` : ""}`;
         }),
     );
 }
 
 function audio(a: Audio | null): string | null {
-    return a === null ? null : a.file;
+    return a === null
+        ? null
+        : [a.file, a.contributor, citations(a.sources)].filter(Boolean).join(" ");
 }
 
 /** `bn:000001:s2` → `s2`. */

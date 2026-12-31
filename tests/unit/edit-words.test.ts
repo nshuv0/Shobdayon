@@ -4,11 +4,12 @@ import type { User } from "../../src/auth/users";
 import { readEntry, writeEntry } from "../../src/db/entries";
 import type { Connection } from "../../src/db/open";
 import { currentVersion, getVersion, listRemoved } from "../../src/edit/history";
-import { getProposal, saveProposal } from "../../src/edit/proposals";
+import { approveProposal, getProposal, saveProposal } from "../../src/edit/proposals";
+import { reviewRevision } from "../../src/edit/revision";
 import { isRemoved, publishEdit, removeWord, restoreWord, revertWord } from "../../src/edit/words";
 import type { LexicalEntry } from "../../src/schema/entry";
 import { editDb, editDeps, makeUser, plain } from "../helpers/edit";
-import { first, makeEntry } from "../helpers/factory";
+import { first, loadFixture, makeEntry } from "../helpers/factory";
 
 const deps = editDeps();
 
@@ -57,6 +58,93 @@ function publish(db: Connection, user: User, opts: { checked?: boolean; baseN?: 
         checked: opts.checked ?? false,
     });
 }
+
+describe("relation integrity", () => {
+    const source = "bn:000001";
+    const target = "bn:000002";
+    const link = () => {
+        const entry = edited();
+        first(entry.senses).relations.push({
+            type: "related",
+            target: { entry: target, sense: `${target}:s2` },
+            sources: [{ source: "shobdayon" }],
+        });
+        return entry;
+    };
+    const input = (entry: LexicalEntry, baseN = 0) => ({
+        entry,
+        entryId: entry.id,
+        baseN,
+        summary: "change",
+    });
+
+    test("direct edits reject a missing target, a self link and duplicate child IDs", async () => {
+        const { db, maint } = await setup();
+        const self = link();
+        first(first(self.senses).relations).target = { entry: source, sense: `${source}:s1` };
+        const duplicate = edited();
+        duplicate.senses.push(structuredClone(first(duplicate.senses)));
+        for (const [entry, code] of [
+            [link(), "relation-target"],
+            [self, "relation-self"],
+            [duplicate, "duplicate-id"],
+        ] as const) {
+            const result = publishEdit(db, deps, maint, input(entry));
+            if (!("findings" in result)) throw new Error(JSON.stringify(result));
+            expect(result.findings.map((f) => f.code)).toContain(code);
+        }
+        expect(currentVersion(db, source)).toBe(0);
+    });
+
+    test("incoming links block removal of a word or sense until the referring word is updated", async () => {
+        const { db, maint } = await setup();
+        const other = plain(loadFixture("bhalo.json"));
+        writeEntry(db, other);
+        expect(publishEdit(db, deps, maint, input(link())).ok).toBe(true);
+        other.senses.splice(1, 1);
+        expect(publishEdit(db, deps, maint, input(other)).ok).toBe(false);
+        expect(removeWord(db, maint, target, 0, "delete")).toBe("relation-target");
+        expect(currentVersion(db, target)).toBe(0);
+        expect(publishEdit(db, deps, maint, input(edited(), 2)).ok).toBe(true);
+        expect(publishEdit(db, deps, maint, input(other)).ok).toBe(true);
+        expect(revertWord(db, maint, source, 2, 3, "revert")).toBe("relation-target");
+        expect(currentVersion(db, source)).toBe(3);
+    });
+
+    test("restore cannot reintroduce a relation after the target was removed", async () => {
+        const { db, maint } = await setup();
+        writeEntry(db, plain(loadFixture("bhalo.json")));
+        expect(publishEdit(db, deps, maint, input(link())).ok).toBe(true);
+        expect(removeWord(db, maint, source, 2, "delete")).toBeNull();
+        expect(removeWord(db, maint, target, 0, "delete")).toBeNull();
+        expect(restoreWord(db, maint, source, "restore")).toBe("relation-target");
+        expect(isRemoved(db, source)).toBe(true);
+        expect(restoreWord(db, maint, target, "restore")).toBeNull();
+        expect(restoreWord(db, maint, source, "restore")).toBeNull();
+    });
+
+    test("approval rechecks a target that existed when the proposal was saved", async () => {
+        const { db, maint, alice } = await setup();
+        expect(saveProposal(db, deps, alice, input(link())).ok).toBe(false);
+        writeEntry(db, plain(loadFixture("bhalo.json")));
+        const saved = saveProposal(db, deps, alice, input(link()));
+        if (!saved.ok) throw new Error(JSON.stringify(saved));
+        expect(removeWord(db, maint, target, 0, "delete")).toBeNull();
+        const { proposal } = saved;
+        const opts = {
+            revision: reviewRevision(proposal, 0),
+            checked: false,
+            note: null,
+            confirmChanged: false,
+        };
+        expect(approveProposal(db, maint, proposal.id, opts, deps)).toMatchObject({
+            ok: false,
+            reason: "invalid",
+        });
+        expect(getProposal(db, proposal.id)?.status).toBe("pending");
+        expect(currentVersion(db, source)).toBe(0);
+    });
+});
 
 describe("publishEdit", () => {
     test("a trusted edit of an approved word puts it back in review", async () => {

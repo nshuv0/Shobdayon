@@ -9,17 +9,51 @@ import { codeName, num } from "../lib/text";
  * item, with its changed fields as "before → after". The automatic credit the simple editor adds
  * is one line at the end instead of a row of its own.
  */
-type Props = { before: LexicalEntry | null; after: LexicalEntry | null };
+type Props = { before: LexicalEntry | null; after: LexicalEntry | null; fullUrls?: boolean };
 const { before, after } = Astro.props;
-const { groups, credits } = explainChanges(compareEntries(before, after), before, after);
-// Relations arrive as "synonym: word, antonym: word"; the kind is shown by name.
-const show = (field: string, value: string | null): string | null =>
-    field === "relations" && value !== null
-        ? value.replace(
-              /(^|, )([a-z_]+): /gu,
-              (_, lead: string, type: string) => `${lead}${codeName("relationTypes", type)}: `,
-          )
-        : value;
+const { groups, credits } = explainChanges(
+    compareEntries(before, after),
+    before,
+    after,
+    Astro.props.fullUrls,
+);
+// Usage names a meaning or form by its ID; show the words.
+const wordsOf = new Map(
+    [before, after].flatMap((e) => [
+        ...(e?.senses ?? []).map(
+            (s) => [s.id, s.definition_bn ?? s.definition_en ?? s.id] as const,
+        ),
+        ...(e?.forms ?? []).map((f) => [f.id, f.text] as const),
+    ]),
+);
+// Fields whose value is a code, and the text group that names it.
+const GROUPS: Readonly<Record<string, string>> = {
+    type: "formTypes",
+    part_of_speech: "pos",
+    origin: "exampleOrigins",
+    register: "labels",
+};
+const codedName = (field: string, value: string): string =>
+    field === "evidence"
+        ? codeName("editor.guide", `${value}Label`)
+        : GROUPS[field] !== undefined
+          ? codeName(GROUPS[field], value)
+          : value;
+// Relations arrive as "synonym: word [area=x · register=y], antonym: word"; shown by name.
+const show = (field: string, value: string | null): string | null => {
+    if (value === null) return null;
+    if (field === "sense_id" || field === "form_id") return wordsOf.get(value) ?? value;
+    if (field !== "relations") return codedName(field, value);
+    return value
+        .replace(
+            /(^|, )([a-z_]+): /gu,
+            (_, lead: string, type: string) => `${lead}${codeName("relationTypes", type)}: `,
+        )
+        .replace(
+            /(?<=\[| · )(area|register|evidence|example_bn)=([^·\]]*[^·\]\s])/gu,
+            (_, name: string, code: string) => `${t(`fields.${name}`)}: ${codedName(name, code)}`,
+        );
+};
 const title = (kind: string): string => (kind === "word" ? t("compare.word") : t(`fields.${kind}`));
 ---
 {groups.length === 0 ? (

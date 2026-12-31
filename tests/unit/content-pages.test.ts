@@ -4,6 +4,7 @@ import { deleteAccount } from "../../src/auth/users";
 import { parseDoc } from "../../src/content/doc";
 import {
     approvePageProposal,
+    getProposal,
     getVersion,
     listPageProposals,
     listPageVersions,
@@ -16,6 +17,7 @@ import {
     withdrawPageProposal,
 } from "../../src/content/pages";
 import { queueCounts } from "../../src/edit/proposals";
+import { reviewRevision } from "../../src/edit/revision";
 import { editDb, makeUser, PASSWORD } from "../helpers/edit";
 
 const doc = (text: string) => {
@@ -26,6 +28,12 @@ const doc = (text: string) => {
     if (d === null) throw new Error("bad doc");
     return d;
 };
+
+function seen(db: ReturnType<typeof editDb>, id: number) {
+    const p = getProposal(db, id);
+    if (!p) throw new Error("missing proposal");
+    return reviewRevision(p, readPage(db, p.page).n);
+}
 
 async function setup() {
     const db = editDb();
@@ -112,6 +120,7 @@ describe("proposals", () => {
 
         const r = approvePageProposal(db, maint, p.proposal.id, {
             note: "thanks",
+            revision: seen(db, p.proposal.id),
             confirmChanged: false,
         });
         expect(r).toEqual({ ok: true, n: 1 });
@@ -121,11 +130,48 @@ describe("proposals", () => {
         expect(v?.reviewerName).toBe("mia");
         expect(readPage(db, "language").doc).toEqual(doc("hello!"));
         expect(
-            approvePageProposal(db, maint, p.proposal.id, { note: null, confirmChanged: false }),
+            approvePageProposal(db, maint, p.proposal.id, {
+                note: null,
+                revision: seen(db, p.proposal.id),
+                confirmChanged: false,
+            }),
         ).toEqual({ ok: false, reason: "not-pending" });
         expect(listAudit(db, { limit: 5, offset: 0 }).entries.map((e) => e.action)).toContain(
             "page.approve",
         );
+    });
+
+    test("page decisions expire after resubmission and after a second live change", async () => {
+        const { db, contributor, trusted, maint } = await setup();
+        const at = new Date();
+        const submit = (text: string) => {
+            const p = proposePage(
+                db,
+                contributor,
+                "language",
+                { baseN: 0, doc: doc(text), summary: "s" },
+                at,
+            );
+            if (!p.ok) throw new Error(p.reason);
+            return p.proposal.id;
+        };
+        const id = submit("original");
+        const stale = (revision: string) => {
+            expect(
+                approvePageProposal(db, maint, id, { revision, note: null, confirmChanged: true }),
+            ).toEqual({ ok: false, reason: "stale" });
+            expect(rejectPageProposal(db, maint, id, "old decision", revision)).toEqual({
+                ok: false,
+                reason: "stale",
+            });
+        };
+        const before = seen(db, id);
+        expect(submit("revised")).toBe(id);
+        stale(before);
+        publishPage(db, trusted, "language", { baseN: 0, doc: doc("live"), summary: "s" });
+        const confirmed = seen(db, id);
+        publishPage(db, trusted, "language", { baseN: 1, doc: doc("later"), summary: "s" });
+        stale(confirmed);
     });
 
     test("approving after the page changed needs a confirmation", async () => {
@@ -138,10 +184,18 @@ describe("proposals", () => {
         if (!p.ok) throw new Error("expected ok");
         publishPage(db, trusted, "language", { baseN: 0, doc: doc("theirs"), summary: "s" });
         expect(
-            approvePageProposal(db, maint, p.proposal.id, { note: null, confirmChanged: false }),
+            approvePageProposal(db, maint, p.proposal.id, {
+                note: null,
+                revision: seen(db, p.proposal.id),
+                confirmChanged: false,
+            }),
         ).toEqual({ ok: false, reason: "changed" });
         expect(
-            approvePageProposal(db, maint, p.proposal.id, { note: null, confirmChanged: true }),
+            approvePageProposal(db, maint, p.proposal.id, {
+                note: null,
+                revision: seen(db, p.proposal.id),
+                confirmChanged: true,
+            }),
         ).toEqual({ ok: true, n: 2 });
     });
 
@@ -156,10 +210,11 @@ describe("proposals", () => {
         expect(
             approvePageProposal(db, contributor, p.proposal.id, {
                 note: null,
+                revision: seen(db, p.proposal.id),
                 confirmChanged: true,
             }),
         ).toEqual({ ok: false, reason: "forbidden" });
-        expect(rejectPageProposal(db, maint, p.proposal.id, " ")).toEqual({
+        expect(rejectPageProposal(db, maint, p.proposal.id, " ", seen(db, p.proposal.id))).toEqual({
             ok: false,
             reason: "reason",
         });
@@ -167,7 +222,9 @@ describe("proposals", () => {
             ok: false,
             reason: "forbidden",
         });
-        expect(rejectPageProposal(db, maint, p.proposal.id, "not sourced")).toEqual({
+        expect(
+            rejectPageProposal(db, maint, p.proposal.id, "not sourced", seen(db, p.proposal.id)),
+        ).toEqual({
             ok: true,
             n: 0,
         });
@@ -230,9 +287,12 @@ describe("deleting an account", () => {
             if (!r.ok) throw new Error(r.reason);
             return r.proposal.id;
         };
-        rejectPageProposal(db, maint, suggest(contributor, "rejected one"), "No.");
-        approvePageProposal(db, maint, suggest(contributor, "approved one"), {
+        const rejected = suggest(contributor, "rejected one");
+        rejectPageProposal(db, maint, rejected, "No.", seen(db, rejected));
+        const approved = suggest(contributor, "approved one");
+        approvePageProposal(db, maint, approved, {
             note: null,
+            revision: seen(db, approved),
             confirmChanged: false,
         });
         suggest(contributor, "pending one");
@@ -267,7 +327,7 @@ describe("the reviewers' queue", () => {
         });
         if (!r.ok) throw new Error(r.reason);
         expect(queueCounts(db)).toEqual({ proposals: 0, pages: 1, unchecked: 0 });
-        rejectPageProposal(db, maint, r.proposal.id, "No.");
+        rejectPageProposal(db, maint, r.proposal.id, "No.", seen(db, r.proposal.id));
         expect(queueCounts(db)).toEqual({ proposals: 0, pages: 0, unchecked: 0 });
     });
 });

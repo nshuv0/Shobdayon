@@ -13,6 +13,7 @@ data/shobdayon.db.backup-*
 data/logs/
 data/exports/
 data/backups/
+data/replaced/
 /backups/
 # Uploaded pictures and recordings (kept on the server like the database; the folders stay)
 data/images/*
@@ -28,6 +29,8 @@ data-testing/
 
 # Local settings with secrets (SMTP password)
 .env
+.env.*
+!.env.example
 
 # Settings files (config/settings*.json) hold secrets; only the example is in git.
 config/*
