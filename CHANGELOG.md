@@ -17,6 +17,7 @@ All notable changes to this project are documented here. The format follows
   The section is always open, and says so when a word has no forms.
 - Short forms for one contribution at a time (another form, an example, a meaning, another word, a
   pronunciation, a correction, a new word), with the change shown before it is sent.
+- Search in the top bar of every page; the home page keeps its larger search box.
 - Basic monitoring: a health check at `/api/health/`, used by Docker; `shobdayon logs`, a summary of
   failed requests, slow pages and emails; and the class and place of an error in the log. Docker's
   own copy of the console output is limited to 30 MB for each container.

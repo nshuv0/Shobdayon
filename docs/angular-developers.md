@@ -85,7 +85,8 @@ The browser asks the server while you type, but it gets back finished HTML, not 
    the header and footer around it.
 3. **Query.** `web/src/components/SearchResults.astro` calls `search()` in `web/src/lib/search.ts`,
    which finds and ranks the words, and turns the results into links.
-4. **Browser.** The script puts that HTML in the dropdown and changes the address to `/?q=...`.
+4. **Browser.** The script puts that HTML in the dropdown and, on the home page, changes the address
+   to `/?q=...`.
 
 Opening `/?q=...` directly shows the same dropdown, because the home page uses the same component.
 

@@ -7,6 +7,7 @@ import "../styles/global.css";
 import { can } from "../../../src/auth/permissions";
 import { queueCounts } from "../../../src/edit/proposals";
 import { managesReports, reportCounts } from "../../../src/reports/reports";
+import Search from "../components/Search.astro";
 import { db } from "../lib/db";
 import { validationMessages } from "../lib/form-validation";
 import { num } from "../lib/text";
@@ -14,7 +15,7 @@ import { num } from "../lib/text";
 type Props = {
     title: string;
     description?: string;
-    current?: "search" | "browse" | "bangla" | "about" | "download";
+    current?: "home" | "browse" | "bangla" | "about" | "download";
     /** Wider page (the admin portal). */
     wide?: boolean;
     /** Keeps the page out of search engines: text anyone can post, unchecked. */
@@ -32,7 +33,6 @@ const reviewTab = queue?.proposals === 0 && queue.pages > 0 ? "?tab=pages" : "";
 const seesReports = managesReports(user);
 const waitingReports = seesReports ? reportCounts(db()).waiting : 0;
 const nav = [
-    { key: "search", href: "/" },
     { key: "browse", href: "/browse/" },
     { key: "bangla", href: "/language/" },
     { key: "download", href: "/download/" },
@@ -85,6 +85,8 @@ const nav = [
                         </a>
                     ))}
                 </nav>
+                {/* The home page has its own, larger one. */}
+                {current !== "home" && <Search compact />}
                 <div class="site-tools">
                     {user === null ? (
                         <a class="sign-in" href={`/login/?next=${here}`}>{t("nav.signIn")}</a>

@@ -26,6 +26,10 @@
 
 /* #region Motion: small and quick, and off for people who ask for less */
 @media (prefers-reduced-motion: no-preference) {
+    .search-compact {
+        transition: flex-basis 0.18s;
+    }
+
     .tile:hover,
     .pg:is(a):hover {
         transform: translateY(-2px);

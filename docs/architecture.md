@@ -82,7 +82,8 @@ mode, run with Bun because of `bun:sqlite`). `src/lib/db.ts` holds the queries.
 - Search: `search()` in `src/lib/search.ts` finds up to 12 words by spelling, inflected form, sound
   (misspelled Bangla, or Bangla typed in Latin letters) and English meaning, and ranks them together:
   how close the match is, then how common the word is. Rough guesses show only when nothing else fits.
-  Results show in a dropdown under the search box (`components/Search.astro`, `scripts/search.ts`). The
+  Results show in a dropdown under the search box (`components/Search.astro`, `scripts/search.ts`),
+  which is in the top bar, or larger on the home page. The
   server renders the list (`components/SearchResults.astro`) for `/?q=` and, while someone types, for
   `/search/?q=`, which returns the list alone. The word editor uses the plainer
   `/api/search.json?q=`: up to 20 rows, headwords by prefix or English glosses.

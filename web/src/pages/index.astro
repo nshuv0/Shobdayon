@@ -11,7 +11,7 @@ const all = letters();
 const query = (Astro.url.searchParams.get("q") ?? "").slice(0, 100);
 const deleted = Astro.url.searchParams.get("deleted") === "1";
 ---
-<Base title={t("home.title")} description={t("home.description")} current="search">
+<Base title={t("home.title")} description={t("home.description")} current="home">
     {deleted && <p class="notice" role="status">{t("account.deleted")}</p>}
     <section class="hero">
         <h1>{t("home.title")}</h1>
