@@ -4,6 +4,7 @@ import { currentVersion, getVersion, listVersions } from "../../../../../../src/
 import { listProposals } from "../../../../../../src/edit/proposals";
 import { removeWord } from "../../../../../../src/edit/words";
 import Pagination from "../../../../components/Pagination.astro";
+import RelationNotice from "../../../../components/RelationNotice.astro";
 import Time from "../../../../components/Time.astro";
 import Base from "../../../../layouts/Base.astro";
 import { field } from "../../../../lib/auth";
@@ -25,7 +26,7 @@ if (Astro.request.method === "POST") {
     const baseN = Number.parseInt(field(form, "baseN"), 10);
     const r = removeWord(db(), user, id, baseN, field(form, "reason"));
     if (r === null) return Astro.redirect(`/word/${slugOf(id)}/history/`, 303);
-    notice = `history.result.${r}`;
+    notice = r === "relation-target" ? "findings.relation-target" : `history.result.${r}`;
 }
 const live = getEntry(id);
 const n = currentVersion(db(), id);
@@ -44,7 +45,9 @@ const person = (name: string | null, userId: number | null) =>
     <p class="search-hint">
         {live !== null ? <a href={`/word/${slugOf(id)}/`}>{t("editor.backToWord")}</a> : t("history.removedWord")}
     </p>
-    {notice !== null && <p class="notice" role="status">{t(notice)}</p>}
+    {notice === "findings.relation-target" ? (
+        <RelationNotice id={id} entry={null} />
+    ) : notice !== null && <p class="notice" role="status">{t(notice)}</p>}
     {total === 0 ? (
         <p class="notice">{t("history.none")}</p>
     ) : (

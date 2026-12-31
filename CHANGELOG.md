@@ -5,8 +5,46 @@ All notable changes to this project are documented here. The format follows
 
 ## [Unreleased]
 
+### Security
+
+- Links in the word data must start with `http://` or `https://`. A `javascript:` link in a citation
+  could run a script on the word page.
+- Signing in and changing the language no longer lead to another site through a crafted `next`.
+- Notes for editors show to reviewers only: not in a word's public history, and not in the download.
+- Pages send a content security policy and other security headers.
+- Password reset and verification requests are answered without waiting for the email; the delay
+  showed whether an account exists.
+- Failed sign-ins from one address no longer lock the account for its owner. The account page limits
+  password attempts.
+- An email is verified with a button on the page the link opens, so a mail scanner cannot use up the
+  link.
+- IP addresses and the names typed at failed sign-ins are deleted from the security records after 90
+  days. The privacy page says so; an existing database needs `shobdayon text import` for that text.
+- Comments, review notes and reasons have a length limit on the server. Used and expired email links
+  and sessions are deleted.
+
 ### Added
 
+- Regional and spoken usage: meanings, examples, forms, pronunciations and related words can say
+  where and how they are used and how the contributor knows (new optional `usage`, migration
+  `0001_regional_usage`; existing words are unchanged). New form type `construction` and relation
+  type `expression`.
+- The word page keeps related words, forms and pronunciations beside the meaning they belong to, and
+  shows which form a search matched. Forms are in tables that look the same for every word: verbs by
+  tense and person, with a switch between colloquial and literary, other words by number and case.
+  The section is always open, and says so when a word has no forms.
+- Short forms for one contribution at a time (another form, an example, a meaning, another word, a
+  pronunciation, a correction, a new word), with the change shown before it is sent.
+- Search in the top bar of every page; the home page keeps its larger search box.
+- Basic monitoring: a health check at `/api/health/`, used by Docker; `shobdayon logs`, a summary of
+  failed requests, slow pages and emails; and the class and place of an error in the log. Docker's
+  own copy of the console output is limited to 30 MB for each container.
+- A privacy page (`/privacy/`) and a terms page (`/terms/`), linked from the footer and the
+  registration form.
+- `.env.example` lists and explains every environment variable.
+- For the public repository: a code of conduct, a security policy, issue and pull request templates,
+  and separate guides for working on the code (`docs/development.md`) and running a server
+  (`docs/deployment.md`), both moved out of a shorter README. Both logos as 2048-pixel PNGs.
 - Sources and word lists in the admin portal (backend phase 3): maintainers add, edit and delete
   sources to cite (the repository's stay read-only) and add, rename or retire usage labels and
   regions (new table `list_terms`). Quoted and adapted examples now need a source whose licence
@@ -27,6 +65,16 @@ All notable changes to this project are documented here. The format follows
 
 ### Changed
 
+- The Bangla interface text is rewritten in plain, everyday Bangla, with one word for each thing
+  throughout. The maintainer role is called সম্পাদক in Bangla. An existing database needs
+  `shobdayon text import` for it.
+- The `Caddyfile` and the Caddy container are gone: HTTPS is left to a reverse proxy you run
+  yourself. The site opens no port and joins the proxy's Docker network (`SHOBDAYON_PROXY_NETWORK`,
+  default `caddy`) as `shobdayon:4321`. The site itself now refuses requests over 12 MB, which Caddy
+  did before. Mailpit moved to `compose.local.yaml`; `compose.yaml` is for production only.
+- The ten database migrations are now one, `drizzle/0000_baseline.sql`. A database that ran all ten
+  works as before. An older one is refused, unchanged: open it once with the version from before this
+  change. Databases from before Drizzle are no longer taken over.
 - In the word editor Enter no longer submits the form, and the address gains `#preview` only for a
   preview. The homograph number accepts Bangla digits (they were silently dropped).
 - A homograph number now shows beside the word, in search and browse lists, and the word page
@@ -130,3 +178,7 @@ All notable changes to this project are documented here. The format follows
   contribution guidelines and release process outline.
 - Licences: MIT for code (`LICENSE`), CC BY-SA 4.0 for data (`LICENSE-DATA.md`).
 - GitHub Actions CI with a DCO sign-off check on pull requests.
+
+### Fixed
+
+- The browser no longer loads the site icons again on every page change (seen in Firefox).

@@ -2,10 +2,11 @@ const DELAY_MS = 80;
 
 /**
  * Shows matches in a dropdown under the search box while someone types. The server renders the list
- * (components/SearchResults.astro), and `/?q=` is a link to a search.
+ * (components/SearchResults.astro). On the home page the address follows, as `/?q=` is a link to a
+ * search; the box in the top bar leaves the address of its page alone.
  */
 export function initSearch(): void {
-    const input = document.querySelector<HTMLInputElement>("#q");
+    const input = document.querySelector<HTMLInputElement>("#word-search");
     const list = document.querySelector<HTMLElement>("#results");
     const status = document.querySelector<HTMLElement>("#search-status");
     const form = input?.form;
@@ -32,6 +33,7 @@ export function initSearch(): void {
         if (scroll) link.scrollIntoView({ block: "nearest" });
     };
     const setAddress = (query: string) => {
+        if (location.pathname !== "/") return;
         const url = query === "" ? "/" : `/?${new URLSearchParams({ q: query })}`;
         history.replaceState(history.state, "", url);
     };

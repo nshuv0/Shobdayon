@@ -1,0 +1,22 @@
+---
+import type { Pronunciation } from "../../../src/schema/entry";
+import { termName } from "../lib/names";
+import { readings } from "../lib/word";
+import Usage from "./Usage.astro";
+
+type Props = { items: Pronunciation[] };
+const groups = readings(Astro.props.items);
+const lang = Astro.locals.lang;
+---
+{groups.length>0 && <div class="pron">
+    {groups.map(p=><div class="pron-item">
+        {p.region && <span class="reading-region" lang={lang}>{termName("region",p.region)}</span>}
+        {p.phonetic_bn && <span>{p.phonetic_bn}</span>}
+        {p.ipa && <span class="ipa">{p.ipa}</span>}
+        <Usage usage={p.usage} />
+        {p.recordings.map(a=><span class="recording">
+            <audio class="pron-audio" controls preload="none" src={`/media/audio/${a.file}`} aria-label={t("media.listen")}></audio>
+            {a.contributor && <span class="meta" lang={lang}>{t("media.recordedBy",{name:a.contributor})}</span>}
+        </span>)}
+    </div>)}
+</div>}

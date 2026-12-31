@@ -16,7 +16,7 @@ export type Finding = {
 /** Result of one validation run. */
 export type ValidationReport = { findings: Finding[]; entryCount: number; strict: boolean };
 
-/** Every finding code, errors first, then warnings (documented in docs/contribution-guidelines.md). */
+/** Every finding code, errors first, then warnings (see docs/contribution-guidelines.md). */
 export const FINDING_CODES = [
     // errors
     "json-parse",

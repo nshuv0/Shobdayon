@@ -37,12 +37,13 @@ const SUMMARY_MAX = 80;
 /**
  * Turns the field-level changes between two versions of a word (`compareEntries`) into groups by
  * item, in the order they happen, with readable names and the automatic credit left out. Each
- * source row keeps only the host of a web address, so one citation does not fill the table.
+ * source row keeps only the host of a web address unless a reviewer needs the full URL.
  */
 export function explainChanges(
     changes: readonly FieldChange[],
     before: LexicalEntry | null,
     after: LexicalEntry | null,
+    fullUrls = false,
 ): ChangeSummary {
     const groups = new Map<string, ChangeGroup>();
     const credits: string[] = [];
@@ -74,8 +75,8 @@ export function explainChanges(
             }
             group.rows.push({
                 field: "sources",
-                before: plainUrls(c.before),
-                after: plainUrls(c.after),
+                before: fullUrls ? c.before : plainUrls(c.before),
+                after: fullUrls ? c.after : plainUrls(c.after),
             });
             continue;
         }

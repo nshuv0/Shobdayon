@@ -9,7 +9,7 @@ import {
 import { createEmailToken, useEmailToken } from "../../src/auth/tokens";
 import { markVerified, registerUser } from "../../src/auth/users";
 import { type Connection, openDatabase } from "../../src/db/open";
-import { sessions, users } from "../../src/db/schema";
+import { email_tokens, sessions, users } from "../../src/db/schema";
 import { RateLimiter } from "../../src/limits/rate-limit";
 
 const T0 = new Date("2026-01-01T00:00:00Z");
@@ -79,6 +79,23 @@ describe("email tokens", () => {
             userId,
         );
     });
+});
+
+test("a new session or email link clears out finished ones", async () => {
+    const { db, userId } = await setup();
+    createSession(db, userId, T0);
+    const live = createSession(db, userId, at(20));
+    createSession(db, userId, at(31));
+    expect(db.select().from(sessions).all()).toHaveLength(2);
+    expect(sessionUser(db, live, at(31))?.id).toBe(userId);
+
+    const used = createEmailToken(db, userId, "verify", T0);
+    useEmailToken(db, used, "verify", T0);
+    createEmailToken(db, userId, "reset", T0);
+    const open = createEmailToken(db, userId, "verify", at(0.5));
+    createEmailToken(db, userId, "reset", at(0.6));
+    expect(db.select().from(email_tokens).all()).toHaveLength(2);
+    expect(useEmailToken(db, open, "verify", at(0.7))).toBe(userId);
 });
 
 describe("RateLimiter", () => {

@@ -1,0 +1,18 @@
+---
+import { UPLOAD_LICENSE } from "../../../src/media/limits";
+import Base from "../layouts/Base.astro";
+---
+<Base title={`${t("footer.terms")}: ${t("site.name")}`}>
+    <div class="prose">
+        <h1 class="title">{t("terms.heading")}</h1>
+        <p>{t("terms.intro")}</p>
+        <h2>{t("terms.usingHeading")}</h2>
+        <p>{t("terms.using")} <a href={UPLOAD_LICENSE.url}>{t("terms.dataLicence")}</a></p>
+        <h2>{t("terms.contributingHeading")}</h2>
+        <p>{t("terms.contributing")}</p>
+        <h2>{t("terms.conductHeading")}</h2>
+        <p>{t("terms.conduct")}</p>
+        <h2>{t("terms.warrantyHeading")}</h2>
+        <p>{t("terms.warranty")}</p>
+    </div>
+</Base>

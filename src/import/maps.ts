@@ -63,7 +63,7 @@ export const BN_NOUN_ARGS: Readonly<Record<string, string>> = {
     pl: "plural",
 };
 
-/** Wikidata lexical category QID → part of speech. Others (onomatopoeia, letter) are skipped as `unknown-pos`. */
+/** Lexical category QID → part of speech. Others (onomatopoeia, letter) are `unknown-pos`. */
 export const LEXICAL_CATEGORY_QID: Readonly<Record<string, PartOfSpeech>> = {
     Q1084: "noun",
     Q24905: "verb",
@@ -87,7 +87,10 @@ export const LEXICAL_CATEGORY_QID: Readonly<Record<string, PartOfSpeech>> = {
     Q1401131: "phrase", // noun phrase
 };
 
-/** Wikidata grammatical feature QID → form feature slug (from the QID's English label). Unknown QIDs go to extensions. */
+/**
+ * Wikidata grammatical feature QID → form feature slug (from the QID's English label). Unknown QIDs
+ * go to extensions.
+ */
 export const GRAMMATICAL_FEATURE_QID: Readonly<Record<string, string>> = {
     Q131105: "nominative",
     Q146233: "genitive",

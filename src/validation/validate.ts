@@ -103,11 +103,8 @@ export function validateDatabase(
 /**
  * Validates one entry value without filesystem access (media checks go through
  * `deps.mediaExists`): schema, then the per-entry rules. Returns its findings and, for a
- * schema-valid entry, its index entry. `label` names the entry in findings (its ID, or a line).
- *
- * A backend validates a submission the same way, then runs
- * `checkDataset([...existingIndex, submission.index])` with the submission last, so
- * cross-entry findings such as `duplicate-id` land on the submission.
+ * schema-valid entry, its index entry for `checkDataset`. `label` names the entry in findings (its
+ * ID, or a line).
  */
 export function checkEntryValue(
     label: string,

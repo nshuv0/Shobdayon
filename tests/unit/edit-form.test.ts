@@ -1,5 +1,5 @@
 import { describe, expect, test } from "bun:test";
-import { entryFromForm, fieldOfPath, formFromEntry } from "../../src/edit/form";
+import { entryFromForm, fieldOfPath, formFromEntry, validEditorForm } from "../../src/edit/form";
 import type { LexicalEntry } from "../../src/schema/entry";
 import { first, loadFixture, makeEntry } from "../helpers/factory";
 
@@ -62,6 +62,26 @@ function richEntry(): LexicalEntry {
 }
 
 describe("entryFromForm", () => {
+    test("only bounded, well-formed paths reach the editor", () => {
+        const form = toFormData(formFromEntry(richEntry()));
+        expect(validEditorForm(form)).toBe(true);
+        for (const name of [
+            "forms[10000][text]",
+            "senses[2][other]",
+            "forms[0][text][more]",
+            "senses[0][forms][1][id]",
+            "forms[01][type]",
+            "lemma[]",
+            "senses[0][id]extra",
+        ]) {
+            const bad = new FormData();
+            bad.set(name, "x");
+            expect(validEditorForm(bad)).toBe(false);
+        }
+        form.append("lemma", "x");
+        expect(validEditorForm(form)).toBe(false);
+    });
+
     test("round trip keeps the entry", () => {
         const entry = richEntry();
         expect(entryFromForm(toFormData(formFromEntry(entry)), entry)).toEqual(entry);

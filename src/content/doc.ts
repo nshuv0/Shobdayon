@@ -29,7 +29,7 @@ export type Doc = { type: "doc"; content: Block[] };
 export const DOC_LIMITS = { chars: 400_000, nodes: 20_000, depth: 6, href: 2000 } as const;
 
 const MARKS = ["bold", "italic", "underline", "link"] as const;
-// Web addresses, mail links and links inside the site; anything else (javascript:, data:…) is dropped.
+// Web addresses, mail links and links inside the site; the rest (javascript:, data:…) is dropped.
 const SAFE_HREF = /^(?:https?:\/\/[^\s]+|mailto:[^\s]+|\/(?!\/)[^\s]*)$/u;
 
 export function emptyDoc(): Doc {

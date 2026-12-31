@@ -4,6 +4,7 @@ import { join } from "node:path";
 import { Glob } from "bun";
 import { AUDIT_ACTIONS } from "../../src/auth/audit";
 import { ROLES, STATUSES } from "../../src/auth/permissions";
+import { GUIDE_TASKS } from "../../src/edit/guide";
 import { PROPOSAL_STATUSES, VERSION_KINDS } from "../../src/edit/types";
 import { LICENCES } from "../../src/lists/sources";
 import { TERM_KINDS } from "../../src/lists/terms";
@@ -15,9 +16,11 @@ import {
     REPORT_VIEWS,
 } from "../../src/reports/reports";
 import {
+    EVIDENCE,
     EXAMPLE_ORIGINS,
     FORM_TYPES,
     PARTS_OF_SPEECH,
+    REGISTERS,
     RELATION_TYPES,
     REVIEW_STATUSES,
 } from "../../src/schema/vocab";
@@ -64,11 +67,36 @@ const FIELDS = [
     ...["text_bn", "translation_en", "origin", "caption_bn", "author", "license"],
     ...["original_url", "file", "text", "type", "features", "ipa", "phonetic_bn", "region"],
     ...["audio", "text_en", "target", "source", "ref", "url", "note"],
+    ...["area", "register", "evidence", "example_bn", "sense_id", "form_id"],
 ];
 /** Result codes of the editor (`src/edit/`), shown as `editor.result.<code>`. */
 const EDIT_RESULTS = [
     ...["limit", "decided", "unverified", "summary", "not-found", "stale", "forbidden"],
     ...["changed", "invalid", "not-pending", "removed", "declaration", "unquotable"],
+];
+/** Names of the rows, columns and styles in the tables of a word's forms (`web/src/lib/word.ts`). */
+const FORM_LABELS = [
+    ...["baseForm", "degree", "gender", "otherForms"].map((k) => `word.${k}`),
+    ...["first-person", "second-person-familiar", "second-person-informal", "polite"].map(
+        (k) => `word.persons.${k}`,
+    ),
+    "word.persons.third-person",
+    ...["chalit", "sadhu"].map((k) => `word.styles.${k}`),
+    ...["simple-present", "present-continuous", "present-perfect", "present-imperative"].map(
+        (k) => `features.${k}`,
+    ),
+    ...["simple-past", "past-continuous", "habitual-past", "pluperfect", "simple-future"].map(
+        (k) => `features.${k}`,
+    ),
+    ...["future-imperative", "verbal-noun", "perfective", "progressive", "conditional"].map(
+        (k) => `features.${k}`,
+    ),
+    ...["nominative", "objective", "genitive", "locative", "singular", "plural", "definite"].map(
+        (k) => `features.${k}`,
+    ),
+    ...["positive", "comparative", "superlative", "masculine", "feminine", "common-gender"].map(
+        (k) => `features.${k}`,
+    ),
 ];
 /** Keys passed to components or chosen in code rather than written in a `t()` call. */
 const INDIRECT_KEYS = [
@@ -132,6 +160,13 @@ describe("locales/*.json", () => {
             ...PARTS_OF_SPEECH.map((p) => `pos.${p}`),
             ...FORM_TYPES.map((f) => `formTypes.${f}`),
             ...RELATION_TYPES.map((r) => `relationTypes.${r}`),
+            ...GUIDE_TASKS.flatMap((k) => [`editor.guide.${k}`, `editor.guide.${k}Hint`]),
+            ...FORM_LABELS,
+            ...["missing", "invalidSource", "soundMissing", "noChange", "exists"].map(
+                (k) => `editor.guide.${k}`,
+            ),
+            ...EVIDENCE.flatMap((k) => [`editor.guide.${k}`, `editor.guide.${k}Label`]),
+            ...REGISTERS.map((k) => `labels.${k}`),
             ...EXAMPLE_ORIGINS.map((o) => `exampleOrigins.${o}`),
             ...REVIEW_STATUSES.map((r) => `review.status.${r}`),
             ...REPORT_TYPES.map((r) => `reports.types.${r}`),

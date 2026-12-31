@@ -1,4 +1,4 @@
-import { and, eq, gt, isNull, type SQL } from "drizzle-orm";
+import { and, eq, gt, isNotNull, isNull, lte, or, type SQL } from "drizzle-orm";
 import type { Db } from "../db/open";
 import { email_tokens } from "../db/schema";
 import { hashToken, randomToken } from "./sessions";
@@ -11,13 +11,19 @@ export const TOKEN_LIFETIME_MS: Readonly<Record<TokenPurpose, number>> = {
     reset: 3_600_000,
 };
 
-/** A single-use token for an email link; returns the raw token (only its hash is stored). */
+/**
+ * A single-use token for an email link; returns the raw token (only its hash is stored). Also
+ * deletes everyone's used and expired tokens, so they do not pile up.
+ */
 export function createEmailToken(
     db: Db,
     userId: number,
     purpose: TokenPurpose,
     now = new Date(),
 ): string {
+    db.delete(email_tokens)
+        .where(or(isNotNull(email_tokens.used_at), lte(email_tokens.expires_at, now.toISOString())))
+        .run();
     const token = randomToken();
     db.insert(email_tokens)
         .values({
@@ -30,7 +36,7 @@ export function createEmailToken(
     return token;
 }
 
-/** Uses a token: returns its user ID and marks it used, or null if unknown, used, expired or for another purpose. */
+/** Uses up a token. Its user ID, or null if unknown, used, expired or for another purpose. */
 export function useEmailToken(
     db: Db,
     token: string,

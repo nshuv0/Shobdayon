@@ -2,10 +2,13 @@
 import { EXPORT_ENTRIES, EXPORT_SOURCES } from "../../../../src/store/exports";
 import Base from "../../layouts/Base.astro";
 import { entryTotal, sourcesById } from "../../lib/db";
+import { exportAvailable } from "../../lib/download";
 import { sourceName } from "../../lib/names";
 import { num } from "../../lib/text";
 
-const total = entryTotal();
+const hasEntries = await exportAvailable(EXPORT_ENTRIES);
+const hasSources = await exportAvailable(EXPORT_SOURCES);
+const total = hasEntries ? entryTotal() : 0;
 const sources = sourcesById();
 ---
 <Base title={`${t("nav.download")}: ${t("site.name")}`} current="download">
@@ -13,8 +16,8 @@ const sources = sourcesById();
         <h1 class="title">{t("download.heading")}</h1>
         <p>{t("download.intro")}</p>
         <ul>
-            <li><a href={`/download/${EXPORT_ENTRIES}`} download>{EXPORT_ENTRIES}</a> ({t("download.entries", { count: num(total) })})</li>
-            <li><a href={`/download/${EXPORT_SOURCES}`} download>{EXPORT_SOURCES}</a> ({t("download.sourcesFile")})</li>
+            {hasEntries && <li><a href={`/download/${EXPORT_ENTRIES}`} download>{EXPORT_ENTRIES}</a> ({t("download.entries", { count: num(total) })})</li>}
+            {hasSources && <li><a href={`/download/${EXPORT_SOURCES}`} download>{EXPORT_SOURCES}</a> ({t("download.sourcesFile")})</li>}
         </ul>
         <h2>{t("download.licenceHeading")}</h2>
         <p>{t("download.licence")}</p>

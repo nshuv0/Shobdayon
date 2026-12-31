@@ -103,7 +103,7 @@ export function searchKey(s: string): string {
     return comparisonKey(s).toLowerCase();
 }
 
-/** The search key of a form, or null if it is the text itself (most are; only the rest is stored). */
+/** The search key of a form, or null if it is the text itself (most are, and are not stored). */
 export function normalizedForm(text: string): string | null {
     const key = searchKey(text);
     return key === text ? null : key;

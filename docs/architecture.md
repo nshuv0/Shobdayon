@@ -53,11 +53,14 @@ description. WAL mode lets the website read while an import writes; foreign keys
 - **Migrations:** `src/db/schema.ts` is the model. `bun run db:generate` compares it with the last
   snapshot and writes the next migration into `drizzle/` (committed, never edited by hand). Writers
   apply pending migrations when they open the database (`src/db/open.ts`); the website opens it
-  read-only and refuses a database that is not fully migrated. `drizzle/0000_baseline.sql` is the
-  schema as it stood before Drizzle (four hand-written scripts), so `STRICT`, `WITHOUT ROWID`, the
-  English search index and its triggers come from it; Drizzle cannot express those. A database
-  from before Drizzle (`PRAGMA user_version` 4) is taken over without touching its data, after a
-  copy (`<db>.backup-<time>`). Tables added later, and tables Drizzle rebuilds, are not `STRICT`.
+  read-only and refuses a database that is not fully migrated. An existing database is copied to
+  `<db>.backup-<time>` before it is migrated. `drizzle/0000_baseline.sql` builds the whole schema as
+  it stood before the first release. It is written by hand, because Drizzle cannot express `STRICT`,
+  `WITHOUT ROWID`, the English search index and its triggers. Tables added later, and tables Drizzle
+  rebuilds, are not `STRICT`. The baseline replaced ten earlier migrations and keeps the time of the
+  last one in `drizzle/meta/_journal.json`: databases that ran all ten count as up to date, and older
+  ones are refused unchanged. When to add a migration is in
+  [contribution-guidelines.md](contribution-guidelines.md#changing-the-database-schema).
   Migrations run with foreign keys off (a table rebuild would otherwise cascade-delete the child
   rows) and fail if they leave new rows pointing at missing rows; a migration that rebuilds
   `search_terms` is refused, because that would drop the search triggers.
@@ -79,7 +82,8 @@ mode, run with Bun because of `bun:sqlite`). `src/lib/db.ts` holds the queries.
 - Search: `search()` in `src/lib/search.ts` finds up to 12 words by spelling, inflected form, sound
   (misspelled Bangla, or Bangla typed in Latin letters) and English meaning, and ranks them together:
   how close the match is, then how common the word is. Rough guesses show only when nothing else fits.
-  Results show in a dropdown under the search box (`components/Search.astro`, `scripts/search.ts`). The
+  Results show in a dropdown under the search box (`components/Search.astro`, `scripts/search.ts`),
+  which is in the top bar, or larger on the home page. The
   server renders the list (`components/SearchResults.astro`) for `/?q=` and, while someone types, for
   `/search/?q=`, which returns the list alone. The word editor uses the plainer
   `/api/search.json?q=`: up to 20 rows, headwords by prefix or English glosses.
@@ -93,7 +97,7 @@ mode, run with Bun because of `bun:sqlite`). `src/lib/db.ts` holds the queries.
 
 ## Accounts and roles
 
-Accounts live in the same database (`users`, `sessions`, `email_tokens`, `audit_log`; migration 2)
+Accounts live in the same database (`users`, `sessions`, `email_tokens`, `audit_log`)
 and every rule lives in `src/auth/`, which the website and the CLI share.
 
 - **Roles,** lowest first: contributor, trusted contributor, maintainer, admin, super admin.
@@ -116,21 +120,30 @@ and every rule lives in `src/auth/`, which the website and the CLI share.
   by account and IP. A password reset does not verify an email address.
 - **Sessions:** a random token in an `HttpOnly`, `SameSite=Lax` cookie (`Secure` over HTTPS); the
   database keeps only its SHA-256. Thirty days, extended on use. Email links work the same way, once,
-  for 24 hours (verification) or 1 hour (reset).
+  for 24 hours (verification) or 1 hour (reset). Opening one changes nothing until a button is
+  pressed, because mail scanners open links. Finished sessions and used or expired links are deleted
+  when the next one is made.
 - **Abuse limits:** sign-in, reset and registration attempts are counted per IP and per account in
-  memory; form posts from other sites are refused by Astro's origin check.
+  memory; form posts from other sites are refused by Astro's origin check. Sign-in allows 10 attempts
+  in 15 minutes per IP, and 100 per account from all addresses, so nobody can lock someone else out
+  from one address. The answers to reset and verification requests don't wait for the email.
+- **Security headers** (`web/src/lib/security.ts`, added in the middleware): a content security policy
+  lets only the site's own scripts run and no other site frame a page. The layout's two inline
+  scripts are allowed by hash; any other inline script is blocked. The development server sends none
+  of these headers, so check a new script in a build.
 - **Request limits** (`src/limits/request-limits.ts`, checked in the middleware): 600 requests a minute, of
   which 300 searches and 30 form posts (120 for reviewers), per account when signed in and per IP address otherwise. An
   IPv6 /64 counts as one address. Over the limit the answer is 429 with `Retry-After`, and only a
   visitor's first refusal in a minute is logged. Static files are not counted. The counts are in
-  memory, so they restart with the site. The address comes from Caddy, which replaces any
-  `X-Forwarded-For` a visitor sends. So `site.domain` must be set (without it every visitor has
-  Caddy's address and shares one limit), and the Bun server's port must never be public. An attack
-  from thousands of addresses needs a service in front of the site, such as Cloudflare; Caddy would
-  then need `trusted_proxies` to see visitors' addresses.
+  memory, so they restart with the site. The address comes from the reverse proxy, which
+  must replace any `X-Forwarded-For` a visitor sends (Caddy does). So `site.domain` must be set
+  (without it every visitor has the proxy's address and shares one limit), and the Bun server's port
+  must never be public. An attack from thousands of addresses needs a service in front of the site,
+  such as Cloudflare; Caddy would then need `trusted_proxies` to see visitors' addresses.
 - **Audit log:** registrations, verifications, sign-ins (and failures), sign-outs, password changes
   and resets, role and status changes, each with who, whom, when, IP and details (a reason for admin
-  actions).
+  actions). IP addresses and the names typed at failed sign-ins are deleted after 90 days
+  (`RECORD_DAYS` in `audit.ts`), when the site opens the database and once a day after that.
 - **Admin portal** (`/admin/`): dashboard, review queue, interface text, users (search, role,
   status) and the audit log, each shown only to roles that may use it. Users are found by part of a
   username or by a full email address.
@@ -171,6 +184,12 @@ importer.
   Shobdayon, which needs the declaration box), or with the registry source the person picked and
   the page or link they typed. Origins are never credited to Shobdayon, and pictures and recordings
   keep the citations they got when uploaded. A reviewer approving a proposal is not credited.
+- **Short forms** (`guide.ts`, `web/src/lib/guide.ts`): `?task=variant|example|meaning|synonym|sound|fix`
+  on the edit page and `?task=new` on `/word/new/` ask for one contribution instead of showing the
+  whole word. `guidedEntry()` adds it to the live word and credits it, and the result goes through
+  the same validator, proposals and direct edits as the editor. The form works without scripts: the
+  answers travel in hidden fields from the questions to the check step. A contributor who already
+  has a pending proposal for the word is sent to it.
 - **Comparison** (`compare.ts`): field by field, items matched by ID, for proposal and history pages.
 - **Editor form** (`form.ts`): bracketed field names (`senses[0][examples][1][text_bn]`) to and from
   an entry, including the pictures and recordings of a word (see Media below). `extensions` are carried over unchanged.
@@ -250,6 +269,7 @@ chosen, because it is a public contract that is costly to change after publicati
 | `src/validation/` | Schema validator, entry and dataset rules, report |
 | `src/import/` | Fetching sources, adapters, applying contributions |
 | `src/backup/` | Copies of the database and uploads, and which old copies to delete |
+| `src/logging/` | The site's log, and the summary of it |
 | `src/cli/` | Argument parsing and commands |
 | `web/` | The website |
 
@@ -298,7 +318,8 @@ files in the same form as the text, so they are part of the same save and the sa
 - **Serving.** `GET /media/images|audio/<file>` is answered by the middleware. A file a published
   word uses is public (immutable cache); a pending one is shown only to its uploader and to
   maintainers and above (`no-store`). Audio supports `Range`. `nosniff` and a locked-down CSP.
-- **Limits.** 30 uploads per person per 24 hours, 10 files per save, 12 MB per request (Caddy).
+- **Limits.** 30 uploads per person per 24 hours, 10 files per save, 12 MB per request
+  (`MAX_REQUEST_BYTES` in `src/limits/request-limits.ts`; over it the answer is 413).
 - **Cleanup.** `shobdayon media prune` deletes ledger files older than seven days (default) that
   no live word, saved version or proposal names. Files not in the ledger are never touched.
 - **Backups.** Media is not in the database, and the files never change once written, so
@@ -307,7 +328,7 @@ files in the same form as the text, so they are part of the same save and the sa
 ## Backups
 
 `src/backup/backup.ts`, run by `shobdayon backup` and once a day by the `backup` service in
-`compose.yaml`. Restoring is described in the README.
+`compose.yaml`. Restoring is described in [deployment.md](deployment.md#backups).
 
 - The database is opened read-only and copied with `VACUUM INTO`, so the site can keep writing and a
   backup never migrates or changes it. The copy goes through SQLite's integrity check, is compressed,
@@ -351,11 +372,13 @@ All settings files are gitignored except `config/settings.example.json`, which h
 | `mail.from` | `Shobdayon <no-reply@localhost>` | Sender of account emails. Use a verified domain in Production. |
 
 The CLI's `--data` and `--db` override the data settings. `user create` accepts `SHOBDAYON_PASSWORD`.
+Secrets and server options are environment variables, all explained in [`.env.example`](../.env.example).
 
 `SHOBDAYON_DATA_KEYS` holds the encryption keys as `id:key,id:key`, each key 32 bytes in base64. The
 first encrypts; the others only read older values. Production requires it. Other environments fall
 back to a public development key, which every environment can read, so a local database can move to
-the server and is re-encrypted there. See "Encryption keys" in the README.
+the server and is re-encrypted there. See
+[Encryption keys](deployment.md#encryption-keys).
 
 ## Operational logs
 
@@ -368,10 +391,15 @@ File writes run asynchronously. If storage fails or the 2,048-event queue fills,
 continues serving requests and reports the lost count as `logger.dropped` on recovery.
 Short-lived commands should await `logger.flush()` before exiting.
 
+An error is logged as its code, class and up to three places in this project, never its message or
+full stack, which can hold secrets. `src/logging/summary.ts` turns the rows into the summary that
+`shobdayon logs` prints. `/api/health/` (`src/db/health.ts`) skips the request log and the request
+limits, because Docker asks it every minute.
+
 ## Interface text
 
 The database is the master copy of the interface text (table `localizations`, one row per key and
-language; migration 3). `src/text/i18n.ts` loads it into memory once; pages read only from memory.
+language). `src/text/i18n.ts` loads it into memory once; pages read only from memory.
 
 - Pages call the global `t("area.key", { name: value })` with no import; `{name}` placeholders are
   filled by the caller. The middleware runs each request inside its language (an `AsyncLocalStorage`),
@@ -394,13 +422,14 @@ Adding a key without losing texts edited on the live site:
 
 ## Deployment
 
-Behind Caddy the server sees `http://web:4321`; the site's domain (`site.domain`, read at build time)
+Behind the reverse proxy the server sees plain HTTP; the site's domain (`site.domain`, read at build time)
 is put in Astro's `security.allowedDomains`, so the forwarded host, protocol and client IP are
 trusted for it and nothing else.
 
-`compose.yaml` runs two containers: Caddy (ports 80 and 443, automatic HTTPS for
-`$SHOBDAYON_DOMAIN`, which Caddy needs separately because it cannot read the settings files) and the
-Bun server built from the `Dockerfile`, with `./config` mounted read-only. The image holds only code;
+`compose.yaml` runs two containers from the same `Dockerfile`: `web`, the Bun server, with `./config`
+mounted read-only, and `backup`. HTTPS is left to a reverse proxy that is managed separately; `web`
+opens no port and joins the proxy's Docker network as `shobdayon`. `compose.local.yaml` is for
+development and holds only Mailpit. The image holds only code;
 the host's `./data` (database, exports, registry, media) and `./sources` (raw downloads) are mounted,
 so data survives rebuilds and the `shobdayon` command can run in the same image with
 `docker compose run --rm web bun run shobdayon <command>`.

@@ -14,9 +14,10 @@ import {
 import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { count, sql } from "drizzle-orm";
+import { runLoad } from "../../src/cli/commands/load";
 import { runSchema } from "../../src/cli/commands/schema";
 import { main } from "../../src/cli/main";
-import { entryCount } from "../../src/db/entries";
+import { entryCount, readEntry, writeEntry } from "../../src/db/entries";
 import { openDatabase } from "../../src/db/open";
 import { localizations, users } from "../../src/db/schema";
 import type { LexicalEntry } from "../../src/schema/entry";
@@ -296,6 +297,27 @@ describe("schema", () => {
 });
 
 describe("export and load", () => {
+    test("load checks relations across all lines before writing any entries", async () => {
+        const target = await makeDataset();
+        const file = join(target, "dangling.jsonl");
+        const entry = makeEntry();
+        first(entry.senses).relations.push({
+            type: "related",
+            target: { entry: "bn:000099" },
+            sources: [{ source: "shobdayon" }],
+        });
+        await writeFile(
+            file,
+            [loadFixture("bhalo.json"), entry].map((e) => JSON.stringify(e)).join("\n"),
+        );
+        const result = await run(["load", file, "--data", target]);
+        expect(result.code).toBe(1);
+        expect(result.err).toContain("relation-target");
+        const db = openDatabase(dbPath(target));
+        expect(entryCount(db)).toBe(0);
+        db.$client.close();
+    });
+
     test("export then load into an empty database gives the same export", async () => {
         const dir = await validDataset();
         const out1 = join(dir, "exports");
@@ -304,6 +326,8 @@ describe("export and load", () => {
         expect(e1.out).toContain("Exported 3 entries");
         const jsonl = await readFile(join(out1, "shobdayon-entries.jsonl"), "utf8");
         expect(jsonl.split("\n").filter((l) => l !== "")).toHaveLength(3);
+        // The fixtures have notes for editors, which are not public.
+        expect(jsonl).not.toContain("editorial_note");
         const sources = JSON.parse(await readFile(join(out1, "sources.json"), "utf8"));
         expect(sources.map((s: { id: string }) => s.id)).toEqual(["shobdayon"]);
 
@@ -315,6 +339,24 @@ describe("export and load", () => {
         expect((await run(["export", "--data", target, "--output", out2])).code).toBe(0);
         expect(await readFile(join(out2, "shobdayon-entries.jsonl"), "utf8")).toBe(jsonl);
         expect((await run(["validate", "--data", target])).code).toBe(0);
+    });
+
+    test("load refuses to replace a word added while reading the dump", async () => {
+        const data = await makeDataset();
+        const file = join(data, "dump.jsonl");
+        await writeFile(file, `${JSON.stringify(makeEntry())}\n`);
+        const db = openDatabase(dbPath(data));
+        try {
+            const loading = capture(() => runLoad(file, { db: dbPath(data), data }));
+            const concurrent = makeEntry((e) => {
+                e.lemma = "সংরক্ষিত";
+            });
+            writeEntry(db, concurrent);
+            expect((await loading).code).toBe(1);
+            expect(readEntry(db, concurrent.id)?.lemma).toBe(concurrent.lemma);
+        } finally {
+            db.$client.close();
+        }
     });
 
     test("load refuses a database that already has entries", async () => {
@@ -396,6 +438,41 @@ describe("media prune", () => {
         expect((await run(["media", "--data", dir])).code).toBe(2);
         expect((await run(["media", "prune", "--data", dir, "--days", "0"])).code).toBe(2);
         expect((await run(["media", "prune", "--data", join(dir, "nope")])).code).toBe(2);
+    });
+});
+
+describe("logs", () => {
+    const line = (row: Record<string, unknown>): string => `${JSON.stringify(row)}\n`;
+
+    test("summarises the last day, or --days", async () => {
+        const at = (hoursAgo: number) => new Date(Date.now() - hoursAgo * 3_600_000).toISOString();
+        const request = {
+            event: "http.request",
+            method: "GET",
+            route: "/word/[id]",
+            level: "info",
+        };
+        const dir = await makeDataset({
+            "logs/shobdayon-2026-01-01.jsonl":
+                line({ ...request, time: at(1), status: 200, durationMs: 12 }) +
+                line({ ...request, time: at(1), status: 500, durationMs: 3, error: "TypeError" }) +
+                line({ ...request, time: at(50), status: 200, durationMs: 9 }),
+        });
+        const day = await run(["logs", "--data", dir]);
+        expect(day.code).toBe(0);
+        expect(day.out).toContain("Requests: 2");
+        expect(day.out).toContain("GET /word/[id]");
+        expect(day.out).toContain("TypeError");
+        expect((await run(["logs", "--data", dir, "--days", "7"])).out).toContain("Requests: 3");
+    });
+
+    test("rejects bad arguments and a folder without logs", async () => {
+        const dir = await makeDataset();
+        expect((await run(["logs", "--data", dir, "--days", "0"])).code).toBe(2);
+        expect((await run(["logs", "extra", "--data", dir])).code).toBe(2);
+        const none = await run(["logs", "--data", dir]);
+        expect(none.code).toBe(2);
+        expect(none.err).toContain("No logs in");
     });
 });
 

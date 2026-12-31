@@ -1,4 +1,4 @@
-import { eq } from "drizzle-orm";
+import { eq, lte } from "drizzle-orm";
 import type { Db } from "../db/open";
 import { sessions } from "../db/schema";
 import { getUser, isUsable, type User } from "./users";
@@ -8,8 +8,12 @@ export const SESSION_DAYS = 30;
 
 const DAY_MS = 86_400_000;
 
-/** Starts a session and returns the raw token for the cookie (only its hash is stored). */
+/**
+ * Starts a session and returns the raw token for the cookie (only its hash is stored). Also
+ * deletes everyone's expired sessions, so they do not pile up.
+ */
 export function createSession(db: Db, userId: number, now = new Date()): string {
+    db.delete(sessions).where(lte(sessions.expires_at, now.toISOString())).run();
     const token = randomToken();
     db.insert(sessions)
         .values({
@@ -23,7 +27,7 @@ export function createSession(db: Db, userId: number, now = new Date()): string 
     return token;
 }
 
-/** The signed-in user, or null if the session is unknown, expired, or the account is not usable. */
+/** The signed-in user; null if the session is unknown or expired or its account may not sign in. */
 export function sessionUser(db: Db, token: string, now = new Date()): User | null {
     const id = hashToken(token);
     const row = db

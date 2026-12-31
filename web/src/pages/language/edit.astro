@@ -49,7 +49,7 @@ const submit = publishes ? "editor.publish" : "editor.propose";
 <Base title={`${t("language.editTitle")}: ${t("site.name")}`} current="bangla">
     <h1 class="title">{t("language.editTitle")}</h1>
     <p class="search-hint">
-        <a href="/language/">{t("language.back")}</a> ·
+        <a href="/language/">{t("language.back")}</a> ·{" "}
         <a href="/language/history/">{t("word.history")}</a>
         {pending !== null && <> · <a href={`/language/proposals/${pending.id}/`}>{t("editor.openProposal")}</a></>}
     </p>

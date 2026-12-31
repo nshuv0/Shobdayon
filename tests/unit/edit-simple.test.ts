@@ -1,5 +1,5 @@
 import { describe, expect, test } from "bun:test";
-import { attribute, editCitation } from "../../src/edit/attribution";
+import { attribute, editCitation, isWritingChanged } from "../../src/edit/attribution";
 import { entryFromForm, formFromEntry } from "../../src/edit/form";
 import type { Citation, LexicalEntry } from "../../src/schema/entry";
 import { first, loadFixture } from "../helpers/factory";
@@ -215,6 +215,55 @@ describe("attribute", () => {
             ...(b.sources ?? []),
             EDITED,
         ]);
+    });
+});
+
+describe("isWritingChanged", () => {
+    /** A word with a reviewers' note, and its form as someone who may not see the note posts it. */
+    function withHiddenNote(): { b: LexicalEntry; form: FormData } {
+        const b = { ...base(), editorial_note: "Check the origin." };
+        const form = simplePost(b);
+        form.delete("editorial_note");
+        return { b, form };
+    }
+
+    test("saving a word as it was is not writing, also when it has a note the form hides", () => {
+        const { b, form } = withHiddenNote();
+        expect(isWritingChanged(entryFromForm(simplePost(b), b), b)).toBe(false);
+        const out = entryFromForm(form, b);
+        expect(out.editorial_note).toBe("Check the origin.");
+        expect(isWritingChanged(out, b)).toBe(false);
+    });
+
+    test("changing only the homograph number is not writing", () => {
+        const { b, form } = withHiddenNote();
+        form.set("homograph", "7");
+        const out = entryFromForm(form, b);
+        expect(out.homograph).toBe(7);
+        expect(isWritingChanged(out, b)).toBe(false);
+    });
+
+    test("a changed definition is writing, with or without a hidden note", () => {
+        const { b, form } = withHiddenNote();
+        form.set("senses[0][definition_bn]", "অন্য সংজ্ঞা।");
+        expect(isWritingChanged(entryFromForm(form, b), b)).toBe(true);
+        const plain = simplePost(base());
+        plain.set("senses[0][definition_bn]", "অন্য সংজ্ঞা।");
+        expect(isWritingChanged(entryFromForm(plain, base()), base())).toBe(true);
+    });
+
+    test("a reviewer who sees the note can change it or clear it", () => {
+        const { b } = withHiddenNote();
+        const form = simplePost(b);
+        form.set("editorial_note", "Checked.");
+        expect(entryFromForm(form, b).editorial_note).toBe("Checked.");
+        expect(isWritingChanged(entryFromForm(form, b), b)).toBe(true);
+        form.set("editorial_note", "");
+        expect(entryFromForm(form, b).editorial_note).toBeUndefined();
+    });
+
+    test("a new word is always writing", () => {
+        expect(isWritingChanged(base(), null)).toBe(true);
     });
 });
 

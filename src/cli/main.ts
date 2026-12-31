@@ -8,6 +8,7 @@ import { runBackup } from "./commands/backup";
 import { runExport } from "./commands/export";
 import { type ImportOptions, runImport } from "./commands/import";
 import { runLoad } from "./commands/load";
+import { runLogs } from "./commands/logs";
 import { runMediaPrune } from "./commands/media";
 import { runSchema } from "./commands/schema";
 import { runTextExport, runTextImport } from "./commands/text";
@@ -31,6 +32,8 @@ Commands:
   load <file.jsonl>         Fill an empty database from a download
   backup [--output <dir>]   Save a compressed copy of the database, and new uploads (default
                             <data>/backups/); keeps 7 daily and 4 weekly copies
+  logs [--days <n>]         What happened on the site (default 1 day): failed requests, slowest pages,
+                            emails
   media prune [--days <n>] [--dry-run]   Delete uploads (older than n days, default 7) that no
                             word, version or proposal uses
   text import <dir>         Make interface text match <dir>/bn.json and en.json
@@ -73,6 +76,8 @@ export async function main(argv: string[]): Promise<number> {
                 return await loadCommand(rest);
             case "backup":
                 return await backupCommand(rest);
+            case "logs":
+                return await logsCommand(rest);
             case "media":
                 return mediaCommand(rest);
             case "text":
@@ -232,6 +237,26 @@ async function backupCommand(args: string[]): Promise<number> {
     return runBackup({ ...paths, out: values.output ?? join(paths.data, "backups") });
 }
 
+async function logsCommand(args: string[]): Promise<number> {
+    const { values } = parseArgs({
+        args,
+        strict: true,
+        allowPositionals: false,
+        options: {
+            days: { type: "string" },
+            data: DATA_OPTIONS.data,
+            help: { type: "boolean", short: "h" },
+        },
+    });
+    if (values.help) {
+        out(USAGE);
+        return 0;
+    }
+    const days = wholeDays(values.days, 1);
+    if (days === null) return invalidDays(values.days);
+    return runLogs({ data: dataPaths(values).data, days });
+}
+
 function mediaCommand(args: string[]): number {
     const { values, positionals } = parseArgs({
         args,
@@ -251,10 +276,8 @@ function mediaCommand(args: string[]): number {
     if (positionals.length !== 1 || positionals[0] !== "prune") {
         return usageError("Expected: media prune [--days <n>] [--dry-run].");
     }
-    const days = values.days === undefined ? 7 : Number(values.days);
-    if (!Number.isInteger(days) || days < 1) {
-        return usageError(`Invalid --days: ${values.days} (expected a whole number, at least 1).`);
-    }
+    const days = wholeDays(values.days, 7);
+    if (days === null) return invalidDays(values.days);
     return runMediaPrune({ ...dataPaths(values), days, dryRun: values["dry-run"] ?? false });
 }
 
@@ -320,6 +343,16 @@ function dataPaths(values: { data?: string | undefined; db?: string | undefined 
     }
     const s = settings();
     return { data: s.data.dir, db: values.db ?? dbPathOf(s) };
+}
+
+/** The number in `--days`, or null if it is not a whole number of at least 1. */
+function wholeDays(value: string | undefined, fallback: number): number | null {
+    const days = value === undefined ? fallback : Number(value);
+    return Number.isInteger(days) && days >= 1 ? days : null;
+}
+
+function invalidDays(value: string | undefined): number {
+    return usageError(`Invalid --days: ${value} (expected a whole number, at least 1).`);
 }
 
 function parseSource(positionals: string[]): SourceId | null {

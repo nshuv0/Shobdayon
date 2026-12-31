@@ -185,6 +185,21 @@ describe("entry schema", () => {
         expect(validators.entry(e).length).toBeGreaterThan(0);
     });
 
+    test("links are web addresses, never scripts", () => {
+        const url = (value: string) =>
+            validators.entry(mutated("matha", ["sources", 0, "url"], value)).map((i) => i.path);
+        expect(url("https://example.org/a")).toEqual([]);
+        expect(url("HTTP://example.org/a")).toEqual([]);
+        for (const bad of [
+            "javascript:alert(1)",
+            "JavaScript:alert(1)",
+            "data:text/html,x",
+            "ftp://example.org/a",
+        ]) {
+            expect(url(bad)).toContain("/sources/0/url");
+        }
+    });
+
     test("extensions values unconstrained", () => {
         const e = mutated("matha", ["extensions"], {
             shobdayon: { raw: "\u09DF", x: [1, { y: null }] },

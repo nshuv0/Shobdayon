@@ -1,12 +1,18 @@
 ---
 import EntryEditor from "../../components/EntryEditor.astro";
+import GuidedEditor from "../../components/GuidedEditor.astro";
 import Base from "../../layouts/Base.astro";
 import { requireUser } from "../../lib/auth";
 import { editorOptions, runEditor } from "../../lib/edit";
+import { guideTask, runGuide } from "../../lib/guide";
 
 const user = requireUser(Astro, "changes.suggest");
 if (user instanceof Response) return user;
-const view = user.emailVerifiedAt === null ? null : await runEditor(Astro, user, null, null);
+const verified = user.emailVerifiedAt !== null;
+const task = guideTask(Astro.url, null);
+const guide = verified && task !== null ? await runGuide(Astro, user, null, task) : null;
+if (guide instanceof Response) return guide;
+const view = verified && task === null ? await runEditor(Astro, user, null, null) : null;
 if (view instanceof Response) return view;
 // A new word starts with one empty meaning and the contributor's own writing as its source.
 if (view !== null && view.fields.size === 0) {
@@ -16,10 +22,13 @@ if (view !== null && view.fields.size === 0) {
     view.fields.set("sources[0][source]", "shobdayon");
 }
 ---
-<Base wide title={`${t("editor.newTitle")}: ${t("site.name")}`}>
+<Base wide={task === null} title={`${t("editor.newTitle")}: ${t("site.name")}`}>
     <h1 class="title">{t("editor.newTitle")}</h1>
     {view !== null && view.proposal !== null && <p class="search-hint"><a href={`/proposals/${view.proposal.id}/`}>{t("editor.openProposal")}</a></p>}
-    {view === null ? (
+    {task !== null && <p class="search-hint">{t("editor.guide.newHint")}</p>}
+    {guide !== null ? (
+        <GuidedEditor view={guide} />
+    ) : view === null ? (
         <p class="notice">{t("editor.verifyFirst")} <a href="/account/">{t("nav.account")}</a></p>
     ) : (
         <EntryEditor view={view} opts={editorOptions(view.layout)} />

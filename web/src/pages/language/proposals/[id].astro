@@ -8,6 +8,7 @@ import {
     rejectPageProposal,
     withdrawPageProposal,
 } from "../../../../../src/content/pages";
+import { reviewRevision } from "../../../../../src/edit/revision";
 import Time from "../../../components/Time.astro";
 import Base from "../../../layouts/Base.astro";
 import { field, requireUser } from "../../../lib/auth";
@@ -23,6 +24,7 @@ if (proposal === null || (proposal.authorId !== user.id && !reviewer))
     return Astro.rewrite("/404/");
 
 const current = readPage(db(), proposal.page);
+const revision = reviewRevision(proposal, current.n);
 const changed = current.n !== proposal.baseN;
 const pending = proposal.status === "pending";
 let refusal: string | null = null;
@@ -35,13 +37,14 @@ if (Astro.request.method === "POST") {
         refusal = r.reason;
     } else if (action === "approve") {
         const r = approvePageProposal(db(), user, id, {
+            revision: field(form, "revision"),
             note: field(form, "note") || null,
             confirmChanged: field(form, "confirmChanged") === "1",
         });
         if (r.ok) return Astro.redirect("/language/", 303);
         refusal = r.reason;
     } else if (action === "reject") {
-        const r = rejectPageProposal(db(), user, id, field(form, "note"));
+        const r = rejectPageProposal(db(), user, id, field(form, "note"), field(form, "revision"));
         if (r.ok) return Astro.redirect("/admin/review/?tab=pages", 303);
         refusal = r.reason;
     }
@@ -81,12 +84,14 @@ if (Astro.request.method === "POST") {
         <div class="review-forms">
             <form class="form" method="post">
                 <input type="hidden" name="action" value="approve" />
+                <input type="hidden" name="revision" value={revision} />
                 <label class="field"><span class="label">{t("review.note")}</span><input class="input" name="note" maxlength="500" /></label>
                 {changed && <label class="check"><input type="checkbox" name="confirmChanged" value="1" /> {t("language.confirmChanged")}</label>}
                 <div><button class="btn" type="submit">{t("editor.approve")}</button></div>
             </form>
             <form class="form" method="post">
                 <input type="hidden" name="action" value="reject" />
+                <input type="hidden" name="revision" value={revision} />
                 <label class="field"><span class="label">{t("review.note")}</span><input class="input" name="note" required maxlength="500" /></label>
                 <div><button class="btn btn-quiet" type="submit">{t("language.reject")}</button></div>
             </form>

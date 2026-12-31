@@ -1,8 +1,8 @@
-import { and, count, desc, eq, sql } from "drizzle-orm";
+import { and, count, desc, eq, inArray, isNotNull, sql } from "drizzle-orm";
 import { alias, type SQLiteColumn } from "drizzle-orm/sqlite-core";
 import { deleteEntry, readEntry, writeEntry } from "../db/entries";
 import type { Db } from "../db/open";
-import { entries, entry_versions, import_records, users } from "../db/schema";
+import { entries, entry_versions, import_records, proposals, users } from "../db/schema";
 import type { LexicalEntry } from "../schema/entry";
 import { canonicalizeEntry } from "../store/canonical";
 import type { Version, VersionKind } from "./types";
@@ -277,14 +277,10 @@ export function assignItemIds(db: Db, entry: LexicalEntry): LexicalEntry {
         used.set(prefix, Math.max(used.get(prefix) ?? 0, Number(num)));
     };
     for (const id of itemIds(out)) note(id);
-    const past = db
-        .select({ json: entry_versions.json })
-        .from(entry_versions)
-        .where(eq(entry_versions.entry_id, entry.id))
-        .all();
-    for (const { json } of past) {
-        for (const id of itemIds(JSON.parse(json) as LexicalEntry)) note(id);
-    }
+    // The first edit allocates IDs before commitChange records the baseline.
+    const live = readEntry(db, entry.id);
+    if (live !== null) for (const id of itemIds(live)) note(id);
+    for (const id of reservedItemIds(db, entry.id)) note(id);
     const take = (prefix: string): string => {
         const n = (used.get(prefix) ?? 0) + 1;
         used.set(prefix, n);
@@ -325,6 +321,14 @@ export function renumber(entry: LexicalEntry, from: string, to: string): Lexical
     out.id = to;
     const move = (id: string): string =>
         id === from ? to : id.startsWith(`${from}:`) ? to + id.slice(from.length) : id;
+    for (const item of [
+        ...out.forms,
+        ...out.pronunciations,
+        ...out.senses.flatMap((s) => s.examples),
+    ]) {
+        if (item.usage?.sense_id) item.usage.sense_id = move(item.usage.sense_id);
+        if (item.usage?.form_id) item.usage.form_id = move(item.usage.form_id);
+    }
     for (const s of out.senses) {
         s.id = move(s.id);
         for (const e of s.examples) e.id = move(e.id);
@@ -356,6 +360,28 @@ function toVersion(row: VersionRow): Version {
         reason: row.reason,
         proposalId: row.proposal_id,
     };
+}
+
+/** History and proposals that can still go live reserve IDs for editors and importers alike. */
+export function* reservedItemIds(db: Db, entryId?: string): Generator<string> {
+    const past = db
+        .select({ json: entry_versions.json })
+        .from(entry_versions)
+        .where(entryId === undefined ? undefined : eq(entry_versions.entry_id, entryId));
+    const pending = db
+        .select({ json: proposals.json })
+        .from(proposals)
+        .where(
+            and(
+                inArray(proposals.status, ["pending", "rejected"]),
+                entryId === undefined
+                    ? isNotNull(proposals.entry_id)
+                    : eq(proposals.entry_id, entryId),
+            ),
+        );
+    for (const query of [past, pending]) {
+        for (const { json } of query.all()) yield* itemIds(JSON.parse(json) as LexicalEntry);
+    }
 }
 
 function itemIds(entry: LexicalEntry): string[] {

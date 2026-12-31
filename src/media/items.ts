@@ -2,7 +2,7 @@ import type { Audio, Citation, Image } from "../schema/entry";
 import { SHOBDAYON_SOURCE_ID } from "../schema/vocab";
 import { UPLOAD_LICENSE } from "./limits";
 
-/** An image item for a stored upload. Licence, author and citation are set here, never by the form. */
+/** Items for stored uploads. Licence, author and citation are set here, never by the form. */
 export function newImage(file: string, caption: string | null, uploader: string): Image {
     return {
         id: "",
@@ -15,7 +15,6 @@ export function newImage(file: string, caption: string | null, uploader: string)
     };
 }
 
-/** An audio item for a stored upload. */
 export function newAudio(file: string, uploader: string): Audio {
     return { file, contributor: uploader, sources: [uploadCitation(uploader)] };
 }

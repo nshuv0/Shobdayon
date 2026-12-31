@@ -7,6 +7,7 @@ import AudioField from "./AudioField.astro";
 import Citations from "./Citations.astro";
 import Field from "./Field.astro";
 import Fold from "./Fold.astro";
+import UsageFields from "./UsageFields.astro";
 
 /** A pronunciation with its recording (`audio` is the known one, for its credit). */
 type Props = {
@@ -50,6 +51,7 @@ const meta = fields === null ? "" : sourcesLine(fields, `${prefix}[sources]`, op
         <Field {...f} field="ipa" label="fields.ipa" />
         <Field {...f} field="phonetic_bn" label="fields.phonetic_bn" lang="bn" />
     </div>
+    <UsageFields {...f} kind="pronunciation" />
     <AudioField {...f} known={audio} problems={problems} />
     {simple ? (
         <details class="ed-more" open={value("region") !== ""}>

@@ -62,6 +62,7 @@ export const FORM_TYPES = [
     "inflection",
     "spelling_variant",
     "alternative",
+    "construction",
     "abbreviation",
     "historical",
 ] as const;
@@ -70,9 +71,20 @@ export const RELATION_TYPES = [
     "synonym",
     "antonym",
     "related",
+    "expression",
     "derived_from",
     "derived_term",
 ] as const;
+
+export const REGISTERS = [
+    "colloquial",
+    "formal",
+    "informal",
+    "literary",
+    "slang",
+    "archaic",
+] as const;
+export const EVIDENCE = ["personal", "heard", "published"] as const;
 
 export const EXAMPLE_ORIGINS = ["original", "quoted", "adapted"] as const;
 

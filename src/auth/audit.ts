@@ -1,4 +1,4 @@
-import { and, count, desc, eq, or, type SQL, sql } from "drizzle-orm";
+import { and, count, desc, eq, isNotNull, lt, or, type SQL, sql } from "drizzle-orm";
 import { alias } from "drizzle-orm/sqlite-core";
 import type { Db } from "../db/open";
 import { audit_log, users } from "../db/schema";
@@ -25,6 +25,9 @@ export type AuditEntry = {
     ip: string | null;
     details: Record<string, unknown> | null;
 };
+
+/** How long the log keeps IP addresses and the names typed at a failed sign-in (privacy page). */
+export const RECORD_DAYS = 90;
 
 /** Every action the audit log records (a closed list, like finding codes). */
 export const AUDIT_ACTIONS = [
@@ -68,6 +71,24 @@ export function logAudit(db: Db, entry: AuditInput, now = new Date()): void {
             details: entry.details == null ? null : storedDetails(entry.action, entry.details),
         })
         .run();
+}
+
+/**
+ * Deletes the IP addresses and typed sign-in names older than `RECORD_DAYS`; what happened, when
+ * and to whom stays. Returns how many entries changed.
+ */
+export function forgetOldRecords(db: Db, now = new Date()): number {
+    const before = new Date(now.getTime() - RECORD_DAYS * 86_400_000).toISOString();
+    const typed = and(eq(audit_log.action, "user.login_failed"), isNotNull(audit_log.details));
+    return db
+        .update(audit_log)
+        .set({
+            ip: null,
+            details: sql`CASE WHEN ${audit_log.action} = 'user.login_failed' THEN NULL ELSE ${audit_log.details} END`,
+        })
+        .where(and(lt(audit_log.at, before), or(isNotNull(audit_log.ip), typed)))
+        .returning({ id: audit_log.id })
+        .all().length;
 }
 
 /**

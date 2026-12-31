@@ -15,7 +15,7 @@ import {
 
 type SoundRow = typeof search_keys.$inferInsert;
 
-/** Increment when `src/search/sound.ts` gives different sounds; the next start rebuilds the index. */
+/** Raise it when `src/search/sound.ts` gives other sounds; the next start rebuilds the index. */
 const VERSION = 3;
 const BATCH = 1000;
 
@@ -109,7 +109,7 @@ function rebuildSounds(db: Db): void {
  * Counts how often definitions, examples and relations use each headword, directly or in one of its
  * forms. There is no outside word list with a usable licence, and this one tells জল from নীর.
  */
-function countUses(db: Db): void {
+export function countUses(db: Db): void {
     const seen = new Map<string, number>();
     const add = (word: string, n: number) => seen.set(word, (seen.get(word) ?? 0) + n);
     const read = (text: string | null) => {

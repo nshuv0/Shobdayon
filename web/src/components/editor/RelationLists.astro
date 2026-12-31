@@ -26,6 +26,7 @@ const moreOpen =
     <Field {...f} field="rel_related" label="relationTypes.related" tags="words" />
     <details class="ed-more" open={moreOpen}>
         <summary>{t("editor.more")}</summary>
+        <Field {...f} field="rel_expression" label="relationTypes.expression" tags="words" />
         <Field {...f} field="rel_derived_from" label="relationTypes.derived_from" tags="words" />
         <Field {...f} field="rel_derived_term" label="relationTypes.derived_term" tags="words" />
     </details>

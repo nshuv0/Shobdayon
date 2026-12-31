@@ -1,0 +1,18 @@
+---
+import Base from "../layouts/Base.astro";
+
+// What these texts say must match the code: change both together.
+const sections = ["reading", "account", "security", "public", "cookies", "deleting"] as const;
+---
+<Base title={`${t("footer.privacy")}: ${t("site.name")}`}>
+    <div class="prose">
+        <h1 class="title">{t("privacy.heading")}</h1>
+        <p>{t("privacy.intro")}</p>
+        {sections.map((s) => (
+            <>
+                <h2>{t(`privacy.${s}Heading`)}</h2>
+                <p>{t(`privacy.${s}`)}</p>
+            </>
+        ))}
+    </div>
+</Base>

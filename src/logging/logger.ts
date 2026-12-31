@@ -20,14 +20,20 @@ type Event =
           durationMs: number;
       }
     | { event: "text.missing"; lang: string; key: string }
-    | { event: "search.fallback" };
+    | { event: "search.fallback" }
+    | { event: "audit.cleanup_failed" }
+    | { event: "health.failed" };
 
 const priorities = { info: 0, warn: 1, error: 2 };
 const requestIds = new AsyncLocalStorage<string>();
 const DAY = 86_400_000;
 const MAX_PENDING = 2048;
+const PLACES = 3;
 
-/** Include only diagnostic codes. SMTP replies, exception messages and stacks can contain secrets. */
+/** The name of a day's log file. */
+export const LOG_FILE = /^shobdayon-(\d{4}-\d{2}-\d{2})\.jsonl$/u;
+
+/** Codes, class and place only: SMTP replies and exception messages can contain secrets. */
 function diagnostic(error: unknown) {
     if (!error || typeof error !== "object") return {};
     const code = "code" in error ? error.code : undefined;
@@ -44,7 +50,34 @@ function diagnostic(error: unknown) {
             response < 600
                 ? response
                 : undefined,
+        ...(error instanceof Error ? { error: className(error), at: places(error) } : {}),
     };
+}
+
+function className(error: Error): string {
+    const name = error.name === "Error" ? error.constructor.name : error.name;
+    return /^\w{1,60}$/u.test(name) ? name : "Error";
+}
+
+/**
+ * Where in this project the error came from, innermost first, such as `readEntry db_Ab12.mjs:912`.
+ * The stack repeats the message, so that is cut off, and each line must look like a place.
+ */
+function places(error: Error): string[] {
+    const stack = error.stack ?? "";
+    const message = stack.indexOf(error.message);
+    const frames = message < 0 ? "" : stack.slice(message + error.message.length);
+    return frames
+        .split("\n")
+        .filter((line) => !line.includes("/node_modules/"))
+        .flatMap((line) => {
+            const [, where, file, row] =
+                /^\s+at (?:(?:async )?([\w$.<>]{1,60}) \()?\/(?:[^:]*\/)?([\w.$[\]@-]{1,80}):(\d+):\d+\)?$/u.exec(
+                    line,
+                ) ?? [];
+            return file === undefined ? [] : [`${where ?? "<anonymous>"} ${file}:${row}`];
+        })
+        .slice(0, PLACES);
 }
 
 /** Daily JSON Lines with bounded buffering. Writes are serialized off the request path. */
@@ -128,7 +161,7 @@ export class FileLogger {
 async function prune(dir: string, day: string): Promise<void> {
     const cutoff = new Date(Date.parse(day) - 13 * DAY).toISOString().slice(0, 10);
     for (const name of await readdir(dir)) {
-        const date = /^shobdayon-(\d{4}-\d{2}-\d{2})\.jsonl$/u.exec(name)?.[1];
+        const date = LOG_FILE.exec(name)?.[1];
         if (date && date < cutoff) await unlink(join(dir, name));
     }
 }

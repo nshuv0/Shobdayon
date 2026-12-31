@@ -5,7 +5,6 @@ import { mkdtemp, rm } from "node:fs/promises";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
 import * as api from "drizzle-kit/api";
-import { drizzle } from "drizzle-orm/bun-sqlite";
 import { DatabaseVersionError, openDatabase } from "../../src/db/open";
 import * as schema from "../../src/db/schema";
 
@@ -21,16 +20,6 @@ async function tempDir(): Promise<string> {
     return dir;
 }
 
-/** The baseline's statements, which are exactly the pre-Drizzle schema (version 4). */
-function baselineStatements(): string[] {
-    const file = readdirSync(MIGRATIONS_DIR).find((f) => f.startsWith("0000_"));
-    if (file === undefined) throw new Error("no baseline migration");
-    return readFileSync(join(MIGRATIONS_DIR, file), "utf8")
-        .split("--> statement-breakpoint")
-        .map((s) => s.trim())
-        .filter((s) => s !== "");
-}
-
 /** Every migration's statements, in order: the schema a new database ends up with. */
 function allStatements(): string[] {
     return readdirSync(MIGRATIONS_DIR)
@@ -44,24 +33,9 @@ function allStatements(): string[] {
         );
 }
 
-function migrationCount(): number {
-    return readdirSync(MIGRATIONS_DIR).filter((f) => /^\d{4}_.*\.sql$/u.test(f)).length;
-}
-
-/** The dump of the tables that existed before; tables added since must still be empty. */
-function onlyOldTables(after: Record<string, string>, before: Record<string, string>) {
-    for (const [name, rows] of Object.entries(after)) {
-        if (!(name in before)) expect([name, rows]).toEqual([name, "[]"]);
-    }
-    return Object.fromEntries(Object.entries(after).filter(([name]) => name in before));
-}
-
-/** A database as the code before Drizzle left it: version 4, no migrations table, some rows. */
-function makeLegacyDb(path: string): void {
-    const client = new Database(path, { create: true });
-    for (const s of baselineStatements()) client.run(s);
-    client.run("PRAGMA user_version = 4");
-    const db = drizzle(client);
+/** A database at the newest migration, with some rows. */
+function makeDb(path: string): void {
+    const db = openDatabase(path);
     db.insert(schema.sources)
         .values({
             id: "test-book",
@@ -90,7 +64,22 @@ function makeLegacyDb(path: string): void {
         .values({ sense_id: "bn:000001:s1", position: 0, text: "letter" })
         .run();
     db.insert(schema.search_terms).values({ entry_id: "bn:000001", term: "letter" }).run();
+    db.$client.close();
+}
+
+/** Makes a database look as if its newest migration ran at `when` (null: no record of any). */
+function setLastMigration(path: string, when: number | null): void {
+    const client = new Database(path);
+    if (when === null) client.run("DROP TABLE __drizzle_migrations");
+    else client.run("UPDATE __drizzle_migrations SET created_at = ?", [when]);
     client.close();
+}
+
+function dumpFile(path: string): Record<string, string> {
+    const client = new Database(path, { readonly: true });
+    const dump = dumpAll(client);
+    client.close();
+    return dump;
 }
 
 /** Every row of every ordinary table, as text, for before/after comparison. */
@@ -120,15 +109,15 @@ type TableShape = {
 
 describe("schema.ts", () => {
     test("describes the same tables as the migrations", async () => {
-        const fromBaseline = new Database(":memory:");
-        for (const s of allStatements()) fromBaseline.run(s);
+        const fromMigrations = new Database(":memory:");
+        for (const s of allStatements()) fromMigrations.run(s);
 
         const fromSchema = new Database(":memory:");
         const empty = await api.generateSQLiteDrizzleJson({});
         const current = await api.generateSQLiteDrizzleJson(schema);
         for (const s of await api.generateSQLiteMigration(empty, current)) fromSchema.exec(s);
 
-        const a = shapes(fromBaseline);
+        const a = shapes(fromMigrations);
         const b = shapes(fromSchema);
         expect(Object.keys(b).sort()).toEqual(Object.keys(a).sort());
         for (const table of Object.keys(a)) expect([table, b[table]]).toEqual([table, a[table]]);
@@ -281,86 +270,63 @@ describe("opening a database", () => {
         db.$client.close();
     });
 
-    test("takes over a version 4 database without changing its data", async () => {
+    test("opening again changes nothing and makes no copy", async () => {
         const dir = await tempDir();
-        const path = join(dir, "old.db");
-        makeLegacyDb(path);
-        const before = new Database(path, { readonly: true });
-        const dumpBefore = dumpAll(before);
-        before.close();
-
-        const db = openDatabase(path);
-        expect(onlyOldTables(dumpAll(db.$client), dumpBefore)).toEqual(dumpBefore);
-        const recorded = db.$client
-            .query<{ n: number }, []>("SELECT count(*) AS n FROM __drizzle_migrations")
-            .get();
-        expect(recorded?.n).toBe(migrationCount());
-        // English search still finds the existing term through the existing index.
-        const hit = db.$client
-            .query<{ entry_id: string }, []>(
-                "SELECT entry_id FROM search_terms WHERE id IN (SELECT rowid FROM search_en WHERE search_en MATCH 'letter')",
-            )
-            .all();
-        expect(hit).toEqual([{ entry_id: "bn:000001" }]);
-        db.$client.close();
-        // A copy was made before anything changed.
-        const backups = readdirSync(dir).filter((f) => f.startsWith("old.db.backup-"));
-        expect(backups).toHaveLength(1);
-        const copy = new Database(join(dir, backups[0] ?? ""), { readonly: true });
-        expect(dumpAll(copy)).toEqual(dumpBefore);
-        copy.close();
-    });
-
-    test("takes over a database that already has orphaned rows, leaving them alone", async () => {
-        const dir = await tempDir();
-        const path = join(dir, "old.db");
-        makeLegacyDb(path);
-        const legacy = new Database(path);
-        legacy.run("PRAGMA foreign_keys = OFF");
-        drizzle(legacy)
-            .insert(schema.email_tokens)
-            .values({ token_hash: "t", user_id: 99, purpose: "verify", expires_at: "x" })
-            .run();
-        legacy.close();
-        const db = openDatabase(path);
-        const n = db.$client
-            .query<{ n: number }, []>("SELECT count(*) AS n FROM email_tokens")
-            .get();
-        expect(n?.n).toBe(1);
-        db.$client.close();
-    });
-
-    test("opening again does nothing", async () => {
-        const dir = await tempDir();
-        const path = join(dir, "old.db");
-        makeLegacyDb(path);
-        openDatabase(path).$client.close();
-        const again = openDatabase(path);
-        const n = again.$client
-            .query<{ n: number }, []>("SELECT count(*) AS n FROM __drizzle_migrations")
-            .get();
-        expect(n?.n).toBe(migrationCount());
-        again.$client.close();
-        expect(readdirSync(dir).filter((f) => f.includes(".backup-"))).toHaveLength(1);
-    });
-
-    test("refuses a database from an older schema than version 4", async () => {
-        const dir = await tempDir();
-        const path = join(dir, "v2.db");
-        const client = new Database(path, { create: true });
-        client.run("CREATE TABLE users (id INTEGER PRIMARY KEY)");
-        client.run("PRAGMA user_version = 2");
-        client.close();
-        expect(() => openDatabase(path)).toThrow(DatabaseVersionError);
-    });
-
-    test("read-only open refuses a database that has not been migrated", async () => {
-        const dir = await tempDir();
-        const path = join(dir, "old.db");
-        makeLegacyDb(path);
-        expect(() => openDatabase(path, { readonly: true })).toThrow(DatabaseVersionError);
+        const path = join(dir, "words.db");
+        makeDb(path);
+        const before = dumpFile(path);
         openDatabase(path).$client.close();
         openDatabase(path, { readonly: true }).$client.close();
+        expect(dumpFile(path)).toEqual(before);
+        expect(readdirSync(dir).filter((f) => f.includes(".backup-"))).toEqual([]);
+    });
+
+    // The baseline replaced ten migrations and keeps the time of the last one, so databases that
+    // ran them count as up to date. Changing that time would make them refuse to open.
+    test("accepts a database that ran the migrations the baseline replaced", async () => {
+        const dir = await tempDir();
+        const path = join(dir, "words.db");
+        // Create the actual baseline. A new database already has the usage columns.
+        cpSync(MIGRATIONS_DIR, join(dir, "baseline"), { recursive: true });
+        const journalPath = join(dir, "baseline", "meta", "_journal.json");
+        const journal = JSON.parse(readFileSync(journalPath, "utf8"));
+        journal.entries = journal.entries.slice(0, 1);
+        writeFileSync(journalPath, JSON.stringify(journal));
+        const old = openDatabase(path, { migrationsDir: join(dir, "baseline") });
+        old.insert(schema.entries)
+            .values({
+                id: "bn:000001",
+                lemma: "ক",
+                language: "bn",
+                search_key: "ক",
+                review_status: "draft",
+            })
+            .run();
+        old.$client.run(
+            "INSERT INTO senses(id,entry_id,position,part_of_speech) VALUES ('bn:000001:s1','bn:000001',0,'noun')",
+        );
+        old.$client.close();
+        const db = openDatabase(path);
+        expect(db.select().from(schema.senses).get()).toMatchObject({
+            id: "bn:000001:s1",
+            usage: null,
+        });
+        expect(readdirSync(dir).filter((f) => f.includes(".backup-"))).toHaveLength(1);
+        db.$client.close();
+        openDatabase(path, { readonly: true }).$client.close();
+    });
+
+    test.each([
+        ["stopped before the baseline", 1798538964480],
+        ["has tables but no record of migrations", null],
+    ])("refuses a database that %s, and leaves it alone", async (_, when) => {
+        const path = join(await tempDir(), "old.db");
+        makeDb(path);
+        setLastMigration(path, when);
+        const before = dumpFile(path);
+        expect(() => openDatabase(path)).toThrow(/older than the first migration/);
+        expect(() => openDatabase(path, { readonly: true })).toThrow(DatabaseVersionError);
+        expect(dumpFile(path)).toEqual(before);
     });
 });
 
@@ -387,7 +353,8 @@ describe("migrations that rebuild a table", () => {
     test("keep the rows of the tables that point at the rebuilt one", async () => {
         const dir = await tempDir();
         const path = join(dir, "old.db");
-        makeLegacyDb(path);
+        makeDb(path);
+        const before = dumpFile(path);
         const migrations = await withMigration([
             "CREATE TABLE `__new_entries` (`id` text PRIMARY KEY NOT NULL, `lemma` text NOT NULL, `language` text NOT NULL, `homograph` integer, `search_key` text NOT NULL, `review_status` text NOT NULL, `reviewed_by` text, `reviewed_at` text, `review_note` text, `editorial_note` text, `extensions` text);",
             "INSERT INTO `__new_entries` SELECT * FROM `entries`;",
@@ -408,12 +375,32 @@ describe("migrations that rebuild a table", () => {
             },
         );
         db.$client.close();
+        // A copy was made before anything changed.
+        const backups = readdirSync(dir).filter((f) => f.startsWith("old.db.backup-"));
+        expect(backups).toHaveLength(1);
+        expect(dumpFile(join(dir, backups[0] ?? ""))).toEqual(before);
+    });
+
+    test("leave rows alone that already pointed at missing ones", async () => {
+        const path = join(await tempDir(), "old.db");
+        makeDb(path);
+        const client = new Database(path);
+        client.run("PRAGMA foreign_keys = OFF");
+        client.run("INSERT INTO email_tokens VALUES ('t', 99, 'verify', 'x', NULL)");
+        client.close();
+        const migrations = await withMigration(["CREATE TABLE `extra` (`id` integer);"]);
+        const db = openDatabase(path, { migrationsDir: migrations });
+        const n = db.$client
+            .query<{ n: number }, []>("SELECT count(*) AS n FROM email_tokens")
+            .get();
+        expect(n?.n).toBe(1);
+        db.$client.close();
     });
 
     test("are refused when they rebuild search_terms", async () => {
         const dir = await tempDir();
         const path = join(dir, "old.db");
-        makeLegacyDb(path);
+        makeDb(path);
         const migrations = await withMigration([
             "CREATE TABLE `__new_search_terms` (`id` integer PRIMARY KEY NOT NULL, `entry_id` text NOT NULL, `term` text NOT NULL);",
             "DROP TABLE `search_terms`;",

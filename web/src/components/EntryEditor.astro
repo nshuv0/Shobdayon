@@ -1,5 +1,6 @@
 ---
 import {
+    clip,
     type EditorOptions,
     type EditorView,
     findingsByField,
@@ -7,6 +8,7 @@ import {
     indices,
 } from "../lib/edit";
 import { num } from "../lib/text";
+import Comparison from "./Comparison.astro";
 import Citations from "./editor/Citations.astro";
 import CiteRow from "./editor/CiteRow.astro";
 import EtymologyItem from "./editor/EtymologyItem.astro";
@@ -88,6 +90,12 @@ const submit = submitKey;
     </div>
 </nav>
 <form class="form editor" method="post" id="entry-editor" enctype="multipart/form-data">
+    <datalist id="usage-senses">
+        {lists.senses.map(i=><option value={fields.get(`senses[${i}][id]`)}>{clip(fields.get(`senses[${i}][definition_bn]`) || fields.get(`senses[${i}][definition_en]`) || "",65)}</option>)}
+    </datalist>
+    <datalist id="usage-forms">
+        {lists.forms.map(i=><option value={fields.get(`forms[${i}][id]`)}>{fields.get(`forms[${i}][text]`)}</option>)}
+    </datalist>
     {view.notice !== null && <p class="notice" role="status">{t(view.notice)}</p>}
     {view.findings.length > 0 && (
         <div class="errors" role="alert">
@@ -103,6 +111,7 @@ const submit = submitKey;
         </div>
     )}
     {sourceProblem && <p class="notice" role="status">{t("editor.sourceProblem")}</p>}
+    {view.proposal !== null && <input type="hidden" name="revision" value={view.revision} />}
     <input type="hidden" name="baseN" value={String(view.baseN)} />
     <input type="hidden" name="view" value={opts.layout} />
 
@@ -179,7 +188,11 @@ const submit = submitKey;
             <label class="check"><input type="checkbox" name="checked" value="1" checked={view.checked} /> {t("editor.checked")}</label>
         )}
         {view.mode === "approve" && view.changed && (
-            <label class="check"><input type="checkbox" name="confirmChanged" value="1" /> {t("review.confirmChanged")}</label>
+            <div>
+                <h2 class="pos-heading">{t("review.changedSince")}</h2>
+                <Comparison fullUrls before={view.live} after={view.preview ?? view.mediaBase} />
+                <label class="check"><input type="checkbox" name="confirmChanged" value="1" /> {t("review.confirmChanged")}</label>
+            </div>
         )}
         {simple && view.mode !== "approve" && (
             <div class="ed-source">
@@ -195,12 +208,8 @@ const submit = submitKey;
                 <p class="hint">{t("editor.hint.sourceChoice")}</p>
             </div>
         )}
-        {view.mode !== "approve" && (
-            <>
-                <label class="check"><input type="checkbox" name="declaration" value="1" checked={view.declared} /> {t("editor.declaration")}</label>
-                <p class="hint">{t("editor.hint.media")}</p>
-            </>
-        )}
+        <label class="check"><input type="checkbox" name="declaration" value="1" checked={view.declared} /> {t("editor.declaration")}</label>
+        <p class="hint">{t("editor.hint.media")}</p>
         <p class="hint">{t(view.mode === "propose" ? "editor.hint.propose" : "editor.hint.publish")}</p>
     </fieldset>
 

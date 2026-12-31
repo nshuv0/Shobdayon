@@ -1,0 +1,140 @@
+---
+import { GUIDE_FIELDS, NEEDS_SENSE } from "../../../src/edit/guide";
+import { EVIDENCE, REGISTERS, SHOBDAYON_SOURCE_ID } from "../../../src/schema/vocab";
+import { slugOf } from "../lib/data";
+import { sameSpelling } from "../lib/db";
+import { clip, editorOptions } from "../lib/edit";
+import { type GuideView, SOUND_ROW } from "../lib/guide";
+import { codeName, num } from "../lib/text";
+import Comparison from "./Comparison.astro";
+import AudioField from "./editor/AudioField.astro";
+import Field from "./editor/Field.astro";
+
+/** One contribution in a few questions, then the change to check. The full editor is a link away. */
+type Props = { view: GuideView };
+const { view } = Astro.props;
+const { task, live, input } = view;
+const opts = editorOptions("simple");
+const fields = new Map<string, string>(Object.entries(input));
+fields.set(`${SOUND_ROW}[audio_file]`, input.audio_file);
+const f = { fields, prefix: "", errors: new Map() };
+const named = (group: string, codes: readonly string[]) => [
+    { value: "", label: t("editor.guide.select") },
+    ...codes.map((value) => ({ value, label: codeName(group, value) })),
+];
+const senses = [
+    { value: "", label: t(NEEDS_SENSE.has(task) ? "editor.guide.select" : "editor.guide.all") },
+    ...(live?.senses ?? []).map((s, i) => ({
+        value: s.id,
+        label: `${num(i + 1)}. ${clip(s.definition_bn ?? s.definition_en ?? s.glosses_en.join(", "), 80)}`,
+    })),
+];
+const valueLabel = {
+    variant: "editor.guide.variantValue",
+    example: "editor.guide.exampleValue",
+    meaning: "fields.definition_bn",
+    synonym: "editor.guide.synonymValue",
+    sound: "editor.guide.say",
+    fix: "editor.guide.fixValue",
+    new: "fields.definition_bn",
+}[task];
+const long = ["example", "meaning", "fix", "new"].includes(task);
+const asksSense = live !== null && task !== "meaning";
+const asksSentence = ["variant", "synonym", "meaning", "new"].includes(task);
+// Someone adding a word that exists should see it before sending a duplicate.
+const known = task === "new" && view.preview !== null ? sameSpelling(view.preview.lemma, "") : [];
+const edit = live === null ? "/word/new/" : `/word/${slugOf(live.id)}/edit/`;
+---
+{view.pending !== null ? (
+    <p class="notice" role="status">{t("editor.guide.pending")} <a href={edit}>{t("editor.openProposal")}</a></p>
+) : (
+<form class="form guide" method="post" enctype="multipart/form-data">
+    {view.notice !== null && <p class="notice" role="alert">{t(view.notice)}</p>}
+    {view.findings.length > 0 && (
+        <ul class="errors" role="alert">
+            {view.findings.map((x) => <li title={x.message}>{t(`findings.${x.code}`)}</li>)}
+        </ul>
+    )}
+    <input type="hidden" name="baseN" value={String(view.baseN)} />
+
+    {view.preview !== null ? (
+        <>
+            <h2 class="pos-heading">{t("editor.guide.review")}</h2>
+            {known.length > 0 && (
+                <div class="notice" role="status">
+                    {t("editor.guide.exists")}
+                    <ul>
+                        {known.map((w) => <li><a href={`/word/${w.slug}/`}><span lang="bn">{w.lemma}</span>: {t("editor.guide.relatedEntry")}</a> <span lang="bn">{w.meaning}</span></li>)}
+                    </ul>
+                </div>
+            )}
+            <Comparison before={live} after={view.preview} />
+            {GUIDE_FIELDS.filter((name) => name !== "audio_file").map((name) => <input type="hidden" name={name} value={input[name]} />)}
+            <input type="hidden" name={`${SOUND_ROW}[audio_file]`} value={input.audio_file} />
+            {view.declared && <input type="hidden" name="declaration" value="1" />}
+            <p class="hint">{t(view.mode === "propose" ? "editor.hint.propose" : "editor.hint.publish")}</p>
+            <div class="form-actions">
+                <button class="btn" type="submit" name="intent" value="save">{t(view.mode === "propose" ? "editor.propose" : "editor.publish")}</button>
+                <button class="btn btn-quiet" type="submit" name="intent" value="edit">{t("editor.guide.editAgain")}</button>
+            </div>
+        </>
+    ) : (
+        <>
+            {task === "new" && <Field {...f} field="lemma" label="editor.guide.enterWord" lang="bn" required />}
+            {asksSense && <Field {...f} field="sense" label="editor.guide.choose" kind="select" options={senses} required={NEEDS_SENSE.has(task)} />}
+            {(task === "meaning" || task === "new") && <Field {...f} field="part_of_speech" label="fields.part_of_speech" kind="select" options={opts.pos} />}
+            <Field {...f} field="value" label={valueLabel} kind={long ? "textarea" : "input"} lang="bn" required={task !== "sound"} />
+            {task === "variant" && <Field {...f} field="form_type" label="fields.type" kind="select" options={opts.formTypes} hint="editor.guide.typeHint" />}
+            {task === "sound" && (
+                <>
+                    <AudioField {...f} prefix={SOUND_ROW} known={null} problems={view.mediaProblems} />
+                    <p class="hint">{t("editor.guide.previewAudio")}</p>
+                </>
+            )}
+            {asksSentence && (
+                <label class="field">
+                    <span class="label">{t("editor.guide.exampleValue")} <small>({t("editor.guide.optional")})</small></span>
+                    <textarea class="textarea" name="example" rows="2" lang="bn" maxlength="500">{input.example}</textarea>
+                </label>
+            )}
+            {task !== "fix" && (
+                <>
+                    <div class="guide-pair">
+                        <label class="field">
+                            <span class="label">{t("fields.area")} <small>({t("editor.guide.optional")})</small></span>
+                            <input class="input" name="area" value={input.area} maxlength="100" />
+                            <span class="hint">{t("editor.guide.areaHint")}</span>
+                        </label>
+                        <label class="field">
+                            <span class="label">{t("editor.guide.register")} <small>({t("editor.guide.optional")})</small></span>
+                            <select class="select" name="register">
+                                {named("labels", REGISTERS).map((o) => <option value={o.value} selected={o.value === input.register}>{o.label}</option>)}
+                            </select>
+                        </label>
+                    </div>
+                    <Field {...f} field="evidence" label="editor.guide.context" kind="select" options={named("editor.guide", EVIDENCE)} required />
+                    <fieldset class="guide-source">
+                        <legend class="label">{t("editor.guide.written")}</legend>
+                        <div class="guide-pair">
+                            <select class="select" name="source" aria-label={t("fields.source")}>
+                                <option value="">{t("editor.guide.select")}</option>
+                                {opts.quotable.filter((o) => o.value !== SHOBDAYON_SOURCE_ID).map((o) => <option value={o.value} selected={o.value === input.source}>{o.label}</option>)}
+                            </select>
+                            <input class="input" name="source_note" value={input.source_note} maxlength="300" aria-label={t("fields.ref")} placeholder={t("fields.ref")} />
+                        </div>
+                        <p class="hint">{t("editor.guide.publishedHint")}</p>
+                    </fieldset>
+                </>
+            )}
+            <label class="check"><input type="checkbox" name="declaration" value="1" checked={view.declared} /> {t("editor.declaration")}</label>
+            <div class="form-actions">
+                <button class="btn" type="submit" name="intent" value="review">{t("editor.guide.review")}</button>
+            </div>
+        </>
+    )}
+</form>
+)}
+<p class="search-hint">
+    {live !== null && <><a href={`/word/${slugOf(live.id)}/`}>{t("editor.guide.back")}</a> · </>}
+    <a href={`${edit}?view=simple`}>{t("editor.guide.basic")}</a>
+</p>

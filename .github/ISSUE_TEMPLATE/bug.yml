@@ -1,0 +1,20 @@
+name: Bug
+description: Something in the website, the tools or the docs does not work
+labels: [bug]
+body:
+  - type: textarea
+    id: what
+    attributes:
+      label: What went wrong?
+      description: What did you do, what did you expect, and what happened instead?
+    validations:
+      required: true
+  - type: textarea
+    id: steps
+    attributes:
+      label: Steps to reproduce
+  - type: input
+    id: where
+    attributes:
+      label: Where
+      description: The page address or command, and your browser or operating system.

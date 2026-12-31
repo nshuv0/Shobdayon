@@ -1,23 +1,23 @@
 ---
-import type { Citation, LexicalEntry, Relation, Sense } from "../../../src/schema/entry";
+import type { Citation, LexicalEntry, Sense } from "../../../src/schema/entry";
 import { slugOf } from "../lib/data";
 import { lemmasOf, sameSpelling, sourcesById } from "../lib/db";
-import { bnNumber } from "../lib/labels";
+import { bnNumber, labelNames } from "../lib/labels";
 import { sourceName, termName } from "../lib/names";
 import { codeName, num } from "../lib/text";
+import { relatedWord } from "../lib/word";
 import FormList from "./FormList.astro";
+import Pronunciations from "./Pronunciations.astro";
+import Usage from "./Usage.astro";
 
-/** One word as readers see it. `preview` (the editor's preview) hides the links to the live word. */
+/** One word as readers see it. `preview` (editor, checking page) hides links to the live word. */
 type Props = { entry: LexicalEntry; preview?: boolean };
 const { entry, preview = false } = Astro.props;
 const lang = Astro.locals.lang;
 const sources = sourcesById();
-// Each source record carries its own copy of a pronunciation; show each one once.
-const pronunciations = [
-    ...new Map(
-        entry.pronunciations.map((p) => [`${p.ipa ?? p.phonetic_bn}|${p.region}`, p]),
-    ).values(),
-];
+const query = preview ? null : Astro.url.searchParams.get("form")?.normalize("NFC");
+const unscoped = entry.pronunciations.filter((p) => !p.usage?.form_id && !p.usage?.sense_id);
+const matches = entry.forms.filter((f) => f.text === query);
 // Lemmas of the entries that relations point to, for their links.
 const targetLemmas = lemmasOf(
     entry.senses.flatMap((s) =>
@@ -30,24 +30,8 @@ const groups = new Map<string, Sense[]>();
 for (const s of entry.senses)
     groups.set(s.part_of_speech, [...(groups.get(s.part_of_speech) ?? []), s]);
 
-const relationsOf = (type: Relation["type"]) =>
-    entry.senses.flatMap((s) => s.relations.filter((r) => r.type === type));
-const synonyms = relationsOf("synonym");
-const antonyms = relationsOf("antonym");
-const contributing = [...new Set(entry.sources.map((c) => c.source))];
+const contributing = new Set(entry.sources.map((c) => c.source));
 const isDraft = entry.review.status !== "approved";
-// One item per spelling, with all its grammatical features.
-const FORMS_SHOWN = 12;
-const featuresBySpelling = new Map<string, Set<string>>();
-for (const f of entry.forms) {
-    const set = featuresBySpelling.get(f.text) ?? new Set<string>();
-    for (const x of f.features) set.add(x);
-    featuresBySpelling.set(f.text, set);
-}
-const forms = [...featuresBySpelling].map(([text, features]) => ({
-    text,
-    features: [...features],
-}));
 const citeName = (c: Citation) => sourceName(c.source);
 // What an origin or a quoted example cites, with the page where one is given.
 const citeLine = (list: readonly Citation[]) =>
@@ -56,17 +40,21 @@ const citeLine = (list: readonly Citation[]) =>
 // The page each source cites for this word, for the "Sources" line.
 const pageUrl = new Map<string, string>();
 for (const c of [
+    entry,
     ...entry.senses,
+    ...entry.senses.flatMap((s) => [...s.examples, ...s.images, ...s.relations]),
+    ...entry.pronunciations.flatMap((p) => (p.audio ? [p.audio] : [])),
     ...entry.forms,
     ...entry.pronunciations,
     ...entry.etymologies,
 ].flatMap((x) => x.sources)) {
+    contributing.add(c.source);
     if (c.url !== undefined && !pageUrl.has(c.source)) pageUrl.set(c.source, c.url);
 }
 const mixedSources = new Set(entry.senses.flatMap((s) => s.sources.map((c) => c.source))).size > 1;
 const others = sameSpelling(entry.lemma, entry.id);
 ---
-<article class="word-view" lang="bn">
+<article class:list={["word-view",{"word-reader":!preview}]} lang="bn">
     <div class="word-head">
         <h1 class="headword">{entry.lemma}{entry.homograph !== undefined && <sup class="homograph">{num(entry.homograph)}</sup>}</h1>
         {isDraft && !preview && (
@@ -91,24 +79,18 @@ const others = sameSpelling(entry.lemma, entry.id);
         </p>
     )}
 
-    {pronunciations.length > 0 && (
-        <p class="pron">
-            {pronunciations.map((p) => (
-                <span class="pron-item">
-                    {p.ipa === null ? p.phonetic_bn : <span class="ipa">{p.ipa}</span>}
-                    {p.region !== null && <span> ({termName("region", p.region)})</span>}
-                    {p.audio !== null && (
-                        <>
-                            <audio class="pron-audio" controls preload="none" src={`/media/audio/${p.audio.file}`} aria-label={t("media.listen")}></audio>
-                            {p.audio.contributor !== null && <span class="meta" lang={lang}>{t("media.recordedBy", { name: p.audio.contributor })}</span>}
-                        </>
-                    )}
-                </span>
-            ))}
-        </p>
-    )}
+    {matches.length>0 && <div class="form-match">
+        <span lang={lang}>{t("editor.guide.lookup")}</span>{" "}<strong>{matches[0]?.text}</strong>
+        {matches.map(f=><div lang={lang}>
+            {labelNames([codeName("formTypes",f.type),...f.features.map(k=>codeName("features",k))])}
+            {entry.senses.filter(s=>s.id===f.usage?.sense_id).map(s=>
+                <a href={`#${s.id.split(":").pop()}`} lang="bn">{s.definition_bn ?? s.definition_en}</a>)}
+            <Usage usage={f.usage} />
+            <Pronunciations items={entry.pronunciations.filter(p=>p.usage?.form_id===f.id)} />
+        </div>)}
+    </div>}
+    <Pronunciations items={unscoped} />
 
-    <div class="word-layout">
     <div class="word-main">
     {[...groups].map(([pos, senses]) => (
         <section>
@@ -130,9 +112,13 @@ const others = sameSpelling(entry.lemma, entry.id);
                                     {[s.definition_en, ...s.glosses_en].filter((g) => g !== null).join("; ")}
                                 </p>
                             )}
+                            <Usage usage={s.usage} />
+                            <Pronunciations items={entry.pronunciations.filter(p=>s.id && p.usage?.sense_id===s.id && !p.usage.form_id)} />
+                            <FormList scoped forms={entry.forms.filter(f=>s.id && f.usage?.sense_id===s.id)} pronunciations={entry.pronunciations} matched={matches[0]?.text} />
                             {s.examples.map((ex) => (
                                 <div class="example">
                                     <p class="bn">{ex.text_bn}</p>
+                                    <Usage usage={ex.usage} form={entry.forms.find(f=>f.id===ex.usage?.form_id)?.text} />
                                     {ex.translation_en !== null && <p class="meta" lang="en">{ex.translation_en}</p>}
                                     {ex.origin !== "original" && <p class="cite" lang={lang}>{citeLine(ex.sources)}</p>}
                                     {ex.sources[0]?.note !== undefined && ex.sources[0].source !== "shobdayon" && <p class="meta">{ex.sources[0].note}</p>}
@@ -146,6 +132,17 @@ const others = sameSpelling(entry.lemma, entry.id);
                                         <span lang={lang}>{t("media.pictureBy", { credit: t("media.credit", { author: im.author ?? "", license: im.license.name }) })}</span>
                                     </figcaption>
                                 </figure>
+                            ))}
+                            {[...Map.groupBy(s.relations,r=>r.type)].map(([type,list])=>(
+                                <div class="sense-relations">
+                                    <span lang={lang}>{codeName("relationTypes",type)}</span>
+                                    {list.map((r,i)=>{
+                                        const {href,text}=relatedWord(r.target,targetLemmas);
+                                        return <div>{i>0 && " · "}{href ? <a href={href}>{text}</a> : text}
+                                            <Usage usage={r.usage} />
+                                        </div>
+                                    })}
+                                </div>
                             ))}
                             {mixedSources && <p class="cite">
                                 {s.sources.map((c, n) => (
@@ -161,46 +158,8 @@ const others = sameSpelling(entry.lemma, entry.id);
             </ol>
         </section>
     ))}
-    </div>
-
+    <FormList empty={entry.forms.length===0} forms={entry.forms.filter(f=>!f.usage?.sense_id)} pronunciations={entry.pronunciations} matched={matches[0]?.text} />
     <dl class="facts facts-side">
-        {[["synonym", synonyms, t("word.synonyms")], ["antonym", antonyms, t("word.antonyms")]].map(
-            ([, list, heading]) =>
-                (list as Relation[]).length > 0 && (
-                    <>
-                        <dt lang={lang}>{heading as string}</dt>
-                        <dd>
-                            {(list as Relation[]).map((r, i) => {
-                                const targetId = "entry" in r.target && targetLemmas.has(r.target.entry) ? r.target.entry : undefined;
-                                const text = "lemma" in r.target ? r.target.lemma : (targetId !== undefined ? (targetLemmas.get(targetId) ?? "") : "");
-                                return (
-                                    <>
-                                        {i > 0 && ", "}
-                                        {targetId !== undefined ? <a href={`/word/${slugOf(targetId)}/`}>{text}</a> : text}
-                                    </>
-                                );
-                            })}
-                        </dd>
-                    </>
-                ),
-        )}
-        {forms.length > 0 && (
-            <>
-                <dt lang={lang}>{t("word.forms")}</dt>
-                <dd>
-                    {forms.length <= FORMS_SHOWN ? (
-                        <FormList forms={forms} />
-                    ) : (
-                        <details>
-                            <summary>
-                                <span lang={lang}>{t("word.showForms", { count: num(forms.length) })}</span>
-                            </summary>
-                            <FormList forms={forms} />
-                        </details>
-                    )}
-                </dd>
-            </>
-        )}
         {entry.etymologies.length > 0 && (
             <>
                 <dt lang={lang}>{t("word.origin")}</dt>
@@ -217,7 +176,7 @@ const others = sameSpelling(entry.lemma, entry.id);
         )}
         <dt lang={lang}>{t("word.sources")}</dt>
         <dd class="cite">
-            {contributing.map((id, i) => {
+            {[...contributing].map((id, i) => {
                 const src = sources.get(id);
                 return (
                     <>

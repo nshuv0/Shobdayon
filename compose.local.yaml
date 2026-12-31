@@ -1,0 +1,13 @@
+# Your own computer: catches the site's emails instead of sending them. The website itself runs
+# outside Docker (bun run web:dev). See docs/development.md.
+#   docker compose -f compose.local.yaml up -d
+#   docker compose -f compose.local.yaml down
+
+name: shobdayon-local
+
+services:
+  mailpit:
+    image: axllent/mailpit:v1.35.1
+    ports:
+      - "127.0.0.1:1025:1025"
+      - "127.0.0.1:8025:8025"

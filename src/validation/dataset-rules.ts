@@ -33,9 +33,13 @@ export function toIndexEntry(file: string, entry: LexicalEntry): IndexedEntry {
 
 /**
  * Cross-entry rules: duplicates and relations. Pure, no IO; expects schema-valid entries only.
- * A backend checks a submission by passing the existing index with the submission last.
+ * To check one new entry, pass the existing index with it last: findings such as `duplicate-id`
+ * then land on it.
  */
-export function checkDataset(entries: readonly IndexedEntry[]): Finding[] {
+export function checkDataset(
+    entries: readonly IndexedEntry[],
+    resolve?: (id: string) => IndexedEntry | undefined,
+): Finding[] {
     const findings: Finding[] = [];
     const add: Add = (code, { file, id }, path, message) => {
         findings.push({
@@ -50,7 +54,7 @@ export function checkDataset(entries: readonly IndexedEntry[]): Finding[] {
 
     checkDuplicateIds(entries, add);
     checkLemmas(entries, add);
-    checkRelations(entries, add);
+    checkRelations(entries, add, resolve);
     return findings;
 }
 
@@ -104,7 +108,11 @@ function checkLemmas(entries: readonly IndexedEntry[], add: Add): void {
     }
 }
 
-function checkRelations(entries: readonly IndexedEntry[], add: Add): void {
+function checkRelations(
+    entries: readonly IndexedEntry[],
+    add: Add,
+    resolve?: (id: string) => IndexedEntry | undefined,
+): void {
     const byId = new Map<string, IndexedEntry>();
     for (const e of entries) {
         if (!byId.has(e.id)) byId.set(e.id, e);
@@ -132,7 +140,8 @@ function checkRelations(entries: readonly IndexedEntry[], add: Add): void {
                     );
                     continue;
                 }
-                const targetEntry = byId.get(target.entry);
+                const targetEntry = byId.get(target.entry) ?? resolve?.(target.entry);
+                if (targetEntry) byId.set(target.entry, targetEntry);
                 if (targetEntry === undefined) {
                     add(
                         "relation-target",

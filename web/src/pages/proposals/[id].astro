@@ -1,18 +1,23 @@
 ---
 import { can } from "../../../../src/auth/permissions";
+import { currentVersion } from "../../../../src/edit/history";
 import {
     addComment,
     approveProposal,
+    COMMENT_MAX,
     canSeeProposal,
     getProposal,
     isChanged,
     listComments,
+    NOTE_MAX,
     proposalBase,
     rejectProposal,
     withdrawProposal,
 } from "../../../../src/edit/proposals";
+import { reviewRevision } from "../../../../src/edit/revision";
 import Comparison from "../../components/Comparison.astro";
 import Time from "../../components/Time.astro";
+import WordView from "../../components/WordView.astro";
 import Base from "../../layouts/Base.astro";
 import { field, requireUser } from "../../lib/auth";
 import { slugOf } from "../../lib/data";
@@ -42,8 +47,11 @@ if (Astro.request.method === "POST") {
         ok = withdrawProposal(db(), user, id);
         notice = "proposal.result.failed";
     } else if (action === "reject" && reviewer) {
-        ok = rejectProposal(db(), user, id, field(form, "note"));
-        notice = "proposal.result.noteNeeded";
+        ok = rejectProposal(db(), user, id, field(form, "note"), field(form, "revision"));
+        notice =
+            field(form, "note").trim() === ""
+                ? "proposal.result.noteNeeded"
+                : "editor.result.stale";
     }
     if (ok === true) return Astro.redirect(`/proposals/${id}/`, 303);
     if (action === "approve" && reviewer) {
@@ -52,6 +60,7 @@ if (Astro.request.method === "POST") {
             user,
             id,
             {
+                revision: field(form, "revision"),
                 note: field(form, "note") || null,
                 checked: field(form, "checked") === "1",
                 confirmChanged: field(form, "confirmChanged") === "1",
@@ -65,9 +74,12 @@ if (Astro.request.method === "POST") {
 
 const p = getProposal(db(), id) ?? found;
 const comments = listComments(db(), id);
-const baseEntry = proposalBase(db(), p);
-const live = p.entryId === null ? null : getEntry(p.entryId);
-const changed = p.status === "pending" && isChanged(db(), p);
+const { baseEntry, live, changed, revision } = db().transaction((tx) => ({
+    baseEntry: proposalBase(tx, p),
+    live: p.entryId === null ? null : getEntry(p.entryId),
+    changed: p.status === "pending" && isChanged(tx, p),
+    revision: reviewRevision(p, p.entryId === null ? 0 : currentVersion(tx, p.entryId)),
+}));
 const pending = p.status === "pending";
 const editUrl =
     p.entryId === null
@@ -92,11 +104,11 @@ const editUrl =
     )}
 
     <h2 class="pos-heading">{t("proposal.changes")}</h2>
-    <Comparison before={baseEntry} after={p.entry} />
+    <Comparison fullUrls before={baseEntry} after={p.entry} />
     {changed && live !== null && (<>
         <h2 class="pos-heading">{t("review.changedSince")}</h2>
         <p class="notice">{t("proposal.changedNote")}</p>
-        <Comparison before={live} after={p.entry} />
+        <Comparison fullUrls before={live} after={p.entry} />
     </>)}
 
     {pending && (own || reviewer) && (
@@ -107,21 +119,28 @@ const editUrl =
     )}
 
     {pending && reviewer && (
-        <form class="form decision" method="post">
-            {/* Enter on the checkbox must not approve: this disabled button is the form's default. */}
-            <button type="submit" disabled hidden></button>
-            <label class="field">
-                <span class="label">{t("proposal.decisionNote")}</span>
-                <textarea class="textarea" name="note" rows="3" maxlength="500"></textarea>
-                <span class="hint">{t("proposal.decisionHint")}</span>
-            </label>
-            <label class="check"><input type="checkbox" name="checked" value="1" /> {t("editor.checked")}</label>
-            {changed && <label class="check"><input type="checkbox" name="confirmChanged" value="1" /> {t("review.confirmChanged")}</label>}
-            <div class="form-actions">
-                <button class="btn" type="submit" name="action" value="approve">{t("editor.approve")}</button>
-                <button class="btn btn-quiet" type="submit" name="action" value="reject">{t("proposal.reject")}</button>
-            </div>
-        </form>
+        <div>
+            <details open>
+                <summary>{t("editor.preview")}</summary>
+                <WordView entry={p.entry} preview />
+            </details>
+            <form class="form decision" method="post">
+                <input type="hidden" name="revision" value={revision} />
+                {/* Enter on the checkbox must not approve: this disabled button is the form's default. */}
+                <button type="submit" disabled hidden></button>
+                <label class="field">
+                    <span class="label">{t("proposal.decisionNote")}</span>
+                    <textarea class="textarea" name="note" rows="3" maxlength={NOTE_MAX}></textarea>
+                    <span class="hint">{t("proposal.decisionHint")}</span>
+                </label>
+                <label class="check"><input type="checkbox" name="checked" value="1" /> {t("editor.checked")}</label>
+                {changed && <label class="check"><input type="checkbox" name="confirmChanged" value="1" /> {t("review.confirmChanged")}</label>}
+                <div class="form-actions">
+                    <button class="btn" type="submit" name="action" value="approve">{t("editor.approve")}</button>
+                    <button class="btn btn-quiet" type="submit" name="action" value="reject">{t("proposal.reject")}</button>
+                </div>
+            </form>
+        </div>
     )}
     {pending && own && (
         <form class="form" method="post">
@@ -143,7 +162,7 @@ const editUrl =
     {user.emailVerifiedAt !== null && (
         <form class="form" method="post">
             <input type="hidden" name="action" value="comment" />
-            <label class="field"><span class="label">{t("proposal.addComment")}</span><textarea class="textarea" name="body" rows="3" required maxlength="2000"></textarea></label>
+            <label class="field"><span class="label">{t("proposal.addComment")}</span><textarea class="textarea" name="body" rows="3" required maxlength={COMMENT_MAX}></textarea></label>
             <div><button class="btn btn-quiet" type="submit">{t("proposal.send")}</button></div>
         </form>
     )}

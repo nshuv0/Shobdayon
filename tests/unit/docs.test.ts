@@ -12,14 +12,19 @@ const REQUIRED_DOCS = [
     "LICENSE",
     "LICENSE-DATA.md",
     "CONTRIBUTING.md",
+    "CODE_OF_CONDUCT.md",
+    "SECURITY.md",
     "CHANGELOG.md",
     "docs/architecture.md",
+    "docs/deployment.md",
+    "docs/development.md",
     "docs/data-model.md",
     "docs/unicode.md",
     "docs/data-sources.md",
     "docs/licensing.md",
     "docs/contribution-guidelines.md",
     "docs/release-process.md",
+    ".env.example",
     ".github/workflows/ci.yml",
 ];
 
@@ -49,6 +54,16 @@ describe("documentation", () => {
     test("data-sources marks every candidate (not imported) source unverified", () => {
         const matches = read("docs/data-sources.md").match(/Unverified/g) ?? [];
         expect(matches.length).toBe(4);
+    });
+
+    test(".env.example explains every environment variable", () => {
+        const text = read(".env.example");
+        const files = [...new Bun.Glob("src/**/*.ts").scanSync(root), "compose.yaml"];
+        const names = files.flatMap(
+            (f) => read(f).match(/(?<=["{])(SHOBDAYON|RESEND)_[A-Z_]+(?="|:-)/g) ?? [],
+        );
+        expect(names.length).toBeGreaterThan(0);
+        for (const name of new Set(names)) expect(text, name).toContain(name);
     });
 
     test("data licence is CC BY-SA 4.0", () => {

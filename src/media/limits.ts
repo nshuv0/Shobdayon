@@ -1,4 +1,4 @@
-/** What an upload may be. Constants, not settings: the data model and the review process assume them. */
+/** What an upload may be. Not settings: the data model and the review process assume these. */
 export const MAX_IMAGE_BYTES = 5 * 1024 * 1024;
 export const MAX_IMAGE_SIDE = 6000;
 export const MAX_AUDIO_BYTES = 2 * 1024 * 1024;

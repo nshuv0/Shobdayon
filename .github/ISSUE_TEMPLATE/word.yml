@@ -1,0 +1,29 @@
+name: Word correction or missing word
+description: A wrong meaning, spelling or origin, or a word that is not in the dictionary
+body:
+  - type: input
+    id: word
+    attributes:
+      label: Word
+    validations:
+      required: true
+  - type: textarea
+    id: change
+    attributes:
+      label: What should change?
+    validations:
+      required: true
+  - type: input
+    id: source
+    attributes:
+      label: Source
+      description: >-
+        The book, dictionary or website it comes from. Leave it empty if you don't know one.
+        Please don't guess, and don't paste text written by an AI assistant.
+  - type: checkboxes
+    id: licence
+    attributes:
+      label: Licence
+      options:
+        - label: I wrote this myself or may share it, and it can be published under CC BY-SA 4.0.
+          required: true

@@ -100,15 +100,18 @@ CREATE TABLE images (
 ) STRICT;
 --> statement-breakpoint
 CREATE TABLE forms (
-    id       TEXT PRIMARY KEY,
-    entry_id TEXT NOT NULL REFERENCES entries (id) ON DELETE CASCADE,
-    position INTEGER NOT NULL,
-    text     TEXT NOT NULL,
-    type     TEXT NOT NULL,
+    id         TEXT PRIMARY KEY,
+    entry_id   TEXT NOT NULL REFERENCES entries (id) ON DELETE CASCADE,
+    position   INTEGER NOT NULL,
+    text       TEXT NOT NULL,
+    type       TEXT NOT NULL,
+    normalized TEXT,
     UNIQUE (entry_id, position)
 ) STRICT;
 --> statement-breakpoint
 CREATE INDEX forms_text ON forms (text);
+--> statement-breakpoint
+CREATE INDEX forms_normalized ON forms (normalized) WHERE normalized IS NOT NULL;
 --> statement-breakpoint
 CREATE TABLE form_features (
     form_id  TEXT NOT NULL REFERENCES forms (id) ON DELETE CASCADE,
@@ -209,6 +212,7 @@ CREATE TABLE users (
     email_verified_at TEXT,
     created_at        TEXT NOT NULL,
     last_login_at     TEXT,
+    deleted_at        TEXT,
     CHECK ((status = 'suspended') = (suspended_until IS NOT NULL))
 ) STRICT;
 --> statement-breakpoint
@@ -256,8 +260,6 @@ CREATE TABLE localizations (
 --> statement-breakpoint
 -- Finds a person's edits, and keeps deleting or checking a user from scanning the table.
 CREATE INDEX localizations_updated_by ON localizations (updated_by) WHERE updated_by IS NOT NULL;
---> statement-breakpoint
-ALTER TABLE users ADD COLUMN deleted_at TEXT;
 --> statement-breakpoint
 CREATE TABLE proposals (
     id          INTEGER PRIMARY KEY,
@@ -309,3 +311,153 @@ CREATE TABLE entry_versions (
 ) STRICT, WITHOUT ROWID;
 --> statement-breakpoint
 CREATE INDEX entry_versions_author ON entry_versions (author_id) WHERE author_id IS NOT NULL;
+--> statement-breakpoint
+-- The tables from here on are not STRICT: Drizzle, which wrote them first, cannot express it.
+--
+-- Search by spelling and by sound, derived from the words (src/db/search-index.ts).
+CREATE TABLE search_index_version (
+    version INTEGER PRIMARY KEY NOT NULL
+);
+--> statement-breakpoint
+CREATE TABLE search_keys (
+    entry_id TEXT NOT NULL REFERENCES entries (id) ON DELETE CASCADE,
+    kind     TEXT NOT NULL,
+    key      TEXT NOT NULL,
+    sound    TEXT NOT NULL DEFAULT ''
+);
+--> statement-breakpoint
+CREATE INDEX search_keys_lookup ON search_keys (kind, key, entry_id);
+--> statement-breakpoint
+CREATE INDEX search_keys_entry ON search_keys (entry_id);
+--> statement-breakpoint
+CREATE TABLE search_uses (
+    word TEXT PRIMARY KEY NOT NULL,
+    uses INTEGER NOT NULL
+);
+--> statement-breakpoint
+-- Editable site pages, with the same versions and proposals as words.
+CREATE TABLE content_pages (
+    key        TEXT PRIMARY KEY NOT NULL,
+    doc        TEXT NOT NULL,
+    n          INTEGER NOT NULL,
+    updated_at TEXT NOT NULL,
+    CONSTRAINT content_pages_doc_check CHECK (json_valid(doc))
+);
+--> statement-breakpoint
+CREATE TABLE content_proposals (
+    id          INTEGER PRIMARY KEY NOT NULL,
+    page        TEXT NOT NULL,
+    base_n      INTEGER NOT NULL,
+    doc         TEXT NOT NULL,
+    summary     TEXT NOT NULL,
+    author_id   INTEGER NOT NULL REFERENCES users (id),
+    status      TEXT NOT NULL,
+    created_at  TEXT NOT NULL,
+    updated_at  TEXT NOT NULL,
+    reviewer_id INTEGER REFERENCES users (id),
+    reviewed_at TEXT,
+    review_note TEXT,
+    CONSTRAINT content_proposals_doc_check CHECK (json_valid(doc)),
+    CONSTRAINT content_proposals_status_check CHECK (status IN ('pending', 'approved', 'rejected', 'withdrawn'))
+);
+--> statement-breakpoint
+CREATE INDEX content_proposals_status ON content_proposals (status, created_at);
+--> statement-breakpoint
+CREATE INDEX content_proposals_author ON content_proposals (author_id);
+--> statement-breakpoint
+CREATE UNIQUE INDEX content_proposals_one_pending ON content_proposals (author_id, page)
+    WHERE status = 'pending';
+--> statement-breakpoint
+CREATE TABLE content_versions (
+    page        TEXT NOT NULL,
+    n           INTEGER NOT NULL,
+    doc         TEXT NOT NULL,
+    at          TEXT NOT NULL,
+    author_id   INTEGER REFERENCES users (id),
+    reviewer_id INTEGER REFERENCES users (id),
+    kind        TEXT NOT NULL,
+    reason      TEXT,
+    proposal_id INTEGER,
+    PRIMARY KEY (page, n),
+    CONSTRAINT content_versions_n_check CHECK (n >= 1),
+    CONSTRAINT content_versions_doc_check CHECK (json_valid(doc)),
+    CONSTRAINT content_versions_kind_check CHECK (kind IN ('edit', 'proposal', 'revert'))
+);
+--> statement-breakpoint
+CREATE INDEX content_versions_author ON content_versions (author_id) WHERE author_id IS NOT NULL;
+--> statement-breakpoint
+-- Who uploaded which picture or recording.
+CREATE TABLE media_files (
+    kind       TEXT NOT NULL,
+    file       TEXT NOT NULL,
+    user_id    INTEGER NOT NULL REFERENCES users (id) ON DELETE CASCADE,
+    size       INTEGER NOT NULL,
+    created_at TEXT NOT NULL,
+    PRIMARY KEY (kind, file, user_id),
+    CONSTRAINT media_files_kind_check CHECK (kind IN ('image', 'audio'))
+);
+--> statement-breakpoint
+CREATE INDEX media_files_user_created ON media_files (user_id, created_at);
+--> statement-breakpoint
+CREATE INDEX media_files_file ON media_files (file);
+--> statement-breakpoint
+-- Usage labels and regions that maintainers manage.
+CREATE TABLE list_terms (
+    kind       TEXT NOT NULL,
+    code       TEXT NOT NULL,
+    name_bn    TEXT NOT NULL,
+    name_en    TEXT NOT NULL,
+    retired    INTEGER NOT NULL DEFAULT 0,
+    updated_at TEXT NOT NULL,
+    updated_by INTEGER REFERENCES users (id),
+    PRIMARY KEY (kind, code),
+    CONSTRAINT list_terms_kind_check CHECK (kind IN ('label', 'region'))
+);
+--> statement-breakpoint
+-- Public reports and suggestions.
+CREATE TABLE reports (
+    id           INTEGER PRIMARY KEY NOT NULL,
+    type         TEXT NOT NULL,
+    title        TEXT NOT NULL,
+    body         TEXT NOT NULL,
+    entry_id     TEXT,
+    author_id    INTEGER REFERENCES users (id),
+    state        TEXT NOT NULL,
+    close_reason TEXT,
+    closed_by    INTEGER REFERENCES users (id),
+    closed_at    TEXT,
+    hidden_by    INTEGER REFERENCES users (id),
+    hidden_at    TEXT,
+    created_at   TEXT NOT NULL,
+    updated_at   TEXT NOT NULL,
+    url          TEXT,
+    CONSTRAINT reports_type_check CHECK (type IN ('word', 'site', 'missing', 'idea')),
+    CONSTRAINT reports_state_check CHECK (state IN ('waiting', 'open', 'closed')),
+    CONSTRAINT reports_close_reason_check CHECK (close_reason IN ('fixed', 'implemented', 'not_needed', 'duplicate', 'unconfirmed', 'withdrawn')),
+    CONSTRAINT reports_closed_check CHECK ((state = 'closed') = (closed_at IS NOT NULL))
+);
+--> statement-breakpoint
+CREATE INDEX reports_state ON reports (state, created_at);
+--> statement-breakpoint
+CREATE INDEX reports_entry ON reports (entry_id) WHERE entry_id IS NOT NULL;
+--> statement-breakpoint
+CREATE TABLE report_replies (
+    id        INTEGER PRIMARY KEY NOT NULL,
+    report_id INTEGER NOT NULL REFERENCES reports (id),
+    author_id INTEGER NOT NULL REFERENCES users (id),
+    at        TEXT NOT NULL,
+    body      TEXT NOT NULL,
+    hidden_by INTEGER REFERENCES users (id),
+    hidden_at TEXT
+);
+--> statement-breakpoint
+CREATE INDEX report_replies_report ON report_replies (report_id);
+--> statement-breakpoint
+-- Unchecked words a reviewer chose to skip.
+CREATE TABLE check_skips (
+    user_id  INTEGER NOT NULL REFERENCES users (id),
+    entry_id TEXT NOT NULL REFERENCES entries (id) ON DELETE CASCADE,
+    PRIMARY KEY (user_id, entry_id)
+);
+--> statement-breakpoint
+CREATE INDEX check_skips_entry ON check_skips (entry_id);

@@ -5,7 +5,7 @@ import { can } from "../auth/permissions";
 import type { User } from "../auth/users";
 import { readEntry } from "../db/entries";
 import type { Db } from "../db/open";
-import { entries, proposal_comments, proposals, users } from "../db/schema";
+import { content_proposals, entries, proposal_comments, proposals, users } from "../db/schema";
 import type { LexicalEntry } from "../schema/entry";
 import type { Finding } from "../validation/types";
 import { checkEntryValue, type EntryDeps } from "../validation/validate";
@@ -20,18 +20,23 @@ import {
     renumber,
     storedJson,
 } from "./history";
+import { checkLinks } from "./links";
+import { reviewRevision } from "./revision";
 import type { Comment, Proposal, ProposalStatus } from "./types";
 
 export type SaveResult =
     | { ok: true; proposal: Proposal; findings: Finding[] }
     | { ok: false; findings: Finding[] }
-    | { ok: false; refusal: "limit" | "decided" | "unverified" | "summary" | "not-found" };
+    | {
+          ok: false;
+          refusal: "stale" | "limit" | "decided" | "unverified" | "summary" | "not-found";
+      };
 
 export type ApproveResult =
     | { ok: true; n: number; entryId: string }
     | {
           ok: false;
-          reason: "forbidden" | "changed" | "invalid" | "not-pending" | "removed";
+          reason: "forbidden" | "stale" | "changed" | "invalid" | "not-pending" | "removed";
           findings?: Finding[];
       };
 
@@ -65,6 +70,8 @@ export const NEW_ENTRY_ID = "bn:000000";
 /** Pending proposals a contributor may have at once. */
 export const PENDING_LIMIT = 20;
 export const SUMMARY_MAX = 200;
+export const NOTE_MAX = 500;
+export const COMMENT_MAX = 2000;
 
 const author = alias(users, "a");
 const reviewer = alias(users, "r");
@@ -113,6 +120,8 @@ export function saveProposal(
         entry: LexicalEntry;
         summary: string;
         proposalId?: number;
+        /** Revision of the author’s open proposal, if this is an editor resubmission. */
+        revision?: string;
     },
     now = new Date(),
 ): SaveResult {
@@ -120,73 +129,93 @@ export function saveProposal(
     const summary = cleanText(input.summary);
     if (summary === "" || summary.length > SUMMARY_MAX) return { ok: false, refusal: "summary" };
 
-    let existing: Proposal | null = null;
-    if (input.proposalId !== undefined) {
-        existing = getProposal(db, input.proposalId);
-        if (existing === null || existing.authorId !== author.id) {
-            return { ok: false, refusal: "not-found" };
-        }
-        if (existing.status !== "pending" && existing.status !== "rejected") {
-            return { ok: false, refusal: "decided" };
-        }
-    } else if (input.entryId !== null) {
-        existing = openProposalFor(db, author.id, input.entryId);
-    }
-    const entryId = existing?.entryId ?? input.entryId;
+    return db.transaction(
+        (): SaveResult => {
+            let existing: Proposal | null = null;
+            if (input.proposalId !== undefined) {
+                existing = getProposal(db, input.proposalId);
+                if (existing === null || existing.authorId !== author.id) {
+                    return { ok: false, refusal: "not-found" };
+                }
+                if (existing.status !== "pending" && existing.status !== "rejected") {
+                    return { ok: false, refusal: "decided" };
+                }
+            } else if (input.entryId !== null) {
+                existing = openProposalFor(db, author.id, input.entryId);
+            }
+            const entryId = existing ? existing.entryId : input.entryId;
+            const liveN = entryId === null ? 0 : currentVersion(db, entryId);
+            // An old form must not restore credits anonymized while it was open.
+            if (
+                existing &&
+                input.revision !== undefined &&
+                (existing.status === "pending" || input.proposalId !== undefined)
+            ) {
+                if (input.revision !== reviewRevision(existing, liveN))
+                    return { ok: false, refusal: "stale" };
+            } else if (input.baseN !== liveN || input.revision)
+                return { ok: false, refusal: "stale" };
 
-    const live = entryId === null ? null : readEntry(db, entryId);
-    if (entryId !== null && live === null) return { ok: false, refusal: "not-found" };
-    const entry = prepareEntry(db, input.entry, entryId ?? NEW_ENTRY_ID, live, author);
-    entry.review = live?.review ?? { status: "draft" };
-    const { findings } = checkEntryValue(entry.id, entry, deps);
-    if (findings.some((f) => f.severity === "error")) return { ok: false, findings };
-    const warnings = findings.length;
+            const live = entryId === null ? null : readEntry(db, entryId);
+            if (entryId !== null && live === null) return { ok: false, refusal: "not-found" };
+            const entry = prepareEntry(db, input.entry, entryId ?? NEW_ENTRY_ID, live, author);
+            entry.review = live?.review ?? { status: "draft" };
+            const { findings, index } = checkEntryValue(entry.id, entry, deps);
+            if (index) findings.push(...checkLinks(db, entry.id, entry));
+            if (findings.some((f) => f.severity === "error")) return { ok: false, findings };
+            const warnings = findings.length;
 
-    const at = now.toISOString();
-    if (existing === null || existing.status !== "pending") {
-        if (!can(author.role, "changes.publish") && pendingCount(db, author.id) >= PENDING_LIMIT) {
-            return { ok: false, refusal: "limit" };
-        }
-    }
-    let id: number;
-    if (existing === null) {
-        const row = db
-            .insert(proposals)
-            .values({
-                entry_id: entryId,
-                base_n: entryId === null ? null : input.baseN,
-                json: storedJson(entry),
-                summary,
-                author_id: author.id,
-                status: "pending",
-                warnings,
-                created_at: at,
-                updated_at: at,
-            })
-            .returning({ id: proposals.id })
-            .get();
-        if (row === undefined) throw new Error("proposal insert returned nothing");
-        id = row.id;
-    } else {
-        id = existing.id;
-        db.update(proposals)
-            .set({
-                base_n: entryId === null ? null : input.baseN,
-                json: storedJson(entry),
-                summary,
-                warnings,
-                status: "pending",
-                updated_at: at,
-                reviewer_id: null,
-                reviewed_at: null,
-                review_note: null,
-            })
-            .where(eq(proposals.id, id))
-            .run();
-    }
-    const proposal = getProposal(db, id);
-    if (proposal === null) throw new Error(`proposal ${id} vanished`);
-    return { ok: true, proposal, findings };
+            const at = now.toISOString();
+            if (existing === null || existing.status !== "pending") {
+                if (
+                    !can(author.role, "changes.publish") &&
+                    pendingCount(db, author.id) >= PENDING_LIMIT
+                ) {
+                    return { ok: false, refusal: "limit" };
+                }
+            }
+            let id: number;
+            if (existing === null) {
+                const row = db
+                    .insert(proposals)
+                    .values({
+                        entry_id: entryId,
+                        base_n: entryId === null ? null : input.baseN,
+                        json: storedJson(entry),
+                        summary,
+                        author_id: author.id,
+                        status: "pending",
+                        warnings,
+                        created_at: at,
+                        updated_at: at,
+                    })
+                    .returning({ id: proposals.id })
+                    .get();
+                if (row === undefined) throw new Error("proposal insert returned nothing");
+                id = row.id;
+            } else {
+                id = existing.id;
+                db.update(proposals)
+                    .set({
+                        base_n: entryId === null ? null : input.baseN,
+                        json: storedJson(entry),
+                        summary,
+                        warnings,
+                        status: "pending",
+                        updated_at: at,
+                        reviewer_id: null,
+                        reviewed_at: null,
+                        review_note: null,
+                    })
+                    .where(eq(proposals.id, id))
+                    .run();
+            }
+            const proposal = getProposal(db, id);
+            if (proposal === null) throw new Error(`proposal ${id} vanished`);
+            return { ok: true, proposal, findings };
+        },
+        { behavior: "immediate" },
+    );
 }
 
 export function withdrawProposal(db: Db, author: User, id: number, now = new Date()): boolean {
@@ -213,7 +242,13 @@ export function approveProposal(
     db: Db,
     reviewer: User,
     id: number,
-    opts: { entry?: LexicalEntry; note: string | null; checked: boolean; confirmChanged: boolean },
+    opts: {
+        revision: string;
+        entry?: LexicalEntry;
+        note: string | null;
+        checked: boolean;
+        confirmChanged: boolean;
+    },
     deps: EntryDeps,
     now = new Date(),
 ): ApproveResult {
@@ -238,10 +273,11 @@ export function approveProposal(
             }
             baseN = current;
         }
+        if (opts.revision !== reviewRevision(p, baseN)) return { ok: false, reason: "stale" };
         const source = opts.entry ?? p.entry;
         let entry = renumber(source, source.id, entryId);
         entry = assignItemIds(db, cleanEntry(entry));
-        const note = opts.note === null ? "" : cleanText(opts.note);
+        const note = opts.note === null ? "" : cleanText(opts.note).slice(0, NOTE_MAX);
         entry.review = opts.checked
             ? {
                   status: "approved",
@@ -250,7 +286,8 @@ export function approveProposal(
                   ...(note === "" ? {} : { note }),
               }
             : (live?.review ?? { status: "review" });
-        const { findings } = checkEntryValue(entry.id, entry, deps);
+        const { findings, index } = checkEntryValue(entry.id, entry, deps);
+        if (index) findings.push(...checkLinks(db, entry.id, entry));
         if (findings.some((f) => f.severity === "error")) {
             return { ok: false, reason: "invalid", findings };
         }
@@ -300,11 +337,18 @@ export function rejectProposal(
     reviewer: User,
     id: number,
     note: string,
+    revision: string,
     now = new Date(),
 ): boolean {
-    const text = cleanText(note);
+    const text = cleanText(note).slice(0, NOTE_MAX);
     if (!can(reviewer.role, "changes.review") || text === "") return false;
     return db.transaction((): boolean => {
+        const p = getProposal(db, id);
+        if (
+            !p ||
+            revision !== reviewRevision(p, p.entryId === null ? 0 : currentVersion(db, p.entryId))
+        )
+            return false;
         const at = now.toISOString();
         const r = db
             .update(proposals)
@@ -319,14 +363,13 @@ export function rejectProposal(
             .returning({ id: proposals.id })
             .all();
         if (r.length !== 1) return false;
-        const p = getProposal(db, id);
         logAudit(
             db,
             {
                 action: "proposal.reject",
                 actorId: reviewer.id,
-                targetUserId: p?.authorId ?? null,
-                details: { proposalId: id, entryId: p?.entryId ?? null },
+                targetUserId: p.authorId,
+                details: { proposalId: id, entryId: p.entryId },
             },
             now,
         );
@@ -431,7 +474,10 @@ export function addComment(
     body: string,
     now = new Date(),
 ): boolean {
-    const text = cleanText(body);
+    // Counted as the browser's maxlength does: before NFC, which makes some letters longer.
+    const typed = body.trim().replace(/\r\n?/gu, "\n");
+    if (typed.length > COMMENT_MAX) return false;
+    const text = cleanText(typed);
     if (text === "" || author.emailVerifiedAt === null) return false;
     if (!canSeeProposal(author, getProposal(db, proposalId))) return false;
     db.insert(proposal_comments)
@@ -504,17 +550,24 @@ export function unchecked(
     return { rows: rows.map((r) => ({ ...r, status: r.status as UncheckedRow["status"] })), total };
 }
 
-export function queueCounts(db: Db): { proposals: number; unchecked: number } {
+/** What waits for reviewers: changes to words, changes to site pages, and unchecked words. */
+export function queueCounts(db: Db): { proposals: number; pages: number; unchecked: number } {
     const pending =
         db.select({ n: count() }).from(proposals).where(eq(proposals.status, "pending")).get()?.n ??
         0;
+    const pages =
+        db
+            .select({ n: count() })
+            .from(content_proposals)
+            .where(eq(content_proposals.status, "pending"))
+            .get()?.n ?? 0;
     const unchecked =
         db
             .select({ n: count() })
             .from(entries)
             .where(inArray(entries.review_status, ["draft", "review"]))
             .get()?.n ?? 0;
-    return { proposals: pending, unchecked };
+    return { proposals: pending, pages, unchecked };
 }
 
 /**

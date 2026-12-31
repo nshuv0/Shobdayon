@@ -23,7 +23,8 @@ const rows = proposals.map((p) => {
         return { p, parts: meaning === "" ? [] : [clip(meaning, 90)], more: 0, changed: false };
     }
     const before = proposalBase(db(), p);
-    const { groups } = explainChanges(compareEntries(before, p.entry), before, p.entry);
+    const changes = compareEntries(before, p.entry, { notes: true });
+    const { groups } = explainChanges(changes, before, p.entry);
     const parts = groups.slice(0, SHOWN).map((g) => {
         const name = g.kind === "word" ? t("compare.word") : t(`fields.${g.kind}`);
         const what =

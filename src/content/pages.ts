@@ -5,6 +5,7 @@ import { can } from "../auth/permissions";
 import type { User } from "../auth/users";
 import type { Db } from "../db/open";
 import { content_pages, content_proposals, content_versions, users } from "../db/schema";
+import { reviewRevision } from "../edit/revision";
 import { type Doc, emptyDoc, isBlank, parseDocJson } from "./doc";
 
 export type PageState = { doc: Doc; n: number; updatedAt: string | null };
@@ -40,7 +41,6 @@ export type PageProposal = {
     reviewNote: string | null;
 };
 
-/** Why a change to a page was refused. */
 export type PageRefusal =
     | "forbidden"
     | "unverified"
@@ -54,7 +54,6 @@ export type PageRefusal =
 
 export type PageResult = { ok: true; n: number } | { ok: false; reason: PageRefusal };
 
-/** The pages that can be edited. */
 export const PAGE_KEYS = ["language"] as const;
 export type PageKey = (typeof PAGE_KEYS)[number];
 
@@ -163,7 +162,7 @@ export function approvePageProposal(
     db: Db,
     actor: User,
     id: number,
-    opts: { note: string | null; confirmChanged: boolean },
+    opts: { revision: string; note: string | null; confirmChanged: boolean },
     now = new Date(),
 ): PageResult {
     if (!can(actor.role, "changes.review")) return { ok: false, reason: "forbidden" };
@@ -171,7 +170,9 @@ export function approvePageProposal(
         const p = getProposal(db, id);
         if (p === null) return { ok: false, reason: "not-found" };
         if (p.status !== "pending") return { ok: false, reason: "not-pending" };
-        if (readPage(db, p.page).n !== p.baseN && !opts.confirmChanged) {
+        const liveN = readPage(db, p.page).n;
+        if (opts.revision !== reviewRevision(p, liveN)) return { ok: false, reason: "stale" };
+        if (liveN !== p.baseN && !opts.confirmChanged) {
             return { ok: false, reason: "changed" };
         }
         const at = now.toISOString();
@@ -208,6 +209,7 @@ export function rejectPageProposal(
     actor: User,
     id: number,
     note: string,
+    revision: string,
     now = new Date(),
 ): PageResult {
     if (!can(actor.role, "changes.review")) return { ok: false, reason: "forbidden" };
@@ -217,6 +219,8 @@ export function rejectPageProposal(
         const p = getProposal(db, id);
         if (p === null) return { ok: false, reason: "not-found" };
         if (p.status !== "pending") return { ok: false, reason: "not-pending" };
+        if (revision !== reviewRevision(p, readPage(db, p.page).n))
+            return { ok: false, reason: "stale" };
         const at = now.toISOString();
         db.update(content_proposals)
             .set({
@@ -259,7 +263,7 @@ export function revertPage(
     now = new Date(),
 ): PageResult {
     if (!can(actor.role, "changes.review")) return { ok: false, reason: "forbidden" };
-    const reason = clean(input.reason);
+    const reason = clean(input.reason).slice(0, SUMMARY_MAX);
     if (reason === "") return { ok: false, reason: "reason" };
     return db.transaction((): PageResult => {
         const target = getVersion(db, key, input.toN);

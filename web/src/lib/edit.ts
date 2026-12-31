@@ -5,9 +5,9 @@ import { can } from "../../../src/auth/permissions";
 import type { User } from "../../../src/auth/users";
 import { findRoot } from "../../../src/config/settings";
 import { readSources } from "../../../src/db/sources";
-import { attribute, editCitation } from "../../../src/edit/attribution";
-import { entryFromForm, fieldOfPath, formFromEntry } from "../../../src/edit/form";
-import { currentVersion, storedJson } from "../../../src/edit/history";
+import { attribute, editCitation, isWritingChanged } from "../../../src/edit/attribution";
+import { entryFromForm, fieldOfPath, formFromEntry, validEditorForm } from "../../../src/edit/form";
+import { currentVersion } from "../../../src/edit/history";
 import {
     approveProposal,
     canSeeProposal,
@@ -16,6 +16,7 @@ import {
     pendingProposalFor,
     saveProposal,
 } from "../../../src/edit/proposals";
+import { reviewRevision } from "../../../src/edit/revision";
 import type { Proposal } from "../../../src/edit/types";
 import { publishEdit } from "../../../src/edit/words";
 import { knownLabels } from "../../../src/lists/terms";
@@ -49,13 +50,13 @@ export type EditorView = {
     entryId: string | null;
     /** The live word (or null for a new one). */
     live: LexicalEntry | null;
-    /** The entry the form's pictures and recordings refer to: the proposal's, else the live word. */
+    /** The entry being edited, whose media and citations are kept: the proposal's, else `live`. */
     mediaBase: LexicalEntry | null;
     /** Why uploaded files were refused, by the field that held them (blocks saving). */
     mediaProblems: Map<string, MediaProblem>;
     /** The declaration box was ticked in the form being shown again. */
     declared: boolean;
-    /** `simple` asks for what a contributor knows and does the sourcing; `full` shows every field. */
+    /** `simple` asks what a contributor knows and does the sourcing; `full` shows every field. */
     layout: Layout;
     /** The simple layout's "where is this from": a registry source ID and a page or link. */
     sourceChoice: string;
@@ -67,6 +68,7 @@ export type EditorView = {
     summary: string;
     baseN: number;
     proposal: Proposal | null;
+    revision: string;
     mode: "publish" | "propose" | "approve";
     /** The word changed since the proposal started (approve mode). */
     changed: boolean;
@@ -119,85 +121,21 @@ export async function runEditor(
     entryId: string | null,
     live: LexicalEntry | null,
 ): Promise<EditorView | Response> {
-    const conn = db();
-    const reviewer = can(user.role, "changes.review");
-    const view: EditorView = {
-        entryId,
-        live,
-        mediaBase: live,
-        mediaProblems: new Map(),
-        declared: false,
-        layout: layoutFor(astro, user, null),
-        sourceChoice: SHOBDAYON_SOURCE_ID,
-        sourceNote: "",
-        fields: new Map(),
-        findings: [],
-        notice: null,
-        summary: "",
-        baseN: entryId === null ? 0 : currentVersion(conn, entryId),
-        proposal: null,
-        mode: can(user.role, "changes.publish") ? "publish" : "propose",
-        changed: false,
-        canCheck: reviewer,
-        checked: false,
-        canNote: reviewer,
-        preview: null,
-    };
-    const pid = Number.parseInt(astro.url.searchParams.get("proposal") ?? "", 10);
-    if (Number.isInteger(pid)) {
-        const p = getProposal(conn, pid);
-        if (p === null || !canSeeProposal(user, p) || p.entryId !== entryId) {
-            return new Response(null, { status: 404 });
-        }
-        const own = p.authorId === user.id;
-        const open = p.status === "pending" || (own && p.status === "rejected");
-        if (!open) return astro.redirect(`/proposals/${p.id}/`);
-        view.proposal = p;
-        view.mediaBase = p.entry;
-        view.mode = own ? "propose" : "approve";
-        view.baseN = p.baseN ?? 0;
-        view.changed = isChanged(conn, p);
-    } else if (entryId !== null && view.mode === "propose") {
-        view.proposal = pendingProposalFor(conn, user.id, entryId);
-        if (view.proposal !== null) {
-            view.baseN = view.proposal.baseN ?? 0;
-            view.mediaBase = view.proposal.entry;
-        }
-    }
+    const view = newView(astro, user, entryId, live);
+    const elsewhere = openProposal(astro, user, view);
+    if (elsewhere !== null) return elsewhere;
 
     // Opened with "Fix" on the checking page, which `?check=<letter>` goes back to.
     const checking =
-        reviewer && view.mode === "publish" ? astro.url.searchParams.get("check") : null;
+        view.canCheck && view.mode === "publish" ? astro.url.searchParams.get("check") : null;
 
     if (astro.request.method !== "POST") {
-        const shown = view.proposal?.entry ?? live;
-        if (shown !== null) view.fields = formFromEntry(shown);
-        view.summary = view.mode === "approve" ? "" : (view.proposal?.summary ?? "");
-        if (view.proposal?.status === "rejected") view.notice = "editor.rejectedNotice";
-        if (checking !== null) {
-            view.checked = true;
-            view.summary = t("review.quick.fixSummary");
-        }
+        fillFromSaved(view, checking);
         return view;
     }
-
-    const received = await receiveUploads(conn, DATA_DIR, user.id, await astro.request.formData());
-    const form = received.form;
-    view.layout = layoutFor(astro, user, field(form, "view"));
-    const entry = entryFromForm(form, live, { base: view.mediaBase, uploader: user.username });
-    view.mediaProblems = received.problems;
-    view.declared = field(form, "declaration") === "1" || field(form, "media_declaration") === "1";
-    view.sourceChoice = field(form, "source_choice") || SHOBDAYON_SOURCE_ID;
-    view.sourceNote = field(form, "source_note");
-    for (const f of foreignFiles(conn, user.id, entry, view.mediaBase)) {
-        view.mediaProblems.set(f.field, "not-yours");
-    }
-    view.fields = formFromEntry(entry);
-    view.summary = field(form, "summary");
-    view.baseN = Number.parseInt(field(form, "baseN"), 10) || 0;
-    const checked = field(form, "checked") === "1";
-    view.checked = checked;
-    const deps = entryDeps();
+    const posted = await astro.request.formData();
+    if (!validEditorForm(posted)) return new Response(null, { status: 400 });
+    const { form, entry } = await fillFromPosted(astro, user, view, posted);
 
     // A preview shows the word as it would look and saves nothing.
     const intent = field(form, "intent");
@@ -219,74 +157,20 @@ export async function runEditor(
     // person's own writing (which needs their declaration) or to the source they named.
     let toSave = entry;
     if (view.layout === "simple" && view.mode !== "approve") {
-        const edit = { source: view.sourceChoice, text: view.sourceNote };
-        toSave = attribute(
-            entry,
-            view.mediaBase,
-            editCitation(edit, user.username, "added"),
-            editCitation(edit, user.username, "edited"),
-        );
-        // The homograph number is filing, not writing: changing only it needs no declaration.
-        const written = (e: LexicalEntry): string => storedJson({ ...e, homograph: 1 });
-        const changed = view.mediaBase === null || written(entry) !== written(view.mediaBase);
-        const from = readSources(db()).find((s) => s.id === view.sourceChoice);
-        if (changed && from !== undefined && from.redistribution !== "allowed") {
-            view.notice = "editor.result.unquotable";
-            return view;
-        }
-        if (changed && view.sourceChoice === SHOBDAYON_SOURCE_ID && !view.declared) {
-            view.notice = "editor.result.declaration";
-            return view;
-        }
+        view.notice = sourceProblem(view, entry);
+        if (view.notice !== null) return view;
+        toSave = withCitations(view, entry, user);
     }
 
+    let next: string | null;
     if (view.mode === "approve" && view.proposal !== null) {
-        const r = approveProposal(
-            conn,
-            user,
-            view.proposal.id,
-            {
-                entry,
-                note: field(form, "note") || null,
-                checked,
-                confirmChanged: field(form, "confirmChanged") === "1",
-            },
-            deps,
-        );
-        if (r.ok) return astro.redirect(`/word/${slugOf(r.entryId)}/history/${r.n}/`, 303);
-        if (r.reason === "invalid") view.findings = r.findings ?? [];
-        else view.notice = `editor.result.${r.reason}`;
-        return view;
+        next = approve(user, view, view.proposal.id, toSave, form);
+    } else if (view.mode === "publish") {
+        next = publish(user, view, toSave, checking);
+    } else {
+        next = propose(user, view, toSave);
     }
-    if (view.mode === "publish") {
-        const r = publishEdit(conn, deps, user, {
-            entryId,
-            baseN: view.baseN,
-            entry: toSave,
-            summary: view.summary,
-            checked,
-        });
-        if (r.ok) {
-            const slug = slugOf(r.entryId);
-            const next = checking === null ? `/word/${slug}/` : checkUrl(checking, { done: slug });
-            return astro.redirect(next, 303);
-        }
-        if ("findings" in r) view.findings = r.findings;
-        else view.notice = `editor.result.${r.reason}`;
-        return view;
-    }
-    const input: Parameters<typeof saveProposal>[3] = {
-        entryId,
-        baseN: view.baseN,
-        entry: toSave,
-        summary: view.summary,
-    };
-    if (view.proposal !== null) input.proposalId = view.proposal.id;
-    const r = saveProposal(conn, deps, user, input);
-    if (r.ok) return astro.redirect(`/proposals/${r.proposal.id}/`, 303);
-    if ("findings" in r) view.findings = r.findings;
-    else view.notice = `editor.result.${r.refusal}`;
-    return view;
+    return next === null ? view : astro.redirect(next, 303);
 }
 
 /** The page for checking words one by one, for one first letter ("" is all). */
@@ -372,6 +256,193 @@ export function clip(text: string, max: number): string {
     const line = text.replace(/\s+/gu, " ").trim();
     return line.length <= max ? line : `${line.slice(0, max - 1).trimEnd()}…`;
 }
+
+// #region Steps of runEditor. Each one fills in the view.
+
+/** The form's starting point: the live word, or an empty form, with nothing posted yet. */
+function newView(
+    astro: AstroGlobal,
+    user: User,
+    entryId: string | null,
+    live: LexicalEntry | null,
+): EditorView {
+    const reviewer = can(user.role, "changes.review");
+    return {
+        entryId,
+        live,
+        mediaBase: live,
+        mediaProblems: new Map(),
+        declared: false,
+        layout: layoutFor(astro, user, null),
+        sourceChoice: SHOBDAYON_SOURCE_ID,
+        sourceNote: "",
+        fields: new Map(),
+        findings: [],
+        notice: null,
+        summary: "",
+        baseN: entryId === null ? 0 : currentVersion(db(), entryId),
+        proposal: null,
+        revision: "",
+        mode: can(user.role, "changes.publish") ? "publish" : "propose",
+        changed: false,
+        canCheck: reviewer,
+        checked: false,
+        canNote: reviewer,
+        preview: null,
+    };
+}
+
+/**
+ * Opens the proposal in `?proposal=<id>`, else the person's own pending one for this word. Returns
+ * a response when the proposal cannot be edited here.
+ */
+function openProposal(astro: AstroGlobal, user: User, view: EditorView): Response | null {
+    const id = Number.parseInt(astro.url.searchParams.get("proposal") ?? "", 10);
+    if (Number.isInteger(id)) {
+        const p = getProposal(db(), id);
+        if (p === null || !canSeeProposal(user, p) || p.entryId !== view.entryId) {
+            return new Response(null, { status: 404 });
+        }
+        const own = p.authorId === user.id;
+        const open = p.status === "pending" || (own && p.status === "rejected");
+        if (!open) return astro.redirect(`/proposals/${p.id}/`);
+        view.proposal = p;
+        view.mode = own ? "propose" : "approve";
+        view.changed = isChanged(db(), p);
+    } else if (view.entryId !== null && view.mode === "propose") {
+        view.proposal = pendingProposalFor(db(), user.id, view.entryId);
+    }
+    if (view.proposal !== null) {
+        view.revision = reviewRevision(view.proposal, view.baseN);
+        view.mediaBase = view.proposal.entry;
+        view.baseN = view.proposal.baseN ?? 0;
+    }
+    return null;
+}
+
+/** The form as first shown: the proposal, else the live word. */
+function fillFromSaved(view: EditorView, checking: string | null): void {
+    const shown = view.proposal?.entry ?? view.live;
+    if (shown !== null) view.fields = formFromEntry(shown);
+    view.summary = view.mode === "approve" ? "" : (view.proposal?.summary ?? "");
+    if (view.proposal?.status === "rejected") view.notice = "editor.rejectedNotice";
+    if (checking !== null) {
+        view.checked = true;
+        view.summary = t("review.quick.fixSummary");
+    }
+}
+
+/** Reads the posted form, stores its uploads, and fills the view with what was typed. */
+async function fillFromPosted(
+    astro: AstroGlobal,
+    user: User,
+    view: EditorView,
+    posted: FormData,
+): Promise<{ form: FormData; entry: LexicalEntry }> {
+    view.revision = field(posted, "revision");
+    const { form, problems } = await receiveUploads(db(), DATA_DIR, user.id, posted);
+    const entry = entryFromForm(form, view.live, { base: view.mediaBase, uploader: user.username });
+    view.layout = layoutFor(astro, user, field(form, "view"));
+    view.mediaProblems = problems;
+    for (const f of foreignFiles(db(), user.id, entry, view.mediaBase)) {
+        view.mediaProblems.set(f.field, "not-yours");
+    }
+    view.declared = field(form, "declaration") === "1" || field(form, "media_declaration") === "1";
+    view.sourceChoice = field(form, "source_choice") || SHOBDAYON_SOURCE_ID;
+    view.sourceNote = field(form, "source_note");
+    view.fields = formFromEntry(entry);
+    view.summary = field(form, "summary");
+    view.baseN = Number.parseInt(field(form, "baseN"), 10) || 0;
+    view.checked = field(form, "checked") === "1";
+    return { form, entry };
+}
+
+/** Why the source named in the simple layout will not do (a text key), or null. */
+function sourceProblem(view: EditorView, entry: LexicalEntry): string | null {
+    if (!isWritingChanged(entry, view.mediaBase)) return null;
+    const from = readSources(db()).find((s) => s.id === view.sourceChoice);
+    if (from !== undefined && from.redistribution !== "allowed") return "editor.result.unquotable";
+    if (view.sourceChoice === SHOBDAYON_SOURCE_ID && !view.declared) {
+        return "editor.result.declaration";
+    }
+    return null;
+}
+
+/** The entry with new and changed items cited to the source named in the simple layout. */
+function withCitations(view: EditorView, entry: LexicalEntry, user: User): LexicalEntry {
+    const edit = { source: view.sourceChoice, text: view.sourceNote };
+    return attribute(
+        entry,
+        view.mediaBase,
+        editCitation(edit, user.username, "added"),
+        editCitation(edit, user.username, "edited"),
+    );
+}
+
+/**
+ * Approves a proposal with the reviewer's changes. Like `publish` and `propose`, returns the page
+ * to go to, or null when nothing was saved and the view says why.
+ */
+function approve(
+    user: User,
+    view: EditorView,
+    proposalId: number,
+    entry: LexicalEntry,
+    form: FormData,
+): string | null {
+    const opts = {
+        entry,
+        revision: view.revision,
+        note: field(form, "note") || null,
+        checked: view.checked,
+        confirmChanged: field(form, "confirmChanged") === "1",
+    };
+    const r = approveProposal(db(), user, proposalId, opts, entryDeps());
+    if (r.ok) return `/word/${slugOf(r.entryId)}/history/${r.n}/`;
+    if (r.reason === "invalid") view.findings = r.findings ?? [];
+    else view.notice = `editor.result.${r.reason}`;
+    return null;
+}
+
+function publish(
+    user: User,
+    view: EditorView,
+    entry: LexicalEntry,
+    checking: string | null,
+): string | null {
+    const r = publishEdit(db(), entryDeps(), user, {
+        entryId: view.entryId,
+        baseN: view.baseN,
+        entry,
+        summary: view.summary,
+        checked: view.checked,
+    });
+    if (r.ok) {
+        const slug = slugOf(r.entryId);
+        return checking === null ? `/word/${slug}/` : checkUrl(checking, { done: slug });
+    }
+    if ("findings" in r) view.findings = r.findings;
+    else view.notice = `editor.result.${r.reason}`;
+    return null;
+}
+
+function propose(user: User, view: EditorView, entry: LexicalEntry): string | null {
+    const input: Parameters<typeof saveProposal>[3] = {
+        entryId: view.entryId,
+        baseN: view.baseN,
+        entry,
+        summary: view.summary,
+        revision: view.revision,
+    };
+    if (view.proposal !== null) input.proposalId = view.proposal.id;
+    const r = saveProposal(db(), entryDeps(), user, input);
+    if (r.ok) return `/proposals/${r.proposal.id}/`;
+    if ("findings" in r) view.findings = r.findings;
+    else view.notice = `editor.result.${r.refusal}`;
+    return null;
+}
+
+// #endregion
 
 /**
  * The layout for this request: what the form posted, else `?view=` (which is remembered), else the

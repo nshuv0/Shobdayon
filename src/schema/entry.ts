@@ -1,8 +1,10 @@
 import { type Static, type TSchema, Type } from "typebox";
 import {
+    EVIDENCE,
     EXAMPLE_ORIGINS,
     FORM_TYPES,
     PARTS_OF_SPEECH,
+    REGISTERS,
     RELATION_TYPES,
     REVIEW_STATUSES,
 } from "./vocab";
@@ -18,7 +20,7 @@ export const Nullable = <T extends TSchema>(schema: T) => Type.Union([schema, Ty
 export const SOURCE_ID_PATTERN = "^[a-z0-9]+(-[a-z0-9]+)*$";
 /**
  * Number part of an entry ID: exactly six digits, or seven or more with no leading zero (owner
- * decision 2026-12-05), so every number has one spelling. Shared with `src/store/paths.ts`.
+ * decision 2026-12-05), so every number has one spelling.
  */
 export const ENTRY_NUMBER = "(\\d{6}|[1-9]\\d{6,})";
 const ENTRY_ID = `^bn:${ENTRY_NUMBER}$`;
@@ -26,7 +28,8 @@ const SENSE_ID = `^bn:${ENTRY_NUMBER}:s\\d+$`;
 const childId = (suffix: string) => `^bn:${ENTRY_NUMBER}:${suffix}$`;
 
 const SourceId = Type.String({ pattern: SOURCE_ID_PATTERN });
-export const Uri = Type.String({ format: "uri" });
+/** Web addresses only: these become links, and a `javascript:` link would run on the page. */
+export const Uri = Type.String({ format: "uri", pattern: "^[hH][tT][tT][pP][sS]?://" });
 
 export const CitationSchema = Type.Object(
     {
@@ -52,12 +55,27 @@ export const ReviewSchema = Type.Object(
 );
 export type Review = Static<typeof ReviewSchema>;
 
+/** Context belongs to the individual observation. An absent area makes no regional claim. */
+export const UsageSchema = Type.Object(
+    {
+        area: Type.Optional(Type.String({ pattern: "\\S", maxLength: 100 })),
+        register: Type.Optional(Vocab(REGISTERS)),
+        evidence: Type.Optional(Vocab(EVIDENCE)),
+        example_bn: Type.Optional(Type.String({ pattern: "\\S", maxLength: 500 })),
+        sense_id: Type.Optional(Type.String({ pattern: SENSE_ID })),
+        form_id: Type.Optional(Type.String({ pattern: childId("f\\d+") })),
+    },
+    { additionalProperties: false, minProperties: 1 },
+);
+export type Usage = Static<typeof UsageSchema>;
+
 export const ExampleSchema = Type.Object(
     {
         id: Type.String({ pattern: childId("s\\d+:e\\d+") }),
         text_bn: NonBlankString,
         translation_en: Nullable(NonBlankString),
         origin: Vocab(EXAMPLE_ORIGINS),
+        usage: Type.Optional(UsageSchema),
         sources: Sources,
     },
     { additionalProperties: false },
@@ -70,6 +88,7 @@ export const FormSchema = Type.Object(
         text: NonBlankString,
         type: Vocab(FORM_TYPES),
         features: Type.Array(Type.String({ pattern: SOURCE_ID_PATTERN })),
+        usage: Type.Optional(UsageSchema),
         sources: Sources,
     },
     { additionalProperties: false },
@@ -93,6 +112,7 @@ export const PronunciationSchema = Type.Object(
         phonetic_bn: Nullable(NonBlankString),
         region: Nullable(Type.String({ pattern: SOURCE_ID_PATTERN })),
         audio: Nullable(AudioSchema),
+        usage: Type.Optional(UsageSchema),
         sources: Sources,
     },
     { additionalProperties: false },
@@ -123,6 +143,7 @@ export const RelationSchema = Type.Object(
             ),
             Type.Object({ lemma: NonBlankString }, { additionalProperties: false }),
         ]),
+        usage: Type.Optional(UsageSchema),
         sources: Sources,
     },
     { additionalProperties: false },
@@ -163,6 +184,7 @@ export const SenseSchema = Type.Object(
         examples: Type.Array(ExampleSchema),
         relations: Type.Array(RelationSchema),
         images: Type.Array(ImageSchema),
+        usage: Type.Optional(UsageSchema),
         sources: Sources,
     },
     { additionalProperties: false },

@@ -1,5 +1,13 @@
 import { describe, expect, test } from "bun:test";
-import type { Example, Image, LexicalEntry, Pronunciation } from "../../src/schema/entry";
+import type {
+    Citation,
+    Example,
+    Form,
+    Image,
+    LexicalEntry,
+    Pronunciation,
+    Usage,
+} from "../../src/schema/entry";
 import { checkEntry, type EntryContext } from "../../src/validation/entry-rules";
 import { walkTextFields } from "../../src/validation/text-fields";
 import type { Finding } from "../../src/validation/types";
@@ -716,5 +724,72 @@ describe("FINDING_SEVERITY", () => {
         for (const c of errors) expect(Reflect.get(FINDING_SEVERITY, c)).toBe("error");
         for (const c of warnings) expect(Reflect.get(FINDING_SEVERITY, c)).toBe("warning");
         expect(Object.keys(FINDING_SEVERITY).sort()).toEqual([...errors, ...warnings].sort());
+    });
+});
+
+describe("usage", () => {
+    const usageCtx = makeCtx({
+        sources: new Map([...defaultSources(), [externalSource.id, externalSource]]),
+    });
+    const S1 = "bn:000001:s1";
+    const form = (usage: Usage, id = "bn:000001:f1"): Form => ({
+        id,
+        text: "মাতা",
+        type: "alternative",
+        features: [],
+        usage,
+        sources: [],
+    });
+    const check = (patch: (e: LexicalEntry) => void) => checkEntry(makeEntry(patch), usageCtx);
+
+    test("a form may name a meaning, and an example or pronunciation that form", () => {
+        const found = check((e) => {
+            e.forms = [form({ sense_id: S1, example_bn: "মাতা ঘোরে।" })];
+            first(e.senses).examples = [makeExample({ usage: { form_id: "bn:000001:f1" } })];
+            e.pronunciations = [makePron({ usage: { form_id: "bn:000001:f1", sense_id: S1 } })];
+        });
+        expect(found).toEqual([]);
+    });
+
+    test("links to a removed meaning or form, or to a form of another meaning, are errors", () => {
+        const found = check((e) => {
+            e.forms = [
+                form({ sense_id: "bn:000001:s9" }),
+                form({ sense_id: "bn:000001:s2" }, "bn:000001:f2"),
+            ];
+            first(e.senses).examples = [
+                makeExample({ usage: { form_id: "bn:000001:f9" } }),
+                makeExample({ id: `${S1}:e2`, usage: { form_id: "bn:000001:f2" } }),
+            ];
+        });
+        expect(found.map((f) => [f.code, f.severity, f.path])).toEqual([
+            ["schema", "error", "/senses/0/examples/0/usage/form_id"],
+            ["schema", "error", "/senses/0/examples/1/usage/form_id"],
+            ["schema", "error", "/forms/0/usage/sense_id"],
+        ]);
+    });
+
+    test("fields that do not belong to the item are errors", () => {
+        const found = check((e) => {
+            first(e.senses).usage = { sense_id: S1, example_bn: "ক" };
+            e.forms = [form({ form_id: "bn:000001:f1" })];
+        });
+        expect(found.map((f) => f.path)).toEqual([
+            "/senses/0/usage/sense_id",
+            "/senses/0/usage/example_bn",
+            "/forms/0/usage/form_id",
+        ]);
+    });
+
+    test("published usage needs its own reusable source", () => {
+        const published = (sources: Citation[]) =>
+            check((e) => {
+                e.forms = [{ ...form({ evidence: "published" }), sources }];
+            });
+        const found = published([shobdayon]);
+        expect(found.map((f) => [f.code, f.severity, f.path])).toEqual([
+            ["missing-provenance", "error", "/forms/0/sources"],
+        ]);
+        expect(published([book])).toEqual([]);
     });
 });

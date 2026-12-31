@@ -1,12 +1,13 @@
 ---
 import SearchResults from "./SearchResults.astro";
 
-type Props = { query: string };
-const { query } = Astro.props;
+/** The word search. A page has one: in the hero on the home page, else in the top bar (`compact`). */
+type Props = { query?: string; compact?: boolean };
+const { query = "", compact = false } = Astro.props;
 ---
-<form class="search" role="search" action="/" data-failed={t("search.failed")} data-busy={t("search.busy")}>
+<form class:list={["search", { "search-compact": compact }]} role="search" action="/" data-failed={t("search.failed")} data-busy={t("search.busy")}>
     <input
-        id="q"
+        id="word-search"
         name="q"
         type="search"
         role="combobox"
@@ -19,7 +20,7 @@ const { query } = Astro.props;
         spellcheck="false"
         maxlength="100"
         value={query}
-        placeholder={t("search.placeholder")}
+        placeholder={t(compact ? "nav.search" : "search.placeholder")}
     />
     <button class="search-clear" type="button" aria-label={t("search.clear")} title={t("search.clear")}>
         <svg viewBox="0 0 24 24" aria-hidden="true"><path d="M6 6l12 12M18 6L6 18" /></svg>

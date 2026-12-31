@@ -1,0 +1,379 @@
+/* The home page and the search box with its results. */
+
+/* #region Home */
+.hero {
+    padding: 0.25rem 0 0.5rem;
+}
+
+.hero h1 {
+    font-weight: 500;
+    font-size: clamp(1.55rem, 4vw, 2rem);
+    line-height: 1.4;
+    margin: 0 0 0.25rem;
+}
+
+.home-intro {
+    color: var(--muted);
+    margin: 0;
+    max-width: 50ch;
+}
+
+.hero .search {
+    margin-top: 1.1rem;
+}
+
+.home-grid {
+    display: grid;
+    grid-template-columns: minmax(0, 1fr) minmax(0, 1.5fr);
+    margin-top: 1.35rem;
+    gap: 1.25rem;
+    padding-top: 1.25rem;
+    border-top: 1px solid var(--rule);
+}
+
+.home-block {
+    min-width: 0;
+}
+
+.home-block:only-child {
+    grid-column: 1 / -1;
+}
+
+.home-block + .home-block {
+    padding-left: 1.5rem;
+    border-left: 1px solid var(--rule);
+}
+
+@media (max-width: 46rem) {
+    .home-grid {
+        grid-template-columns: minmax(0, 1fr);
+    }
+
+    .home-block + .home-block {
+        padding: 1rem 0 0;
+        border-left: 0;
+        border-top: 1px solid var(--rule);
+    }
+}
+
+.word-rows {
+    list-style: none;
+    margin: 0;
+    padding: 0;
+}
+
+.word-rows :where(li) + li {
+    border-top: 1px solid color-mix(in srgb, var(--rule) 68%, transparent);
+}
+
+.word-rows a {
+    display: flex;
+    gap: 0.9rem;
+    align-items: baseline;
+    padding: 0.34rem 0.35rem;
+    text-decoration: none;
+    transition: background-color 0.15s;
+}
+
+.word-rows a:hover {
+    background: var(--paper);
+}
+
+.word-rows .lemma {
+    flex: none;
+    max-width: 55%;
+    overflow-wrap: anywhere;
+    font-size: 1.02rem;
+    font-weight: 500;
+}
+
+.word-rows .gloss {
+    min-width: 0;
+    font-size: 0.92rem;
+    overflow: hidden;
+    color: var(--muted);
+    text-overflow: ellipsis;
+    white-space: nowrap;
+}
+
+.home-letters,
+.contribute {
+    margin-top: 1.35rem;
+    padding-top: 1.1rem;
+    border-top: 1px solid var(--rule);
+}
+
+.section-head :where(a) {
+    color: var(--accent-strong);
+    font-size: 0.9rem;
+}
+
+.section-head {
+    display: flex;
+    align-items: baseline;
+    justify-content: space-between;
+    gap: 1rem;
+}
+
+.contribute {
+    display: flex;
+    flex-wrap: wrap;
+    align-items: center;
+    justify-content: space-between;
+    gap: 1rem 2rem;
+}
+
+.contribute h2 {
+    margin: 0 0 0.2rem;
+    font-size: 1.08rem;
+    font-weight: 500;
+}
+
+.contribute p {
+    margin: 0;
+    max-width: 46ch;
+    font-size: 0.93rem;
+    color: var(--muted);
+}
+
+.contribute-actions {
+    display: flex;
+    flex-wrap: wrap;
+    gap: 0.6rem;
+}
+
+.card-title {
+    font-size: 0.92rem;
+    font-weight: 500;
+    color: var(--muted);
+    margin: 0 0 0.55rem;
+}
+
+.featured-word {
+    display: inline-block;
+    max-width: 100%;
+    overflow-wrap: anywhere;
+    font-weight: 500;
+    font-size: 1.8rem;
+    line-height: 1.5;
+    color: var(--accent);
+    text-decoration: none;
+}
+
+.featured-word:hover {
+    text-decoration: underline;
+}
+
+.featured-meaning {
+    margin: 0.3rem 0 0;
+    line-height: 1.75;
+}
+/* #endregion */
+
+/* #region Search */
+.search {
+    position: relative;
+}
+
+.search input {
+    width: 100%;
+    height: 2.85rem;
+    font: inherit;
+    font-size: 1.1rem;
+    color: var(--ink);
+    caret-color: var(--accent);
+    background: var(--surface) var(--lens) no-repeat 0.85rem center / 1rem;
+    border: 1px solid var(--rule-strong);
+    padding: 0.4rem 2.7rem 0.4rem 2.55rem;
+    border-radius: var(--radius-lg);
+    -webkit-appearance: none;
+    appearance: none;
+    transition: border-color 0.15s;
+}
+
+.search-compact input {
+    height: 2.25rem;
+    padding: 0.2rem 2.2rem 0.2rem 2.15rem;
+    font-size: 0.95rem;
+    background-color: color-mix(in srgb, var(--sunken) 32%, transparent);
+    background-position-x: 0.7rem;
+    background-size: 0.95rem;
+    border-color: transparent;
+}
+
+.search-compact input:hover {
+    background-color: color-mix(in srgb, var(--sunken) 55%, transparent);
+}
+
+.search input::-webkit-search-cancel-button,
+.search input::-webkit-search-decoration {
+    -webkit-appearance: none;
+    appearance: none;
+}
+
+.search input::placeholder {
+    font-size: 0.95rem;
+    color: var(--muted);
+    opacity: 1;
+}
+
+.search input:focus {
+    outline: none;
+    border-color: var(--accent);
+    box-shadow: 0 0 0 2px var(--accent-wash);
+}
+
+.search-compact input:focus {
+    background-color: var(--surface);
+    box-shadow: none;
+}
+
+.search-clear {
+    position: absolute;
+    top: 0;
+    right: 0;
+    display: grid;
+    place-items: center;
+    width: 2.75rem;
+    height: 100%;
+    padding: 0;
+    color: var(--muted);
+    background: none;
+    border: 0;
+    cursor: pointer;
+}
+
+.search-compact .search-clear {
+    width: 2.2rem;
+}
+
+.search-clear:hover {
+    color: var(--accent);
+}
+
+.search-clear svg {
+    width: 1.15rem;
+    fill: none;
+    stroke: currentColor;
+    stroke-width: 2;
+    stroke-linecap: round;
+}
+
+.search input:placeholder-shown ~ .search-clear {
+    display: none;
+}
+
+@media (scripting: none) {
+    .search-clear {
+        display: none;
+    }
+}
+
+/* The page scrolls with the results so the list needs no nested scrollbar. */
+.search-list {
+    position: absolute;
+    z-index: 10;
+    top: calc(100% + 0.28rem);
+    inset-inline: 0;
+    padding-block: 0.22rem;
+    background: var(--surface);
+    border: 1px solid var(--rule);
+    border-radius: var(--radius-lg);
+    box-shadow: var(--menu-shadow);
+}
+
+/* One line each: the word, then its meaning. */
+.search-row {
+    display: flex;
+    flex-wrap: wrap;
+    align-items: baseline;
+    column-gap: 0.7rem;
+    padding: 0.25rem 0.6rem;
+    margin-inline: 0.22rem;
+    min-height: 2rem;
+    font-size: 0.9rem;
+    border-radius: var(--radius);
+    line-height: 1.45;
+    text-decoration: none;
+}
+
+.search-row[aria-selected="true"] {
+    background: var(--paper);
+}
+
+.search-row .lemma {
+    font-size: 1rem;
+    overflow-wrap: anywhere;
+}
+
+/* Mark the best match without changing the height of the row. */
+.search-row.is-top .lemma {
+    color: var(--accent);
+}
+
+.search-form,
+.search-meaning,
+.search-note {
+    color: var(--muted);
+}
+
+.search-form {
+    font-size: 0.9rem;
+}
+
+.search-meaning {
+    flex: 1 1 8rem;
+    min-width: 0;
+    overflow: hidden;
+    text-overflow: ellipsis;
+    white-space: nowrap;
+}
+
+.search-note {
+    margin: 0;
+    padding: 0.3rem 1rem;
+}
+
+/* In the top bar: a quiet field that widens in use; it gives way first when space is short. */
+.search-compact {
+    flex: 0 1 12rem;
+    min-width: 7rem;
+}
+
+.search-compact:focus-within {
+    flex-basis: 15.5rem;
+}
+
+.search-compact .search-list {
+    inset-inline: auto 0;
+    width: min(25rem, 100vw - 2rem);
+}
+
+/* The bar stays on screen, so a long list scrolls inside it. */
+@media (min-width: 48rem) {
+    .search-compact .search-list {
+        max-height: calc(100dvh - 5rem);
+        overflow-y: auto;
+    }
+}
+
+/* On a phone or small tablet it has a row of its own, under the name of the site. */
+@media (width < 48rem) {
+    .search-compact,
+    .search-compact:focus-within {
+        order: 2;
+        flex: 1 0 100%;
+        margin-top: 0.35rem;
+    }
+
+    .search-compact .search-list {
+        inset-inline: 0;
+        width: auto;
+    }
+
+    .search-compact input {
+        height: 2.6rem;
+        font-size: 1rem;
+    }
+}
+/* #endregion */

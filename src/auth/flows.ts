@@ -11,18 +11,26 @@ import {
     type FieldError,
     findUserByLogin,
     getUser,
+    hashPassword,
     isUsable,
     markLogin,
     markVerified,
     passwordErrors,
+    passwordState,
     registerUser,
-    setPassword,
+    replacePassword,
     type User,
-    verifyPassword,
+    verifiedPasswordState,
 } from "./users";
 
 /** Why sign-in failed. `invalid` covers both unknown accounts and wrong passwords. */
 export type LoginFailure = "rate" | "invalid" | "unverified" | "blocked" | "suspended";
+
+/**
+ * Sign-in attempts per account from all addresses together. Far above the limit per address, so
+ * one person cannot lock someone else out, but guessing from many addresses still stops.
+ */
+export const ACCOUNT_ATTEMPTS = 100;
 
 // Hashed once so sign-in with an unknown account takes as long as with a known one.
 const DUMMY_HASH = Bun.password.hash("not a real password", { algorithm: "argon2id" });
@@ -50,7 +58,10 @@ export async function startRegistration(
     return { ...result, verificationSent };
 }
 
-/** Keep the public response identical for unknown, verified and throttled accounts. */
+/**
+ * Keep the public response identical for unknown, verified and throttled accounts. The email is
+ * not waited for: the delay would show that the account exists.
+ */
 export async function requestVerification(
     db: Db,
     mailer: Mailer,
@@ -64,7 +75,7 @@ export async function requestVerification(
     const user = findUserByLogin(db, email);
     if (!user || user.emailVerifiedAt !== null || !isUsable(user)) return;
     if (!limiter.hit(`verify:user:${user.id}`)) return;
-    await sendVerification(db, mailer, text, user, baseUrl);
+    void deliver(mailer, verificationEmail(db, text, user, baseUrl));
 }
 
 /** Issue a verification link in the language of the page requesting it. */
@@ -75,9 +86,7 @@ export async function sendVerification(
     user: User,
     baseUrl: string,
 ): Promise<boolean> {
-    const token = createEmailToken(db, user.id, "verify");
-    const link = `${baseUrl}/verify/?token=${token}`;
-    return deliver(mailer, accountEmail("verify", text, user, link));
+    return deliver(mailer, verificationEmail(db, text, user, baseUrl));
 }
 
 /** Marks the email verified; false if the link is unknown, used or expired. */
@@ -101,15 +110,15 @@ export async function login(
     now = new Date(),
 ): Promise<{ ok: true; token: string; user: User } | { ok: false; code: LoginFailure }> {
     const user = findUserByLogin(db, loginName);
+    // Unknown names are counted too, or being refused would show that the account exists.
+    const account = user?.id ?? `?${loginName.trim().toLowerCase().slice(0, 100)}`;
     const allowed =
         limiter.hit(`login:ip:${visitorKey(ip)}`) &&
-        (user === null || limiter.hit(`login:user:${user.id}`));
+        limiter.hit(`login:user:${account}`, undefined, ACCOUNT_ATTEMPTS);
     if (!allowed) return { ok: false, code: "rate" };
-    const valid =
-        user === null
-            ? (await Bun.password.verify(password, await DUMMY_HASH)) && false
-            : await verifyPassword(db, user.id, password);
-    if (user === null || !valid) {
+    if (user === null) await Bun.password.verify(password, await DUMMY_HASH);
+    const verified = user === null ? null : await verifiedPasswordState(db, user.id, password);
+    if (user === null || verified === null) {
         logAudit(
             db,
             {
@@ -122,25 +131,42 @@ export async function login(
         );
         return { ok: false, code: "invalid" };
     }
-    if (!isUsable(user, now))
-        return { ok: false, code: user.status === "blocked" ? "blocked" : "suspended" };
-    if (user.emailVerifiedAt === null) return { ok: false, code: "unverified" };
-    if (user.status === "suspended") {
-        // The suspension has ended: reactivate the account.
-        db.update(users)
-            .set({ status: "active", suspended_until: null })
-            .where(eq(users.id, user.id))
-            .run();
-    }
-    const token = createSession(db, user.id, now);
-    markLogin(db, user.id, now);
-    logAudit(db, { action: "user.login", actorId: user.id, targetUserId: user.id, ip }, now);
-    return { ok: true, token, user };
+    const id = user.id;
+    return db.transaction(
+        () => {
+            const user = getUser(db, id);
+            if (!user || verified !== passwordState(db, id))
+                return { ok: false, code: "invalid" } as const;
+            if (!isUsable(user, now))
+                return {
+                    ok: false,
+                    code: user.status === "blocked" ? "blocked" : "suspended",
+                } as const;
+            if (user.emailVerifiedAt === null) return { ok: false, code: "unverified" } as const;
+            if (user.status === "suspended") {
+                // The suspension has ended: reactivate the account.
+                db.update(users)
+                    .set({ status: "active", suspended_until: null })
+                    .where(eq(users.id, user.id))
+                    .run();
+            }
+            const token = createSession(db, user.id, now);
+            markLogin(db, user.id, now);
+            logAudit(
+                db,
+                { action: "user.login", actorId: user.id, targetUserId: user.id, ip },
+                now,
+            );
+            return { ok: true, token, user } as const;
+        },
+        { behavior: "immediate" },
+    );
 }
 
 /**
- * Emails a reset link if the address belongs to an account. Always returns the same way, so the
- * form cannot be used to find out which addresses have accounts.
+ * Emails a reset link if the address belongs to an account. Always returns the same way, and
+ * without waiting for the email, so the form cannot be used to find out which addresses have
+ * accounts.
  */
 export async function requestReset(
     db: Db,
@@ -156,7 +182,7 @@ export async function requestReset(
     if (user === null || user.status === "blocked") return;
     if (!limiter.hit(`reset:user:${user.id}`)) return;
     const token = createEmailToken(db, user.id, "reset");
-    await deliver(mailer, accountEmail("reset", text, user, `${baseUrl}/reset/?token=${token}`));
+    void deliver(mailer, accountEmail("reset", text, user, `${baseUrl}/reset/?token=${token}`));
 }
 
 /** Sets a new password from a reset link and signs the person out everywhere. */
@@ -165,22 +191,28 @@ export async function resetPassword(
     token: string,
     password: string,
     ip: string | null,
-    now = new Date(),
+    now?: Date,
 ): Promise<{ ok: true } | { ok: false; errors: FieldError[] } | { ok: false; code: "token" }> {
     const userId = peekEmailToken(db, token, "reset", now);
     const user = userId === null ? null : getUser(db, userId);
     if (user === null) return { ok: false, code: "token" };
     const errors = passwordErrors(password, user.username, user.email);
     if (errors.length > 0) return { ok: false, errors };
-    if (useEmailToken(db, token, "reset", now) === null) return { ok: false, code: "token" };
-    await setPassword(db, user, password);
-    deleteUserSessions(db, user.id);
-    logAudit(
-        db,
-        { action: "user.password_reset", actorId: user.id, targetUserId: user.id, ip },
-        now,
+    const hash = await hashPassword(password);
+    return db.transaction(
+        () => {
+            if (useEmailToken(db, token, "reset", now) !== user.id)
+                return { ok: false, code: "token" } as const;
+            replacePassword(db, user.id, hash);
+            logAudit(
+                db,
+                { action: "user.password_reset", actorId: user.id, targetUserId: user.id, ip },
+                now,
+            );
+            return { ok: true } as const;
+        },
+        { behavior: "immediate" },
     );
-    return { ok: true };
 }
 
 /** Changes the password after checking the current one. Other sessions are signed out. */
@@ -195,12 +227,31 @@ export async function changePassword(
     | { ok: false; errors: FieldError[] }
     | { ok: false; code: "wrong-password" }
 > {
-    if (!(await verifyPassword(db, user.id, current))) return { ok: false, code: "wrong-password" };
-    const errors = await setPassword(db, user, next);
+    const verified = await verifiedPasswordState(db, user.id, current);
+    if (verified === null) return { ok: false, code: "wrong-password" };
+    const errors = passwordErrors(next, user.username, user.email);
     if (errors.length > 0) return { ok: false, errors };
-    deleteUserSessions(db, user.id);
-    logAudit(db, { action: "user.password_change", actorId: user.id, targetUserId: user.id, ip });
-    return { ok: true, token: createSession(db, user.id) };
+    const hash = await hashPassword(next);
+    return db.transaction(
+        () => {
+            if (verified !== passwordState(db, user.id))
+                return { ok: false, code: "wrong-password" } as const;
+            replacePassword(db, user.id, hash);
+            logAudit(db, {
+                action: "user.password_change",
+                actorId: user.id,
+                targetUserId: user.id,
+                ip,
+            });
+            return { ok: true, token: createSession(db, user.id) } as const;
+        },
+        { behavior: "immediate" },
+    );
+}
+
+function verificationEmail(db: Db, text: TextFn, user: User, baseUrl: string): MailMessage {
+    const token = createEmailToken(db, user.id, "verify");
+    return accountEmail("verify", text, user, `${baseUrl}/verify/?token=${token}`);
 }
 
 // Registration has already persisted the user. A reset request must respond identically

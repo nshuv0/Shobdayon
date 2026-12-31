@@ -48,7 +48,7 @@ export type Comment = {
     body: string;
 };
 
-/** Closed lists, mirrored by the CHECK constraints of migration 4. */
+/** Closed lists, mirrored by the CHECK constraints in `src/db/schema.ts`. */
 export const VERSION_KINDS = [
     "baseline",
     "edit",

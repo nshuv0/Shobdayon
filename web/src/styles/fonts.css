@@ -1,6 +1,6 @@
 /*
  * English: Figtree, set 5% larger so its letters are as tall as Kohinoor's. Declared here instead
- * of importing the package's CSS, which cannot set a size. Bangla is in global.css (--sans).
+ * of importing the package's CSS, which cannot set a size. Bangla is in base.css (--sans).
  */
 @font-face {
     font-family: "Figtree";

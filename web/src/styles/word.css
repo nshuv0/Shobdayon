@@ -1,0 +1,495 @@
+/* Word page: a printed-dictionary entry */
+.word-view {
+    max-width: 46rem;
+}
+
+.word-head {
+    display: flex;
+    flex-wrap: wrap;
+    align-items: baseline;
+    gap: 0.3rem 1rem;
+    padding-bottom: 0.45rem;
+    border-bottom: 1px solid var(--rule-strong);
+}
+
+.headword {
+    font-weight: 500;
+    font-size: clamp(1.65rem, 5vw, 2.1rem);
+    overflow-wrap: anywhere;
+    line-height: 1.3;
+    margin: 0;
+}
+
+.word-actions {
+    margin-left: auto;
+    display: flex;
+    gap: 0.8rem;
+    font-size: 0.9rem;
+}
+
+/* Which of several words with one spelling this is */
+.homograph {
+    margin-inline-start: 0.1em;
+    font-size: 0.6em;
+    color: var(--muted);
+}
+
+.same-spelling {
+    display: flex;
+    flex-wrap: wrap;
+    gap: 0.3rem 1rem;
+    margin: 0 0 0.6rem;
+    color: var(--muted);
+}
+
+.same-meaning {
+    margin-inline-start: 0.5rem;
+    color: var(--muted);
+    font-size: 0.9rem;
+}
+
+.pron {
+    display: flex;
+    flex-wrap: wrap;
+    gap: 0.1rem 1.25rem;
+    margin: 0.6rem 0 0;
+    color: var(--muted);
+}
+
+.pron-item {
+    display: flex;
+    flex-wrap: wrap;
+    align-items: center;
+    gap: 0.45rem;
+}
+
+.word-main {
+    margin-top: 0.25rem;
+}
+
+/* #region Senses */
+.senses {
+    list-style: none;
+    margin: 0;
+    padding: 0;
+}
+
+.sense {
+    display: grid;
+    grid-template-columns: 1.6rem minmax(0, 1fr);
+    overflow-wrap: anywhere;
+    gap: 0 0.5rem;
+    padding: 0.65rem 0 0.65rem 0.5rem;
+    margin-left: -0.5rem;
+    border-left: 3px solid transparent;
+}
+
+.sense + .sense {
+    border-top: 1px dotted var(--rule-strong);
+}
+
+.sense:target {
+    border-left-color: var(--accent);
+    background: color-mix(in srgb, var(--accent) 6%, transparent);
+}
+
+.sense-no {
+    color: var(--accent);
+    font-weight: 400;
+    font-size: 1.15rem;
+    text-align: right;
+}
+
+.definition {
+    font-size: 1.1rem;
+    line-height: 1.75;
+    margin: 0;
+}
+
+.gloss-en {
+    color: var(--muted);
+    margin: 0.1rem 0 0;
+}
+
+.labels {
+    font-size: 0.8rem;
+    color: var(--muted);
+    margin-right: 0.4rem;
+}
+
+.example {
+    margin: 0.65rem 0 0;
+    line-height: 1.75;
+    padding-left: 0.9rem;
+    border-left: 2px solid color-mix(in srgb, var(--accent) 45%, var(--rule));
+}
+
+.example p {
+    margin: 0;
+}
+
+.example .meta,
+.cite {
+    color: var(--muted);
+    font-size: 0.82rem;
+}
+
+.cite a {
+    color: inherit;
+}
+/* #endregion */
+
+/* Pictures and recordings */
+.word-figure {
+    margin: 0.6rem 0 0;
+    display: grid;
+    gap: 0.25rem;
+    justify-items: start;
+}
+
+.word-figure img {
+    max-width: min(100%, 26rem);
+    height: auto;
+    border-radius: var(--radius);
+    border: 1px solid var(--rule);
+}
+
+.word-figure figcaption {
+    font-size: 0.85rem;
+    color: var(--muted);
+}
+
+.pron-audio {
+    height: 2rem;
+    vertical-align: middle;
+    margin-inline-start: 0.4rem;
+    max-width: 14rem;
+}
+
+/* On the word page the facts close the entry under a rule. */
+.facts-side {
+    margin: 1.75rem 0 0;
+    padding-top: 1rem;
+    border-top: 1px solid var(--rule-strong);
+}
+
+.origin-cite {
+    display: block;
+}
+
+.word-reports {
+    max-width: 46rem;
+    overflow-wrap: anywhere;
+}
+
+.word-reader {
+    max-width: none;
+}
+
+.word-reader .word-head {
+    border-bottom: 2px solid var(--ink);
+    padding-bottom: 0.8rem;
+}
+
+.word-reader .headword {
+    font-size: clamp(2.15rem, 5vw, 3rem);
+    font-weight: 600;
+}
+
+.word-main,
+.recording {
+    min-width: 0;
+    overflow-wrap: anywhere;
+}
+
+.word-reader .word-main {
+    margin-top: 1.3rem;
+}
+
+.word-main section:first-child .pos-heading {
+    margin-top: 0;
+}
+
+.word-reader .definition {
+    font-size: 1.22rem;
+    line-height: 1.6;
+}
+
+.word-reader .sense {
+    padding-block: 1rem;
+}
+
+.sense-relations,
+.usage-line,
+.recording {
+    display: flex;
+    align-items: baseline;
+    flex-wrap: wrap;
+    gap: 0.3rem 0.75rem;
+    margin-top: 0.55rem;
+}
+
+.sense-relations > span,
+.usage-line,
+.reading-region,
+.word-count {
+    color: var(--muted);
+    font-size: 0.9rem;
+}
+
+.word-more {
+    margin: 0.8rem 0;
+    border-block: 1px solid var(--rule);
+    padding-block: 0.7rem;
+}
+
+.word-more summary {
+    cursor: pointer;
+    font-size: 1.08rem;
+    font-weight: 600;
+}
+
+.form-match,
+.usage-example {
+    margin: 0.8rem 0;
+    padding: 0.7rem 1rem;
+    border-inline-start: 3px solid var(--accent);
+    background: var(--accent-wash);
+    overflow-wrap: anywhere;
+}
+
+.form-match strong,
+.word-form.matched {
+    color: var(--accent);
+    font-weight: 600;
+}
+
+.recording {
+    margin-top: 0;
+    align-items: center;
+}
+
+.recording audio {
+    max-width: min(13rem, 100%);
+    margin-left: 0;
+}
+
+/* #region Forms */
+/* Six columns in every table, so forms start at the same place on every word. */
+.form-table {
+    width: 100%;
+    margin-top: 0.7rem;
+    border-collapse: separate;
+    border-spacing: 0;
+    table-layout: fixed;
+}
+
+.form-table col:first-child {
+    width: 19.5%;
+}
+
+.form-table th,
+.form-table td {
+    padding: 0.34rem 0.75rem;
+    text-align: start;
+    vertical-align: baseline;
+    font-weight: 400;
+}
+
+.form-table th {
+    color: var(--muted);
+    font-size: 0.92rem;
+}
+
+.form-table thead th {
+    padding-bottom: 0.45rem;
+    vertical-align: bottom;
+}
+
+.form-table thead th:has(b) {
+    vertical-align: top;
+}
+
+.form-table thead b {
+    display: block;
+    color: var(--ink);
+    font-size: 1.04rem;
+    font-weight: 600;
+}
+
+.form-table thead small {
+    display: block;
+    font-size: 0.78rem;
+    line-height: 1.35;
+}
+
+/* Each group of rows sits on its own panel. */
+.form-table tbody > tr > * {
+    background: color-mix(in srgb, var(--sunken) 45%, transparent);
+}
+
+.form-table tbody td {
+    font-size: 1.1rem;
+}
+
+.form-table tbody > tr:first-child > * {
+    padding-top: 0.75rem;
+}
+
+.form-table tbody > tr:last-child > * {
+    padding-bottom: 0.75rem;
+}
+
+.form-table tbody > tr:first-child > :first-child {
+    border-start-start-radius: var(--radius-lg);
+}
+
+.form-table tbody > tr:first-child > :last-child {
+    border-start-end-radius: var(--radius-lg);
+}
+
+.form-table tbody > tr:last-child > :first-child {
+    border-end-start-radius: var(--radius-lg);
+}
+
+.form-table tbody > tr:last-child > :last-child {
+    border-end-end-radius: var(--radius-lg);
+}
+
+/* The space between two panels. */
+.form-table tbody + tbody::before {
+    content: "";
+    display: block;
+    height: 0.7rem;
+}
+
+.form-table tbody > tr:hover > * {
+    background: var(--accent-wash);
+}
+
+.no-forms {
+    margin: 0.6rem 0 0;
+    color: var(--muted);
+}
+
+.no-form {
+    color: var(--rule-strong);
+}
+
+.form-switch {
+    display: inline-flex;
+    gap: 0.2rem;
+    margin-top: 0.8rem;
+    padding: 0.2rem;
+    border-radius: var(--radius-lg);
+    background: color-mix(in srgb, var(--sunken) 60%, transparent);
+}
+
+.form-switch label {
+    position: relative;
+    cursor: pointer;
+}
+
+.form-switch input {
+    position: absolute;
+    inset: 0;
+    margin: 0;
+    opacity: 0;
+    cursor: pointer;
+}
+
+.form-switch span {
+    display: grid;
+    align-items: center;
+    min-height: 2.1rem;
+    padding: 0.25rem 0.9rem;
+    border-radius: var(--radius);
+    color: var(--muted);
+    font-size: 0.92rem;
+}
+
+.form-switch input:checked + span {
+    background: var(--surface);
+    color: var(--ink);
+    font-weight: 600;
+    box-shadow: 0 1px 2px rgb(48 26 14 / 14%);
+}
+
+.form-switch input:focus-visible + span {
+    outline: 3px solid var(--accent);
+    outline-offset: 2px;
+}
+
+/* Both styles are in the page, so the switch works without scripts. */
+.form-styles:has([value="chalit"]:checked) > [data-style="sadhu"],
+.form-styles:has([value="sadhu"]:checked) > [data-style="chalit"] {
+    display: none;
+}
+/* #endregion */
+
+@media (max-width: 60rem) {
+    .form-table th,
+    .form-table td {
+        padding-inline: 0.5rem;
+    }
+}
+
+@media (max-width: 47rem) {
+    .word-reader .word-actions {
+        margin-left: 0;
+        flex-wrap: wrap;
+    }
+
+    /* On a phone each row becomes a short list: the column's name, then the form. */
+    .form-table,
+    .form-table tbody,
+    .form-table tbody tr {
+        display: block;
+    }
+
+    .form-table thead,
+    .form-table colgroup,
+    .form-table .filler,
+    .form-table tbody + tbody::before {
+        display: none;
+    }
+
+    .form-table tbody {
+        margin-bottom: 0.8rem;
+        padding: 0.9rem 1rem;
+        border-radius: var(--radius-lg);
+        background: color-mix(in srgb, var(--sunken) 45%, transparent);
+    }
+
+    .form-table tbody > tr + tr {
+        margin-top: 1.1rem;
+    }
+
+    .form-table tbody > tr:nth-child(n) > * {
+        padding: 0.3rem 0;
+        background: none;
+    }
+
+    .form-table tbody th {
+        display: block;
+        color: var(--ink);
+        font-size: 1rem;
+        font-weight: 600;
+    }
+
+    .form-table tbody td {
+        display: grid;
+        grid-template-columns: 8rem minmax(0, 1fr);
+        align-items: baseline;
+    }
+
+    .form-table tbody td::before {
+        content: attr(data-column);
+        color: var(--muted);
+        font-size: 0.92rem;
+    }
+
+    .form-table tbody td[data-column=""] {
+        display: block;
+    }
+}

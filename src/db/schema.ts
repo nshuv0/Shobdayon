@@ -13,8 +13,8 @@ import {
 // The database model, described once. `bun run db:generate` compares this file with the last
 // snapshot in drizzle/ and writes the next migration. Property names equal column names.
 //
-// Not described here (Drizzle cannot): STRICT and WITHOUT ROWID, which the first migration
-// (drizzle/0000_*.sql) gives the tables that existed then, and the English search index
+// Not described here (Drizzle cannot): STRICT and WITHOUT ROWID, which the baseline
+// (drizzle/0000_baseline.sql) gives the older tables, and the English search index
 // `search_en` with its two triggers on `search_terms`.
 
 // #region Word data
@@ -112,6 +112,7 @@ export const senses = sqliteTable(
         part_of_speech: text().notNull(),
         definition_bn: text(),
         definition_en: text(),
+        usage: text(),
     },
     (t) => [unique("senses_entry_id_position_unique").on(t.entry_id, t.position)],
 );
@@ -151,6 +152,7 @@ export const examples = sqliteTable(
         text_bn: text().notNull(),
         translation_en: text(),
         origin: text().notNull(),
+        usage: text(),
     },
     (t) => [unique("examples_sense_id_position_unique").on(t.sense_id, t.position)],
 );
@@ -167,6 +169,7 @@ export const relations = sqliteTable(
         target_entry: text(),
         target_sense: text(),
         target_lemma: text(),
+        usage: text(),
     },
     (t) => [
         primaryKey({ columns: [t.sense_id, t.position] }),
@@ -212,6 +215,7 @@ export const forms = sqliteTable(
         text: text().notNull(),
         type: text().notNull(),
         normalized: text(),
+        usage: text(),
     },
     (t) => [
         unique("forms_entry_id_position_unique").on(t.entry_id, t.position),
@@ -246,6 +250,7 @@ export const pronunciations = sqliteTable(
         region: text(),
         audio_file: text(),
         audio_contributor: text(),
+        usage: text(),
     },
     (t) => [
         unique("pronunciations_entry_id_position_unique").on(t.entry_id, t.position),
@@ -295,7 +300,7 @@ export const citations = sqliteTable(
 );
 
 // English search: one row per distinct gloss or English definition of an entry. The FTS5 table
-// `search_en` indexes it, kept in step by triggers (see the first migration).
+// `search_en` indexes it, kept in step by triggers (see drizzle/0000_baseline.sql).
 export const search_terms = sqliteTable(
     "search_terms",
     {

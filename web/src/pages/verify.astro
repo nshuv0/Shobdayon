@@ -1,10 +1,13 @@
 ---
 import { requestVerification, verifyEmail } from "../../../src/auth/flows";
+import { peekEmailToken } from "../../../src/auth/tokens";
 import Base from "../layouts/Base.astro";
 import { baseUrl, clientIp, field, getMailer, limiter } from "../lib/auth";
 import { db } from "../lib/db";
 
-const requested = Astro.request.method === "POST";
+const post = Astro.request.method === "POST";
+const token = Astro.url.searchParams.get("token") ?? "";
+const requested = post && token === "";
 if (requested) {
     const form = await Astro.request.formData();
     await requestVerification(
@@ -17,11 +20,12 @@ if (requested) {
         limiter,
     );
 }
-const token = requested ? "" : (Astro.url.searchParams.get("token") ?? "");
-// Opening the link again after it worked (or from an inbox preview) should not look like a failure.
+// Opening the link again after it worked should not look like a failure.
 const ok =
-    (token !== "" && verifyEmail(db(), token)) ||
+    (post && token !== "" && verifyEmail(db(), token)) ||
     (Astro.locals.user?.emailVerifiedAt ?? null) !== null;
+// The link is only used when the button is pressed, so mail scanners that open links don't spend it.
+const ask = !ok && !post && token !== "" && peekEmailToken(db(), token, "verify") !== null;
 ---
 <Base title={`${t("verify.title")}: ${t("site.name")}`}>
     <div class="form-page">
@@ -30,6 +34,13 @@ const ok =
                 <h1 class="title">{t("verify.done")}</h1>
                 <p>{t("verify.thanks")}</p>
                 <p><a href={Astro.locals.user === null ? "/login/" : "/"}>{t("verify.continue")}</a></p>
+            </>
+        ) : ask ? (
+            <>
+                <h1 class="title">{t("verify.title")}</h1>
+                <form class="form" method="post">
+                    <button class="btn" type="submit">{t("verify.confirm")}</button>
+                </form>
             </>
         ) : (
             <>

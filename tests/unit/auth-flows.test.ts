@@ -2,6 +2,7 @@ import { describe, expect, test } from "bun:test";
 import { eq } from "drizzle-orm";
 import { listAudit } from "../../src/auth/audit";
 import {
+    ACCOUNT_ATTEMPTS,
     changePassword,
     login,
     requestReset,
@@ -12,6 +13,7 @@ import {
     verifyEmail,
 } from "../../src/auth/flows";
 import { createSession, sessionUser } from "../../src/auth/sessions";
+import { createEmailToken, peekEmailToken } from "../../src/auth/tokens";
 import { getUser } from "../../src/auth/users";
 import { type Connection, openDatabase } from "../../src/db/open";
 import { audit_log, sessions, users } from "../../src/db/schema";
@@ -130,6 +132,26 @@ describe("login", () => {
         });
     });
 
+    test("one address cannot lock an account for everyone else", async () => {
+        const { db } = await registered();
+        const limiter = new RateLimiter(3, 900_000);
+        for (let i = 0; i < 4; i++) await login(db, "nayef", "bad password", "3.3.3.3", limiter);
+        expect((await login(db, "nayef", PASSWORD, "4.4.4.4", limiter)).ok).toBe(true);
+    });
+
+    test("guesses from many addresses stop, alike for known and unknown names", async () => {
+        const { db } = await registered();
+        const limiter = new RateLimiter(3, 900_000);
+        for (const name of ["nayef", "nobody"]) {
+            // At once, to keep the test short; attempts are counted in the order made.
+            const tries = Array.from({ length: ACCOUNT_ATTEMPTS + 1 }, (_, i) =>
+                login(db, name, "bad password", `10.0.0.${i}`, limiter),
+            );
+            const codes = (await Promise.all(tries)).map((r) => (r.ok ? "ok" : r.code));
+            expect(codes.indexOf("rate")).toBe(ACCOUNT_ATTEMPTS);
+        }
+    }, 60_000);
+
     test("blocked and suspended accounts say so only after a correct password", async () => {
         const { db, userId } = await registered();
         const limiter = new RateLimiter(100, 900_000);
@@ -165,6 +187,42 @@ describe("password reset", () => {
             await requestReset(db, mailer, TEXT, "N@Example.org", BASE, null, limiter),
         ).toBeUndefined();
         expect(sent).toHaveLength(1);
+    });
+
+    test("the answer does not wait for the mail server, which would show who has an account", async () => {
+        const { db } = await registered(false);
+        const started: string[] = [];
+        const stuck = (m: MailMessage) => {
+            started.push(m.to);
+            return new Promise<void>(() => {});
+        };
+        const answered = (work: Promise<void>) =>
+            Promise.race([work.then(() => "answered"), Bun.sleep(1000).then(() => "waiting")]);
+        const limiter = new RateLimiter(10, 900_000);
+        const email = "n@example.org";
+        expect(await answered(requestReset(db, stuck, TEXT, email, BASE, null, limiter))).toBe(
+            "answered",
+        );
+        expect(
+            await answered(requestVerification(db, stuck, TEXT, email, BASE, null, limiter)),
+        ).toBe("answered");
+        expect(started).toEqual([email, email]);
+    });
+
+    test("only one concurrent reset can complete, and verification tokens survive", async () => {
+        const { db, userId } = await registered();
+        const a = createEmailToken(db, userId, "reset"),
+            b = createEmailToken(db, userId, "reset");
+        const verify = createEmailToken(db, userId, "verify");
+        const results = await Promise.all([
+            resetPassword(db, a, "another long password", null),
+            resetPassword(db, b, "a different password", null),
+        ]);
+        expect(results.filter((r) => r.ok)).toHaveLength(1);
+        expect(results).toContainEqual({ ok: false, code: "token" });
+        expect(peekEmailToken(db, verify, "verify")).toBe(userId);
+        expect(peekEmailToken(db, a, "reset")).toBeNull();
+        expect(peekEmailToken(db, b, "reset")).toBeNull();
     });
 
     test("a reset checks the password first, then signs out every session", async () => {
@@ -211,7 +269,9 @@ describe("changePassword", () => {
             ok: false,
             code: "wrong-password",
         });
+        const pending = createEmailToken(db, userId, "reset");
         const r = await changePassword(db, user, PASSWORD, "a brand new password", null);
+        expect(peekEmailToken(db, pending, "reset")).toBeNull();
         expect(r.ok).toBe(true);
         if (r.ok && "token" in r) expect(sessionUser(db, r.token)?.id).toBe(userId);
     });

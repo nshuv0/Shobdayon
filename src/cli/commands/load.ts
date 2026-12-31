@@ -1,6 +1,8 @@
 import { readFileSync } from "node:fs";
 import { dirname, join } from "node:path";
 import { entryCount, writeEntry } from "../../db/entries";
+import { entry_versions, import_records } from "../../db/schema";
+import { countUses, indexReady } from "../../db/search-index";
 import { syncSources } from "../../db/sources";
 import { fileLines } from "../../import/util";
 import type { LexicalEntry } from "../../schema/entry";
@@ -8,6 +10,7 @@ import type { Source } from "../../schema/source";
 import { EXPORT_SOURCES } from "../../store/exports";
 import { isFile } from "../../store/fs";
 import { decodeEntry } from "../../store/read";
+import { checkDataset, toIndexEntry } from "../../validation/dataset-rules";
 import {
     createSchemaValidators,
     defaultSchemaSource,
@@ -70,6 +73,12 @@ export async function runLoad(file: string, opts: { db: string; data: string }):
                 seen.add(entry.id);
                 entries.push(entry);
             }
+            if (errors.length === 0) {
+                for (const f of checkDataset(entries.map((e) => toIndexEntry(e.id, e)))) {
+                    if (f.severity === "error")
+                        errors.push(`${f.file} ${f.code} ${f.path}: ${f.message}`);
+                }
+            }
             if (errors.length > 0) {
                 const more =
                     errors.length > MAX_REPORTED ? `\n… ${errors.length - MAX_REPORTED} more` : "";
@@ -78,10 +87,35 @@ export async function runLoad(file: string, opts: { db: string; data: string }):
                 );
                 return 1;
             }
-            db.transaction(() => {
-                syncSources(db, [...sources.values()]);
-                for (const entry of entries) writeEntry(db, entry);
-            });
+            const loaded = db.transaction(
+                () => {
+                    if (
+                        entryCount(db) ||
+                        db
+                            .select({ id: entry_versions.entry_id })
+                            .from(entry_versions)
+                            .limit(1)
+                            .get() ||
+                        db
+                            .select({ id: import_records.entry_id })
+                            .from(import_records)
+                            .limit(1)
+                            .get()
+                    )
+                        return false;
+                    syncSources(db, [...sources.values()]);
+                    for (const entry of entries) writeEntry(db, entry);
+                    if (indexReady(db)) countUses(db);
+                    return true;
+                },
+                { behavior: "immediate" },
+            );
+            if (!loaded) {
+                process.stderr.write(
+                    "Load requires a database without entries, history or import records.\n",
+                );
+                return 1;
+            }
             process.stdout.write(`Loaded ${entries.length} entries into ${opts.db}\n`);
             return 0;
         } finally {

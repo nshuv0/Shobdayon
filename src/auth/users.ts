@@ -1,8 +1,9 @@
 import { and, count, desc, eq, like, ne, type SQL, sql } from "drizzle-orm";
 import type { Db } from "../db/open";
-import { email_tokens, proposals, sessions, users } from "../db/schema";
+import { content_proposals, email_tokens, proposals, sessions, users } from "../db/schema";
 import { searchKey } from "../text/unicode";
 import { logAudit } from "./audit";
+import { eraseCredits } from "./credits";
 import { type KeyRing, lookupKey, seal, unseal } from "./crypto";
 import { canManageUser, type Refusal, type Role, type Status } from "./permissions";
 
@@ -73,30 +74,37 @@ export async function registerUser(
     const email = input.email.trim();
     const errors: FieldError[] = [];
     if (!USERNAME_RE.test(username)) errors.push("username.invalid");
-    else if (getUserByUsername(db, username) !== null) errors.push("username.taken");
     if (email.length > 254 || !EMAIL_RE.test(email)) errors.push("email.invalid");
-    else if (findByEmail(db, email) !== null) errors.push("email.taken");
+    errors.push(...takenErrors(db, username, email));
     errors.push(...passwordErrors(input.password, username, email));
     if (errors.length > 0) return { ok: false, errors };
 
     const hash = await hashPassword(input.password);
-    const row = db
-        .insert(users)
-        .values({
-            username,
-            username_key: usernameKey(username),
-            email: seal("users.email", email),
-            email_key: emailKey(email),
-            password_hash: hash,
-            role: "contributor",
-            status: "active",
-            created_at: now.toISOString(),
-        })
-        .returning({ id: users.id })
-        .get();
-    const user = row === undefined ? null : getUser(db, row.id);
-    if (user === null) throw new Error("User insert returned no row");
-    return { ok: true, user };
+    return db.transaction(
+        () => {
+            // Someone else may have registered the same name while the password was hashed.
+            const taken = takenErrors(db, username, email);
+            if (taken.length > 0) return { ok: false, errors: taken } as const;
+            const row = db
+                .insert(users)
+                .values({
+                    username,
+                    username_key: usernameKey(username),
+                    email: seal("users.email", email),
+                    email_key: emailKey(email),
+                    password_hash: hash,
+                    role: "contributor",
+                    status: "active",
+                    created_at: now.toISOString(),
+                })
+                .returning({ id: users.id })
+                .get();
+            const user = row === undefined ? null : getUser(db, row.id);
+            if (user === null) throw new Error("User insert returned no row");
+            return { ok: true, user } as const;
+        },
+        { behavior: "immediate" },
+    );
 }
 
 /** Problems with a new password; empty when it is acceptable. */
@@ -130,25 +138,49 @@ export function findUserByLogin(db: Db, login: string): User | null {
 }
 
 export async function verifyPassword(db: Db, userId: number, password: string): Promise<boolean> {
+    return (await verifiedPasswordState(db, userId, password)) !== null;
+}
+
+/** The sealed credential that was verified. Recheck it after asynchronous work. */
+export async function verifiedPasswordState(
+    db: Db,
+    userId: number,
+    password: string,
+): Promise<string | null> {
+    const stored = passwordState(db, userId);
+    if (!stored || !(await Bun.password.verify(password, unseal("users.password_hash", stored))))
+        return null;
+    return stored;
+}
+
+export function passwordState(db: Db, userId: number): string | null {
     const row = db
         .select({ password_hash: users.password_hash })
         .from(users)
         .where(eq(users.id, userId))
         .get();
-    // A deleted account has no password hash.
-    if (row === undefined || row.password_hash === "") return false;
-    return Bun.password.verify(password, unseal("users.password_hash", row.password_hash));
+    return row?.password_hash || null;
 }
 
 /** Sets a new password if it passes the rules; returns the problems otherwise. */
 export async function setPassword(db: Db, user: User, password: string): Promise<FieldError[]> {
     const errors = passwordErrors(password, user.username, user.email);
     if (errors.length > 0) return errors;
-    db.update(users)
-        .set({ password_hash: await hashPassword(password) })
-        .where(eq(users.id, user.id))
-        .run();
+    const hash = await hashPassword(password);
+    db.transaction(() => replacePassword(db, user.id, hash));
     return [];
+}
+
+/** Within the caller's transaction, retire all old sessions and password-reset links. */
+export function replacePassword(db: Db, id: number, hash: string): void {
+    db.update(users)
+        .set({ password_hash: hash })
+        .where(and(eq(users.id, id), ne(users.password_hash, "")))
+        .run();
+    db.delete(email_tokens)
+        .where(and(eq(email_tokens.user_id, id), eq(email_tokens.purpose, "reset")))
+        .run();
+    db.delete(sessions).where(eq(sessions.user_id, id)).run();
 }
 
 /** Active, or suspended with the end date passed. */
@@ -239,7 +271,8 @@ export function setStatus(
  * Deletes the person's own account (never a super admin's: that role is handed over first, so
  * the site always has someone in charge): erases email, password and username (replaced by
  * `deleted:<id>`, which registration cannot produce), blocks it, ends its sessions and email
- * tokens and withdraws its pending proposals. Its versions and comments stay, by "deleted user".
+ * tokens and withdraws its pending proposals, for words and for site pages. Its versions and
+ * comments stay, by "deleted user".
  */
 export async function deleteAccount(
     db: Db,
@@ -248,32 +281,50 @@ export async function deleteAccount(
     now = new Date(),
 ): Promise<"password" | "superadmin" | null> {
     if (user.role === "superadmin") return "superadmin";
-    if (!(await verifyPassword(db, user.id, password))) return "password";
+    const verified = await verifiedPasswordState(db, user.id, password);
+    if (verified === null) return "password";
     const at = now.toISOString();
     const placeholder = `deleted:${user.id}`;
-    db.transaction(() => {
-        db.update(users)
-            .set({
-                username: placeholder,
-                username_key: placeholder,
-                email: "",
-                email_key: placeholder,
-                password_hash: "",
-                status: "blocked",
-                suspended_until: null,
-                deleted_at: at,
-            })
-            .where(eq(users.id, user.id))
-            .run();
-        db.delete(sessions).where(eq(sessions.user_id, user.id)).run();
-        db.delete(email_tokens).where(eq(email_tokens.user_id, user.id)).run();
-        db.update(proposals)
-            .set({ status: "withdrawn", review_note: "account deleted", updated_at: at })
-            .where(and(eq(proposals.author_id, user.id), eq(proposals.status, "pending")))
-            .run();
-        logAudit(db, { action: "user.delete", actorId: user.id, targetUserId: user.id }, now);
-    });
-    return null;
+    return db.transaction(
+        () => {
+            if (passwordState(db, user.id) !== verified) return "password";
+            if (getUser(db, user.id)?.role === "superadmin") return "superadmin";
+            db.update(users)
+                .set({
+                    username: placeholder,
+                    username_key: placeholder,
+                    email: "",
+                    email_key: placeholder,
+                    password_hash: "",
+                    status: "blocked",
+                    suspended_until: null,
+                    deleted_at: at,
+                })
+                .where(eq(users.id, user.id))
+                .run();
+            db.delete(sessions).where(eq(sessions.user_id, user.id)).run();
+            db.delete(email_tokens).where(eq(email_tokens.user_id, user.id)).run();
+            for (const table of [proposals, content_proposals]) {
+                db.update(table)
+                    .set({ status: "withdrawn", review_note: "account deleted", updated_at: at })
+                    .where(and(eq(table.author_id, user.id), eq(table.status, "pending")))
+                    .run();
+            }
+            const creditsRemoved = eraseCredits(db, user.username, now);
+            logAudit(
+                db,
+                {
+                    action: "user.delete",
+                    details: creditsRemoved ? { creditsRemoved } : null,
+                    actorId: user.id,
+                    targetUserId: user.id,
+                },
+                now,
+            );
+            return null;
+        },
+        { behavior: "immediate" },
+    );
 }
 
 /**
@@ -346,8 +397,6 @@ export function usernameKey(username: string, ring?: KeyRing): string {
     return lookupKey("users.username_key", searchKey(username), ring);
 }
 
-// Private helpers
-
 function findByEmail(db: Db, email: string): User | null {
     const row = db
         .select(COLUMNS)
@@ -358,9 +407,17 @@ function findByEmail(db: Db, email: string): User | null {
 }
 
 /** The argon2id hash, encrypted so a copy of the database cannot be used to guess passwords. */
-async function hashPassword(password: string): Promise<string> {
+export async function hashPassword(password: string): Promise<string> {
     const hash = await Bun.password.hash(password, { algorithm: "argon2id" });
     return seal("users.password_hash", hash);
+}
+
+/** Which of the two another account already has. */
+function takenErrors(db: Db, username: string, email: string): FieldError[] {
+    const errors: FieldError[] = [];
+    if (getUserByUsername(db, username) !== null) errors.push("username.taken");
+    if (findByEmail(db, email) !== null) errors.push("email.taken");
+    return errors;
 }
 
 /** Refuses to leave no usable super admin (`newRole` null means the account is being disabled). */

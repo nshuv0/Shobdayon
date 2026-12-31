@@ -85,7 +85,8 @@ The browser asks the server while you type, but it gets back finished HTML, not 
    the header and footer around it.
 3. **Query.** `web/src/components/SearchResults.astro` calls `search()` in `web/src/lib/search.ts`,
    which finds and ranks the words, and turns the results into links.
-4. **Browser.** The script puts that HTML in the dropdown and changes the address to `/?q=...`.
+4. **Browser.** The script puts that HTML in the dropdown and, on the home page, changes the address
+   to `/?q=...`.
 
 Opening `/?q=...` directly shows the same dropdown, because the home page uses the same component.
 
@@ -154,7 +155,7 @@ is saved, and the script shows that page's preview in a dialog.
 |---|---|
 | What a page shows | Its file in `web/src/pages/`, then the components it uses |
 | Words on a button or label | `locales/bn.json` and `locales/en.json`, then see below |
-| Colours and spacing | `web/src/styles/global.css` |
+| Colours and spacing | `web/src/styles/`: `base.css` for the colours, then one file per area (listed in `global.css`) |
 | What data a page gets | `web/src/lib/db.ts` |
 | Who may do something | `src/auth/permissions.ts` |
 | What happens on save | `src/edit/` |

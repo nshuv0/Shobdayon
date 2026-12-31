@@ -43,9 +43,8 @@ const total = {
     removed: removed.total,
     pages: pageChanges.total,
 }[tab];
-// What waits on the two queues someone is waiting on; the unchecked words are a backlog, not a count.
-const waiting = queueCounts(db()).proposals;
-const waitingPages = listPageProposals(db(), { status: "pending", limit: 1, offset: 0 }).total;
+// Only the queues someone is waiting on get a count; the unchecked words are a backlog.
+const { proposals: waiting, pages: waitingPages } = queueCounts(db());
 ---
 <Admin title={t("admin.nav.review")} section="review">
     <h1 class="title">{t("admin.nav.review")}</h1>

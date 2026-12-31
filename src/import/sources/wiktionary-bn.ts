@@ -17,7 +17,7 @@ const SOURCE = "wiktionary-bn";
 const CATEGORY_PREFIXES = ["বিষয়শ্রেণী", "Category"];
 const FILE_PREFIXES = ["File", "Image", "চিত্র", "ফাইল"];
 
-// Section titles (NFC). Written as escapes would be unreadable here; they are plain Bengali.
+// Section titles (NFC), not written as escapes because those would be unreadable.
 const MEANING = "অর্থ";
 const ETYMOLOGY = "ব্যুৎপত্তি";
 const PRONUNCIATION = "উচ্চারণ";
