@@ -12,7 +12,7 @@ import { openExisting } from "./db";
 /**
  * Writes the public download: every entry as one canonical JSON line (sorted by ID) and the
  * source registry. Files are written beside their final name and renamed, so a reader never
- * sees a half-written dump. Exit: 0 ok, 2 IO.
+ * sees a half-written dump. Notes for editors are left out. Exit: 0 ok, 2 IO.
  */
 export async function runExport(opts: { db: string; out: string }): Promise<number> {
     try {
@@ -29,7 +29,7 @@ export async function runExport(opts: { db: string; out: string }): Promise<numb
                 revision: creditRevision(db),
             }));
             const writer = Bun.file(entriesPath + suffix).writer();
-            for (const entry of entries) {
+            for (const { editorial_note: _, ...entry } of entries) {
                 writer.write(`${JSON.stringify(JSON.parse(canonicalizeEntry(entry)))}\n`);
             }
             await writer.end();

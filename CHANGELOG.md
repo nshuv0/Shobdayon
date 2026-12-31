@@ -5,6 +5,24 @@ All notable changes to this project are documented here. The format follows
 
 ## [Unreleased]
 
+### Security
+
+- Links in the word data must start with `http://` or `https://`. A `javascript:` link in a citation
+  could run a script on the word page.
+- Signing in and changing the language no longer lead to another site through a crafted `next`.
+- Notes for editors show to reviewers only: not in a word's public history, and not in the download.
+- Pages send a content security policy and other security headers.
+- Password reset and verification requests are answered without waiting for the email; the delay
+  showed whether an account exists.
+- Failed sign-ins from one address no longer lock the account for its owner. The account page limits
+  password attempts.
+- An email is verified with a button on the page the link opens, so a mail scanner cannot use up the
+  link.
+- IP addresses and the names typed at failed sign-ins are deleted from the security records after 90
+  days. The privacy page says so; an existing database needs `shobdayon text import` for that text.
+- Comments, review notes and reasons have a length limit on the server. Used and expired email links
+  and sessions are deleted.
+
 ### Added
 
 - Regional and spoken usage: meanings, examples, forms, pronunciations and related words can say

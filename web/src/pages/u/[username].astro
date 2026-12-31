@@ -10,7 +10,7 @@ import { pageParam } from "../../lib/edit";
 import { bnNumber } from "../../lib/labels";
 import { num } from "../../lib/text";
 
-const person = getUserByUsername(db(), decodeURIComponent(Astro.params["username"] ?? ""));
+const person = getUserByUsername(db(), Astro.params["username"] ?? "");
 if (person === null || person.status === "blocked") return Astro.rewrite("/404/");
 const PAGE = 50;
 const page = pageParam(Astro.url);

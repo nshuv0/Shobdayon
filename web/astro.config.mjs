@@ -21,6 +21,9 @@ export default defineConfig({
     },
     vite: {
         server: { fs: { allow: [".."] } },
+        // Small scripts would otherwise be written into the page, where the content security policy
+        // (src/lib/security.ts) blocks them. Other files keep Vite's default.
+        build: { assetsInlineLimit: (file) => (file.endsWith(".js") ? false : undefined) },
         ssr: { external: ["bun:sqlite"] },
     },
 });

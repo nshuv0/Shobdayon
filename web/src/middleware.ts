@@ -6,6 +6,7 @@ import { SESSION_COOKIE } from "./lib/auth";
 import { db } from "./lib/db";
 import { checkLimits, tooManyRequests } from "./lib/limits";
 import { isMediaPath, serveMedia } from "./lib/media";
+import { secure } from "./lib/security";
 import { LANG_COOKIE, langOf, withLang } from "./lib/text";
 
 const HEALTH_ROUTE = "/api/health";
@@ -21,7 +22,7 @@ export const onRequest = defineMiddleware((context, next) => {
     // Astro can run middleware again while rendering an error page for this request.
     const rerun = currentRequestId() !== undefined;
     let log = true;
-    const handle = async () => {
+    const answer = async () => {
         context.locals.lang = langOf(context.cookies.get(LANG_COOKIE)?.value);
         const token = context.cookies.get(SESSION_COOKIE)?.value;
         context.locals.user = token === undefined ? null : sessionUser(db(), token);
@@ -34,10 +35,15 @@ export const onRequest = defineMiddleware((context, next) => {
         }
         if (isTooLarge(context.request.headers.get("content-length")))
             return new Response(null, { status: 413 });
-        const response = isMediaPath(context.url.pathname)
+        return isMediaPath(context.url.pathname)
             ? await serveMedia(context.url.pathname, context.request, context.locals.user)
             : await withLang(context.locals.lang, next);
-        return response;
+    };
+
+    const handle = async () => {
+        const response = await answer();
+        // The development server adds inline scripts of its own, which the policy would block.
+        return import.meta.env.DEV ? response : secure(response);
     };
 
     if (rerun) return handle();

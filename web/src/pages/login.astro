@@ -1,8 +1,9 @@
 ---
 import { login } from "../../../src/auth/flows";
 import Base from "../layouts/Base.astro";
-import { clientIp, field, limiter, safeNext, setSessionCookie } from "../lib/auth";
+import { clientIp, field, limiter, setSessionCookie } from "../lib/auth";
 import { db } from "../lib/db";
+import { safeNext } from "../lib/security";
 
 const next = safeNext(Astro.url.searchParams.get("next"));
 if (Astro.locals.user !== null) return Astro.redirect(next);

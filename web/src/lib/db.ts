@@ -1,10 +1,12 @@
 import { join } from "node:path";
 import { and, asc, count, desc, eq, gte, inArray, lt, sql } from "drizzle-orm";
+import { forgetOldRecords } from "../../../src/auth/audit";
 import { dbPathOf, settings } from "../../../src/config/settings";
 import { readEntry } from "../../../src/db/entries";
 import { type Connection, openDatabase } from "../../../src/db/open";
 import { entries, sense_glosses, senses } from "../../../src/db/schema";
 import { readSources } from "../../../src/db/sources";
+import { logger } from "../../../src/logging/logger";
 import type { LexicalEntry } from "../../../src/schema/entry";
 import type { Source } from "../../../src/schema/source";
 import { searchKey } from "../../../src/text/unicode";
@@ -27,6 +29,7 @@ export const DB_PATH = dbPathOf(settings());
 export const EXPORTS_DIR = join(DATA_DIR, "exports");
 
 const SEARCH_LIMIT = 20;
+const DAY_MS = 86_400_000;
 const collator = new Intl.Collator("bn");
 let connection: Connection | undefined;
 let letterCache: { at: number; letters: LetterCount[] } | undefined;
@@ -34,11 +37,14 @@ let letterCache: { at: number; letters: LetterCount[] } | undefined;
 /**
  * The connection, opened on first use and kept for the life of the server. It writes (accounts,
  * sessions) and applies pending migrations; the busy timeout lets the CLI write at the same time.
+ * Old security records are cleaned up now and once a day, as the privacy page promises.
  */
 export function db(): Connection {
     if (connection === undefined) {
         connection = openDatabase(DB_PATH);
         connection.$client.run("PRAGMA busy_timeout = 5000");
+        cleanUp(connection);
+        setInterval(cleanUp, DAY_MS, connection).unref();
     }
     return connection;
 }
@@ -288,4 +294,13 @@ function letterSlug(letter: string): string {
 
 function draft(status: string): 0 | 1 {
     return status === "approved" ? 0 : 1;
+}
+
+/** A failure (such as a busy database) waits for the next day; it must not stop the site. */
+function cleanUp(db: Connection): void {
+    try {
+        forgetOldRecords(db);
+    } catch (error) {
+        logger.write("error", { event: "audit.cleanup_failed" }, error);
+    }
 }

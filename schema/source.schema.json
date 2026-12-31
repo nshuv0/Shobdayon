@@ -35,7 +35,8 @@
         "anyOf": [
           {
             "type": "string",
-            "format": "uri"
+            "format": "uri",
+            "pattern": "^[hH][tT][tT][pP][sS]?://"
           },
           {
             "type": "null"
@@ -83,7 +84,8 @@
             "anyOf": [
               {
                 "type": "string",
-                "format": "uri"
+                "format": "uri",
+                "pattern": "^[hH][tT][tT][pP][sS]?://"
               },
               {
                 "type": "null"

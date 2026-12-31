@@ -120,9 +120,14 @@ const ETYMOLOGY: Kind<Etymology> = {
 /**
  * Field-level differences from `a` to `b` (either may be null: a new or removed word). Added
  * items have `before: null`, removed ones `after: null`. Order follows `b`, then items only in
- * `a`. `extensions` and `$schema` are ignored.
+ * `a`. `extensions` and `$schema` are ignored. `editorial_note` is left out unless `notes` says the
+ * reader may see it.
  */
-export function compareEntries(a: LexicalEntry | null, b: LexicalEntry | null): FieldChange[] {
+export function compareEntries(
+    a: LexicalEntry | null,
+    b: LexicalEntry | null,
+    opts: { notes?: boolean } = {},
+): FieldChange[] {
     const out: FieldChange[] = [];
     const top = (e: LexicalEntry | null): Record<string, string | null> =>
         e === null
@@ -131,7 +136,7 @@ export function compareEntries(a: LexicalEntry | null, b: LexicalEntry | null): 
                   lemma: e.lemma,
                   homograph: e.homograph === undefined ? null : String(e.homograph),
                   review: String(e.review.status),
-                  editorial_note: e.editorial_note ?? null,
+                  ...(opts.notes === true ? { editorial_note: e.editorial_note ?? null } : {}),
                   sources: citations(e.sources),
               };
     compareFields(top(a), top(b), "", out);

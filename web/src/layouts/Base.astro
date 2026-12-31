@@ -10,6 +10,7 @@ import { managesReports, reportCounts } from "../../../src/reports/reports";
 import Search from "../components/Search.astro";
 import { db } from "../lib/db";
 import { validationMessages } from "../lib/form-validation";
+import { READY_SCRIPT, ROOT_SCRIPT } from "../lib/security";
 import { num } from "../lib/text";
 
 type Props = {
@@ -52,24 +53,7 @@ const nav = [
         {description !== undefined && <meta name="description" content={description} />}
         {noindex && <meta name="robots" content="noindex" />}
         <ClientRouter />
-        <script is:inline>
-            // Set before first paint, and again on every page change (the router swaps the <html>
-            // attributes): "js" for the loading styles, "ready" once a page is in place, and the
-            // saved theme; light until someone picks dark.
-            function setUpRoot() {
-                const root = document.documentElement;
-                root.classList.add("js");
-                try {
-                    root.dataset.theme =
-                        localStorage.getItem("theme") === "dark" ? "dark" : "light";
-                } catch {}
-            }
-            setUpRoot();
-            document.addEventListener("astro:after-swap", () => {
-                setUpRoot();
-                document.documentElement.classList.add("ready");
-            });
-        </script>
+        <script is:inline set:html={ROOT_SCRIPT}></script>
     </head>
     <body class={wide ? "is-wide" : undefined} data-validation={JSON.stringify(validationMessages(t))}>
         <header class="site-header">
@@ -140,10 +124,7 @@ const nav = [
                 {t("footer.text")} <a href="/reports/">{t("footer.reports")}</a> · <a href="/privacy/">{t("footer.privacy")}</a> · <a href="/terms/">{t("footer.terms")}</a>
             </div>
         </footer>
-        <script is:inline>
-            // The whole page has arrived: show it (see "Loading" in base.css).
-            document.documentElement.classList.add("ready");
-        </script>
+        <script is:inline set:html={READY_SCRIPT}></script>
         <script>
             import "../scripts/form-validation";
 

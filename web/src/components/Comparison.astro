@@ -1,4 +1,5 @@
 ---
+import { can } from "../../../src/auth/permissions";
 import { compareEntries } from "../../../src/edit/compare";
 import { explainChanges } from "../../../src/edit/explain";
 import type { LexicalEntry } from "../../../src/schema/entry";
@@ -7,12 +8,14 @@ import { codeName, num } from "../lib/text";
 /**
  * What changed between two versions of a word, in words: one block per meaning, form or other
  * item, with its changed fields as "before → after". The automatic credit the simple editor adds
- * is one line at the end instead of a row of its own.
+ * is one line at the end instead of a row of its own. Notes for editors show to reviewers only.
  */
 type Props = { before: LexicalEntry | null; after: LexicalEntry | null; fullUrls?: boolean };
 const { before, after } = Astro.props;
+const user = Astro.locals.user;
+const notes = user !== null && can(user.role, "changes.review");
 const { groups, credits } = explainChanges(
-    compareEntries(before, after),
+    compareEntries(before, after, { notes }),
     before,
     after,
     Astro.props.fullUrls,

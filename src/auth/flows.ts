@@ -26,6 +26,12 @@ import {
 /** Why sign-in failed. `invalid` covers both unknown accounts and wrong passwords. */
 export type LoginFailure = "rate" | "invalid" | "unverified" | "blocked" | "suspended";
 
+/**
+ * Sign-in attempts per account from all addresses together. Far above the limit per address, so
+ * one person cannot lock someone else out, but guessing from many addresses still stops.
+ */
+export const ACCOUNT_ATTEMPTS = 100;
+
 // Hashed once so sign-in with an unknown account takes as long as with a known one.
 const DUMMY_HASH = Bun.password.hash("not a real password", { algorithm: "argon2id" });
 
@@ -52,7 +58,10 @@ export async function startRegistration(
     return { ...result, verificationSent };
 }
 
-/** Keep the public response identical for unknown, verified and throttled accounts. */
+/**
+ * Keep the public response identical for unknown, verified and throttled accounts. The email is
+ * not waited for: the delay would show that the account exists.
+ */
 export async function requestVerification(
     db: Db,
     mailer: Mailer,
@@ -66,7 +75,7 @@ export async function requestVerification(
     const user = findUserByLogin(db, email);
     if (!user || user.emailVerifiedAt !== null || !isUsable(user)) return;
     if (!limiter.hit(`verify:user:${user.id}`)) return;
-    await sendVerification(db, mailer, text, user, baseUrl);
+    void deliver(mailer, verificationEmail(db, text, user, baseUrl));
 }
 
 /** Issue a verification link in the language of the page requesting it. */
@@ -77,9 +86,7 @@ export async function sendVerification(
     user: User,
     baseUrl: string,
 ): Promise<boolean> {
-    const token = createEmailToken(db, user.id, "verify");
-    const link = `${baseUrl}/verify/?token=${token}`;
-    return deliver(mailer, accountEmail("verify", text, user, link));
+    return deliver(mailer, verificationEmail(db, text, user, baseUrl));
 }
 
 /** Marks the email verified; false if the link is unknown, used or expired. */
@@ -103,9 +110,11 @@ export async function login(
     now = new Date(),
 ): Promise<{ ok: true; token: string; user: User } | { ok: false; code: LoginFailure }> {
     const user = findUserByLogin(db, loginName);
+    // Unknown names are counted too, or being refused would show that the account exists.
+    const account = user?.id ?? `?${loginName.trim().toLowerCase().slice(0, 100)}`;
     const allowed =
         limiter.hit(`login:ip:${visitorKey(ip)}`) &&
-        (user === null || limiter.hit(`login:user:${user.id}`));
+        limiter.hit(`login:user:${account}`, undefined, ACCOUNT_ATTEMPTS);
     if (!allowed) return { ok: false, code: "rate" };
     if (user === null) await Bun.password.verify(password, await DUMMY_HASH);
     const verified = user === null ? null : await verifiedPasswordState(db, user.id, password);
@@ -155,8 +164,9 @@ export async function login(
 }
 
 /**
- * Emails a reset link if the address belongs to an account. Always returns the same way, so the
- * form cannot be used to find out which addresses have accounts.
+ * Emails a reset link if the address belongs to an account. Always returns the same way, and
+ * without waiting for the email, so the form cannot be used to find out which addresses have
+ * accounts.
  */
 export async function requestReset(
     db: Db,
@@ -172,7 +182,7 @@ export async function requestReset(
     if (user === null || user.status === "blocked") return;
     if (!limiter.hit(`reset:user:${user.id}`)) return;
     const token = createEmailToken(db, user.id, "reset");
-    await deliver(mailer, accountEmail("reset", text, user, `${baseUrl}/reset/?token=${token}`));
+    void deliver(mailer, accountEmail("reset", text, user, `${baseUrl}/reset/?token=${token}`));
 }
 
 /** Sets a new password from a reset link and signs the person out everywhere. */
@@ -237,6 +247,11 @@ export async function changePassword(
         },
         { behavior: "immediate" },
     );
+}
+
+function verificationEmail(db: Db, text: TextFn, user: User, baseUrl: string): MailMessage {
+    const token = createEmailToken(db, user.id, "verify");
+    return accountEmail("verify", text, user, `${baseUrl}/verify/?token=${token}`);
 }
 
 // Registration has already persisted the user. A reset request must respond identically

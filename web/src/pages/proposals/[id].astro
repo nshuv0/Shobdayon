@@ -4,10 +4,12 @@ import { currentVersion } from "../../../../src/edit/history";
 import {
     addComment,
     approveProposal,
+    COMMENT_MAX,
     canSeeProposal,
     getProposal,
     isChanged,
     listComments,
+    NOTE_MAX,
     proposalBase,
     rejectProposal,
     withdrawProposal,
@@ -128,7 +130,7 @@ const editUrl =
                 <button type="submit" disabled hidden></button>
                 <label class="field">
                     <span class="label">{t("proposal.decisionNote")}</span>
-                    <textarea class="textarea" name="note" rows="3" maxlength="500"></textarea>
+                    <textarea class="textarea" name="note" rows="3" maxlength={NOTE_MAX}></textarea>
                     <span class="hint">{t("proposal.decisionHint")}</span>
                 </label>
                 <label class="check"><input type="checkbox" name="checked" value="1" /> {t("editor.checked")}</label>
@@ -160,7 +162,7 @@ const editUrl =
     {user.emailVerifiedAt !== null && (
         <form class="form" method="post">
             <input type="hidden" name="action" value="comment" />
-            <label class="field"><span class="label">{t("proposal.addComment")}</span><textarea class="textarea" name="body" rows="3" required maxlength="2000"></textarea></label>
+            <label class="field"><span class="label">{t("proposal.addComment")}</span><textarea class="textarea" name="body" rows="3" required maxlength={COMMENT_MAX}></textarea></label>
             <div><button class="btn btn-quiet" type="submit">{t("proposal.send")}</button></div>
         </form>
     )}

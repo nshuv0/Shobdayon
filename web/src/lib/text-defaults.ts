@@ -63,6 +63,7 @@ export function loadSiteText(db: Db): TextStore {
             "mail.verify.action": mail.verify.action,
             "mail.reset.body": mail.reset.body,
             "mail.reset.action": mail.reset.action,
+            "verify.confirm": verify.confirm,
             "verify.failedHint": verify.failedHint,
             "verify.resend": verify.resend,
             "verify.requested": verify.requested,

@@ -3,6 +3,24 @@ import { compareEntries } from "../../src/edit/compare";
 import { first, loadFixture, makeEntry } from "../helpers/factory";
 
 describe("compareEntries", () => {
+    test("an editorial note shows only to those who may read notes", () => {
+        const a = makeEntry((e) => {
+            e.editorial_note = "Old note.";
+        });
+        const b = makeEntry((e) => {
+            e.editorial_note = "New note.";
+        });
+        expect(compareEntries(a, b)).toEqual([]);
+        expect(compareEntries(a, b, { notes: true })).toEqual([
+            {
+                path: "/editorial_note",
+                field: "editorial_note",
+                before: "Old note.",
+                after: "New note.",
+            },
+        ]);
+    });
+
     test("identical entries have no changes", () => {
         expect(compareEntries(makeEntry(), makeEntry())).toEqual([]);
     });

@@ -14,6 +14,7 @@ import {
     readPage,
     rejectPageProposal,
     revertPage,
+    SUMMARY_MAX,
     withdrawPageProposal,
 } from "../../src/content/pages";
 import { queueCounts } from "../../src/edit/proposals";
@@ -276,6 +277,14 @@ describe("revertPage", () => {
         expect(readPage(db, "language").doc).toEqual(doc("one"));
         expect(getVersion(db, "language", 3)?.kind).toBe("revert");
     });
+});
+
+test("a long reason for going back is cut to the length of a summary", async () => {
+    const { db, trusted, maint } = await setup();
+    publishPage(db, trusted, "language", { baseN: 0, doc: doc("এক"), summary: "one" });
+    const reason = "x".repeat(SUMMARY_MAX + 50);
+    expect(revertPage(db, maint, "language", { toN: 1, baseN: 1, reason }).ok).toBe(true);
+    expect(getVersion(db, "language", 2)?.reason).toHaveLength(SUMMARY_MAX);
 });
 
 describe("deleting an account", () => {

@@ -28,7 +28,8 @@ const SENSE_ID = `^bn:${ENTRY_NUMBER}:s\\d+$`;
 const childId = (suffix: string) => `^bn:${ENTRY_NUMBER}:${suffix}$`;
 
 const SourceId = Type.String({ pattern: SOURCE_ID_PATTERN });
-export const Uri = Type.String({ format: "uri" });
+/** Web addresses only: these become links, and a `javascript:` link would run on the page. */
+export const Uri = Type.String({ format: "uri", pattern: "^[hH][tT][tT][pP][sS]?://" });
 
 export const CitationSchema = Type.Object(
     {

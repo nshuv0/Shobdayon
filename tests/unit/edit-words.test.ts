@@ -4,7 +4,7 @@ import type { User } from "../../src/auth/users";
 import { readEntry, writeEntry } from "../../src/db/entries";
 import type { Connection } from "../../src/db/open";
 import { currentVersion, getVersion, listRemoved } from "../../src/edit/history";
-import { approveProposal, getProposal, saveProposal } from "../../src/edit/proposals";
+import { approveProposal, getProposal, SUMMARY_MAX, saveProposal } from "../../src/edit/proposals";
 import { reviewRevision } from "../../src/edit/revision";
 import { isRemoved, publishEdit, removeWord, restoreWord, revertWord } from "../../src/edit/words";
 import type { LexicalEntry } from "../../src/schema/entry";
@@ -279,6 +279,13 @@ describe("remove, restore and revert", () => {
         );
         expect(getVersion(db, "bn:000001", 3)?.kind).toBe("revert");
         expect(getVersion(db, "bn:000001", 3)?.reason).toBe("vandalism");
+    });
+
+    test("a long reason is cut to the length of a summary", async () => {
+        const { db, maint } = await setup();
+        expect(removeWord(db, maint, "bn:000001", 0, "x".repeat(SUMMARY_MAX + 50))).toBeNull();
+        const n = currentVersion(db, "bn:000001");
+        expect(getVersion(db, "bn:000001", n)?.reason).toHaveLength(SUMMARY_MAX);
     });
 
     test("refusals", async () => {

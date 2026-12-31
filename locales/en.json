@@ -870,7 +870,7 @@
         "publicHeading": "What everyone can see",
         "reading": "You don't need an account. There are no ads or visitor statistics, and pages load nothing from other companies. The site's own log keeps the kind of page, the time and the result of each request for 14 days, without your IP address or what you searched for. To stop abuse, the site counts requests per IP address in memory for a short time.",
         "readingHeading": "When you only read",
-        "security": "Registering, signing in and out, and changing or resetting a password are recorded with the time and your IP address. A failed sign-in also records the name or email address that was typed. The IP address and these details are stored encrypted, and only admins can see them. They currently have no end date.",
+        "security": "Registering, signing in and out, and changing or resetting a password are recorded with the time and your IP address. A failed sign-in also records the name or email address that was typed. The IP address and these details are stored encrypted, and only admins can see them. After 90 days the IP address and the typed name are deleted; what happened and when stays. Backups may hold them for a few weeks longer.",
         "securityHeading": "Security records"
     },
     "profile": {
@@ -1138,6 +1138,7 @@
     },
     "verify": {
         "accountPage": "Account page",
+        "confirm": "Verify my email",
         "continue": "Continue",
         "done": "Email verified",
         "failed": "This link doesn't work",

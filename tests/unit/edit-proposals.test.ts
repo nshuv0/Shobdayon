@@ -8,11 +8,13 @@ import { commitChange, currentVersion, getVersion } from "../../src/edit/history
 import {
     addComment,
     approveProposal,
+    COMMENT_MAX,
     canSeeProposal,
     getProposal,
     isChanged,
     listComments,
     listProposals,
+    NOTE_MAX,
     pendingProposalFor,
     proposalBase,
     queueCounts,
@@ -406,6 +408,33 @@ describe("comments", () => {
             ["maint", "second"],
         ]);
     });
+});
+
+test("comments and review notes have a length limit, counted as typed", async () => {
+    const { db, alice, maint } = await setup();
+    const id = proposalId(propose(db, alice));
+    expect(addComment(db, alice, id, "ক".repeat(COMMENT_MAX + 1))).toBe(false);
+    // Browsers send line breaks as two characters, and NFC spells \u09DF with two.
+    const typed = "\u09DF\r\n".repeat(COMMENT_MAX / 2);
+    expect(addComment(db, alice, id, typed)).toBe(true);
+    expect(listComments(db, id)).toHaveLength(1);
+    expect(rejectProposal(db, maint, id, "x".repeat(NOTE_MAX + 50), seen(db, id))).toBe(true);
+    expect(getProposal(db, id)?.reviewNote).toHaveLength(NOTE_MAX);
+    propose(db, alice);
+    const approved = approveProposal(
+        db,
+        maint,
+        id,
+        {
+            revision: seen(db, id),
+            note: "x".repeat(NOTE_MAX + 50),
+            checked: true,
+            confirmChanged: false,
+        },
+        deps,
+    );
+    expect(approved.ok).toBe(true);
+    expect(getProposal(db, id)?.reviewNote).toHaveLength(NOTE_MAX);
 });
 
 describe("the queue", () => {

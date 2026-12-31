@@ -263,7 +263,7 @@ export function revertPage(
     now = new Date(),
 ): PageResult {
     if (!can(actor.role, "changes.review")) return { ok: false, reason: "forbidden" };
-    const reason = clean(input.reason);
+    const reason = clean(input.reason).slice(0, SUMMARY_MAX);
     if (reason === "") return { ok: false, reason: "reason" };
     return db.transaction((): PageResult => {
         const target = getVersion(db, key, input.toN);

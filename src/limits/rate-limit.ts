@@ -18,8 +18,11 @@ export class RateLimiter {
         return this.#hits.size;
     }
 
-    /** Counts an attempt; false once the key is over its limit for the current window. */
-    hit(key: string, now = Date.now()): boolean {
+    /**
+     * Counts an attempt; false once the key is over the limit for the current window. `limit`
+     * replaces the counter's own, always the same one for a key.
+     */
+    hit(key: string, now = Date.now(), limit = this.#limit): boolean {
         const entry = this.#hits.get(key);
         if (entry === undefined || now - entry.start >= this.#windowMs) {
             this.#hits.set(key, { start: now, count: 1 });
@@ -27,7 +30,7 @@ export class RateLimiter {
             return true;
         }
         entry.count++;
-        return entry.count <= this.#limit;
+        return entry.count <= limit;
     }
 
     /** Drops finished windows, once per window: a flood of new keys must not make each one slow. */

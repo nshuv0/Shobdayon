@@ -1,5 +1,5 @@
 import type { APIRoute } from "astro";
-import { safeNext } from "../lib/auth";
+import { safeNext } from "../lib/security";
 import { LANG_COOKIE, langOf } from "../lib/text";
 
 /** The language switch: stores the choice for a year and returns to the page. */

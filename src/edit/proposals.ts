@@ -70,6 +70,8 @@ export const NEW_ENTRY_ID = "bn:000000";
 /** Pending proposals a contributor may have at once. */
 export const PENDING_LIMIT = 20;
 export const SUMMARY_MAX = 200;
+export const NOTE_MAX = 500;
+export const COMMENT_MAX = 2000;
 
 const author = alias(users, "a");
 const reviewer = alias(users, "r");
@@ -275,7 +277,7 @@ export function approveProposal(
         const source = opts.entry ?? p.entry;
         let entry = renumber(source, source.id, entryId);
         entry = assignItemIds(db, cleanEntry(entry));
-        const note = opts.note === null ? "" : cleanText(opts.note);
+        const note = opts.note === null ? "" : cleanText(opts.note).slice(0, NOTE_MAX);
         entry.review = opts.checked
             ? {
                   status: "approved",
@@ -338,7 +340,7 @@ export function rejectProposal(
     revision: string,
     now = new Date(),
 ): boolean {
-    const text = cleanText(note);
+    const text = cleanText(note).slice(0, NOTE_MAX);
     if (!can(reviewer.role, "changes.review") || text === "") return false;
     return db.transaction((): boolean => {
         const p = getProposal(db, id);
@@ -472,7 +474,10 @@ export function addComment(
     body: string,
     now = new Date(),
 ): boolean {
-    const text = cleanText(body);
+    // Counted as the browser's maxlength does: before NFC, which makes some letters longer.
+    const typed = body.trim().replace(/\r\n?/gu, "\n");
+    if (typed.length > COMMENT_MAX) return false;
+    const text = cleanText(typed);
     if (text === "" || author.emailVerifiedAt === null) return false;
     if (!canSeeProposal(author, getProposal(db, proposalId))) return false;
     db.insert(proposal_comments)

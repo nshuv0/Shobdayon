@@ -120,9 +120,17 @@ and every rule lives in `src/auth/`, which the website and the CLI share.
   by account and IP. A password reset does not verify an email address.
 - **Sessions:** a random token in an `HttpOnly`, `SameSite=Lax` cookie (`Secure` over HTTPS); the
   database keeps only its SHA-256. Thirty days, extended on use. Email links work the same way, once,
-  for 24 hours (verification) or 1 hour (reset).
+  for 24 hours (verification) or 1 hour (reset). Opening one changes nothing until a button is
+  pressed, because mail scanners open links. Finished sessions and used or expired links are deleted
+  when the next one is made.
 - **Abuse limits:** sign-in, reset and registration attempts are counted per IP and per account in
-  memory; form posts from other sites are refused by Astro's origin check.
+  memory; form posts from other sites are refused by Astro's origin check. Sign-in allows 10 attempts
+  in 15 minutes per IP, and 100 per account from all addresses, so nobody can lock someone else out
+  from one address. The answers to reset and verification requests don't wait for the email.
+- **Security headers** (`web/src/lib/security.ts`, added in the middleware): a content security policy
+  lets only the site's own scripts run and no other site frame a page. The layout's two inline
+  scripts are allowed by hash; any other inline script is blocked. The development server sends none
+  of these headers, so check a new script in a build.
 - **Request limits** (`src/limits/request-limits.ts`, checked in the middleware): 600 requests a minute, of
   which 300 searches and 30 form posts (120 for reviewers), per account when signed in and per IP address otherwise. An
   IPv6 /64 counts as one address. Over the limit the answer is 429 with `Retry-After`, and only a
@@ -134,7 +142,8 @@ and every rule lives in `src/auth/`, which the website and the CLI share.
   such as Cloudflare; Caddy would then need `trusted_proxies` to see visitors' addresses.
 - **Audit log:** registrations, verifications, sign-ins (and failures), sign-outs, password changes
   and resets, role and status changes, each with who, whom, when, IP and details (a reason for admin
-  actions).
+  actions). IP addresses and the names typed at failed sign-ins are deleted after 90 days
+  (`RECORD_DAYS` in `audit.ts`), when the site opens the database and once a day after that.
 - **Admin portal** (`/admin/`): dashboard, review queue, interface text, users (search, role,
   status) and the audit log, each shown only to roles that may use it. Users are found by part of a
   username or by a full email address.

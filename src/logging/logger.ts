@@ -21,6 +21,7 @@ type Event =
       }
     | { event: "text.missing"; lang: string; key: string }
     | { event: "search.fallback" }
+    | { event: "audit.cleanup_failed" }
     | { event: "health.failed" };
 
 const priorities = { info: 0, warn: 1, error: 2 };

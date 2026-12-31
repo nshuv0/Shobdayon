@@ -2,6 +2,7 @@ import { describe, expect, test } from "bun:test";
 import { eq } from "drizzle-orm";
 import { listAudit } from "../../src/auth/audit";
 import {
+    ACCOUNT_ATTEMPTS,
     changePassword,
     login,
     requestReset,
@@ -131,6 +132,26 @@ describe("login", () => {
         });
     });
 
+    test("one address cannot lock an account for everyone else", async () => {
+        const { db } = await registered();
+        const limiter = new RateLimiter(3, 900_000);
+        for (let i = 0; i < 4; i++) await login(db, "nayef", "bad password", "3.3.3.3", limiter);
+        expect((await login(db, "nayef", PASSWORD, "4.4.4.4", limiter)).ok).toBe(true);
+    });
+
+    test("guesses from many addresses stop, alike for known and unknown names", async () => {
+        const { db } = await registered();
+        const limiter = new RateLimiter(3, 900_000);
+        for (const name of ["nayef", "nobody"]) {
+            // At once, to keep the test short; attempts are counted in the order made.
+            const tries = Array.from({ length: ACCOUNT_ATTEMPTS + 1 }, (_, i) =>
+                login(db, name, "bad password", `10.0.0.${i}`, limiter),
+            );
+            const codes = (await Promise.all(tries)).map((r) => (r.ok ? "ok" : r.code));
+            expect(codes.indexOf("rate")).toBe(ACCOUNT_ATTEMPTS);
+        }
+    }, 60_000);
+
     test("blocked and suspended accounts say so only after a correct password", async () => {
         const { db, userId } = await registered();
         const limiter = new RateLimiter(100, 900_000);
@@ -166,6 +187,26 @@ describe("password reset", () => {
             await requestReset(db, mailer, TEXT, "N@Example.org", BASE, null, limiter),
         ).toBeUndefined();
         expect(sent).toHaveLength(1);
+    });
+
+    test("the answer does not wait for the mail server, which would show who has an account", async () => {
+        const { db } = await registered(false);
+        const started: string[] = [];
+        const stuck = (m: MailMessage) => {
+            started.push(m.to);
+            return new Promise<void>(() => {});
+        };
+        const answered = (work: Promise<void>) =>
+            Promise.race([work.then(() => "answered"), Bun.sleep(1000).then(() => "waiting")]);
+        const limiter = new RateLimiter(10, 900_000);
+        const email = "n@example.org";
+        expect(await answered(requestReset(db, stuck, TEXT, email, BASE, null, limiter))).toBe(
+            "answered",
+        );
+        expect(
+            await answered(requestVerification(db, stuck, TEXT, email, BASE, null, limiter)),
+        ).toBe("answered");
+        expect(started).toEqual([email, email]);
     });
 
     test("only one concurrent reset can complete, and verification tokens survive", async () => {

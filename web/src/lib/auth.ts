@@ -8,7 +8,10 @@ import { createMailer, type Mailer } from "../../../src/mail/mail";
 
 export const SESSION_COOKIE = "sid";
 
-/** Sign-in, password-reset and verification requests: 10 attempts per 15 minutes per key. */
+/**
+ * Sign-in, password checks, password-reset and verification requests: 10 attempts per 15 minutes
+ * per key (more for one account from all addresses, see `ACCOUNT_ATTEMPTS`).
+ */
 export const limiter = new RateLimiter(10, 15 * 60_000);
 /** Registration: 10 accounts per hour per IP. */
 export const registerLimiter = new RateLimiter(10, 60 * 60_000);
@@ -48,11 +51,6 @@ export function clientIp(astro: Pick<AstroGlobal, "clientAddress">): string | nu
     } catch {
         return null;
     }
-}
-
-/** A same-site path to return to after signing in; anything else becomes "/". */
-export function safeNext(value: string | null | undefined): string {
-    return value?.startsWith("/") === true && !value.startsWith("//") ? value : "/";
 }
 
 /**

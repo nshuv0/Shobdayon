@@ -50,7 +50,7 @@ Conventions:
 | `sources` | Citation[] | Entry-level provenance, inherited by children that have none |
 | `review` | Review | |
 | `extensions` | object, optional | `{ "<source-id>": <any JSON> }`; see below |
-| `editorial_note` | string, optional | Free text for maintainers; not shown publicly |
+| `editorial_note` | string, optional | Free text for reviewers; not shown publicly and not in the download |
 
 ### `extensions`
 

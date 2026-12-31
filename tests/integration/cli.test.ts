@@ -326,6 +326,8 @@ describe("export and load", () => {
         expect(e1.out).toContain("Exported 3 entries");
         const jsonl = await readFile(join(out1, "shobdayon-entries.jsonl"), "utf8");
         expect(jsonl.split("\n").filter((l) => l !== "")).toHaveLength(3);
+        // The fixtures have notes for editors, which are not public.
+        expect(jsonl).not.toContain("editorial_note");
         const sources = JSON.parse(await readFile(join(out1, "sources.json"), "utf8"));
         expect(sources.map((s: { id: string }) => s.id)).toEqual(["shobdayon"]);
 

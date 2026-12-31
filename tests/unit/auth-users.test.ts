@@ -1,6 +1,6 @@
 import { describe, expect, test } from "bun:test";
 import { count, eq } from "drizzle-orm";
-import { listAudit, logAudit } from "../../src/auth/audit";
+import { forgetOldRecords, listAudit, logAudit } from "../../src/auth/audit";
 import type { Role } from "../../src/auth/permissions";
 import {
     changeRole,
@@ -74,6 +74,38 @@ describe("what the database holds", () => {
         expect(entry?.ip).toBe("203.0.113.7");
     });
 
+    test("after 90 days the IP address and typed name go, and what happened stays", async () => {
+        const db = openDatabase(":memory:");
+        const user = await makeUser(db, "nayef");
+        const now = new Date("2026-06-01T00:00:00Z");
+        const daysAgo = (days: number) => new Date(now.getTime() - days * 86_400_000);
+        const ip = "203.0.113.7";
+        const failed = { action: "user.login_failed", ip, details: { login: "typed" } } as const;
+        const blocked = {
+            action: "user.block",
+            targetUserId: user.id,
+            ip,
+            details: { reason: "spam" },
+        } as const;
+        logAudit(db, failed, daysAgo(91));
+        logAudit(db, blocked, daysAgo(91));
+        logAudit(db, failed, daysAgo(89));
+
+        expect(forgetOldRecords(db, now)).toBe(2);
+        expect(listAudit(db, { limit: 10, offset: 0 }).entries).toMatchObject([
+            { action: "user.login_failed", ip, details: { login: "typed" } },
+            {
+                action: "user.block",
+                at: daysAgo(91).toISOString(),
+                targetUserId: user.id,
+                ip: null,
+                details: { reason: "spam" },
+            },
+            { action: "user.login_failed", ip: null, details: null },
+        ]);
+        expect(forgetOldRecords(db, now)).toBe(0);
+    });
+
     test("log entries about words stay readable", () => {
         const db = openDatabase(":memory:");
         logAudit(db, { action: "entry.remove", details: { entryId: "bn:000001" } });
@@ -144,6 +176,14 @@ describe("registerUser", () => {
         });
         expect(r).toEqual({ ok: false, errors: ["username.taken", "email.taken"] });
     });
+});
+
+test("two registrations at once: one account, and the other hears the name is taken", async () => {
+    const db = openDatabase(":memory:");
+    const input = { username: "nayef", email: "n@example.org", password: PASSWORD };
+    const results = await Promise.all([registerUser(db, input), registerUser(db, input)]);
+    expect(results.filter((r) => r.ok)).toHaveLength(1);
+    expect(results).toContainEqual({ ok: false, errors: ["username.taken", "email.taken"] });
 });
 
 describe("passwords and sign-in lookup", () => {

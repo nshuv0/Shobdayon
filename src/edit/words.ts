@@ -117,12 +117,12 @@ export function removeWord(
                 entry: null,
                 kind: "remove",
                 authorId: actor.id,
-                reason: cleanText(reason),
+                reason: reasonText(reason),
             },
             now,
         );
         withdrawAll(db, { entryId }, "word removed", now);
-        audit(db, "entry.remove", actor, { entryId, n, reason: cleanText(reason) }, now);
+        audit(db, "entry.remove", actor, { entryId, n, reason: reasonText(reason) }, now);
         return null;
     });
 }
@@ -150,11 +150,11 @@ export function restoreWord(
                 entry: last.entry,
                 kind: "restore",
                 authorId: actor.id,
-                reason: cleanText(reason),
+                reason: reasonText(reason),
             },
             now,
         );
-        audit(db, "entry.restore", actor, { entryId, n, reason: cleanText(reason) }, now);
+        audit(db, "entry.restore", actor, { entryId, n, reason: reasonText(reason) }, now);
         return null;
     });
 }
@@ -187,11 +187,11 @@ export function revertWord(
                 entry,
                 kind: "revert",
                 authorId: actor.id,
-                reason: cleanText(reason),
+                reason: reasonText(reason),
             },
             now,
         );
-        audit(db, "entry.revert", actor, { entryId, n, to: toN, reason: cleanText(reason) }, now);
+        audit(db, "entry.revert", actor, { entryId, n, to: toN, reason: reasonText(reason) }, now);
         return null;
     });
 }
@@ -203,6 +203,11 @@ export function isRemoved(db: Db, entryId: string): boolean {
     return last?.kind === "remove";
 }
 
+/** A reason as stored: like a summary, but cut instead of refused. */
+function reasonText(reason: string): string {
+    return cleanText(reason).slice(0, SUMMARY_MAX);
+}
+
 /** Shared checks and the transaction for remove, restore and revert. */
 function wordAction(
     db: Db,
@@ -211,7 +216,7 @@ function wordAction(
     run: () => WordRefusal | null,
 ): WordRefusal | null {
     if (!can(actor.role, "changes.review")) return "forbidden";
-    if (cleanText(reason) === "") return "reason";
+    if (reasonText(reason) === "") return "reason";
     try {
         return db.transaction(run);
     } catch (e) {

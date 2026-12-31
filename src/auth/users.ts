@@ -74,30 +74,37 @@ export async function registerUser(
     const email = input.email.trim();
     const errors: FieldError[] = [];
     if (!USERNAME_RE.test(username)) errors.push("username.invalid");
-    else if (getUserByUsername(db, username) !== null) errors.push("username.taken");
     if (email.length > 254 || !EMAIL_RE.test(email)) errors.push("email.invalid");
-    else if (findByEmail(db, email) !== null) errors.push("email.taken");
+    errors.push(...takenErrors(db, username, email));
     errors.push(...passwordErrors(input.password, username, email));
     if (errors.length > 0) return { ok: false, errors };
 
     const hash = await hashPassword(input.password);
-    const row = db
-        .insert(users)
-        .values({
-            username,
-            username_key: usernameKey(username),
-            email: seal("users.email", email),
-            email_key: emailKey(email),
-            password_hash: hash,
-            role: "contributor",
-            status: "active",
-            created_at: now.toISOString(),
-        })
-        .returning({ id: users.id })
-        .get();
-    const user = row === undefined ? null : getUser(db, row.id);
-    if (user === null) throw new Error("User insert returned no row");
-    return { ok: true, user };
+    return db.transaction(
+        () => {
+            // Someone else may have registered the same name while the password was hashed.
+            const taken = takenErrors(db, username, email);
+            if (taken.length > 0) return { ok: false, errors: taken } as const;
+            const row = db
+                .insert(users)
+                .values({
+                    username,
+                    username_key: usernameKey(username),
+                    email: seal("users.email", email),
+                    email_key: emailKey(email),
+                    password_hash: hash,
+                    role: "contributor",
+                    status: "active",
+                    created_at: now.toISOString(),
+                })
+                .returning({ id: users.id })
+                .get();
+            const user = row === undefined ? null : getUser(db, row.id);
+            if (user === null) throw new Error("User insert returned no row");
+            return { ok: true, user } as const;
+        },
+        { behavior: "immediate" },
+    );
 }
 
 /** Problems with a new password; empty when it is acceptable. */
@@ -403,6 +410,14 @@ function findByEmail(db: Db, email: string): User | null {
 export async function hashPassword(password: string): Promise<string> {
     const hash = await Bun.password.hash(password, { algorithm: "argon2id" });
     return seal("users.password_hash", hash);
+}
+
+/** Which of the two another account already has. */
+function takenErrors(db: Db, username: string, email: string): FieldError[] {
+    const errors: FieldError[] = [];
+    if (getUserByUsername(db, username) !== null) errors.push("username.taken");
+    if (findByEmail(db, email) !== null) errors.push("email.taken");
+    return errors;
 }
 
 /** Refuses to leave no usable super admin (`newRole` null means the account is being disabled). */
